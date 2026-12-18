@@ -223,6 +223,15 @@ function pcmToMp3B64(b64, rate = 24000) {
   const n = bin.length >> 1;
   const pcm = new Int16Array(n);
   for (let i = 0; i < n; i++) { const v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); pcm[i] = v > 32767 ? v - 65536 : v; }
+  // suaviza 15 ms no começo e 40 ms no fim e acrescenta 250 ms de silêncio: evita estalo ao terminar
+  const fin = Math.min(n, Math.round(rate * 0.015)), fout = Math.min(n, Math.round(rate * 0.04));
+  for (let i = 0; i < fin; i++) pcm[i] = Math.round(pcm[i] * (i / fin));
+  for (let i = 0; i < fout; i++) pcm[n - 1 - i] = Math.round(pcm[n - 1 - i] * (i / fout));
+  const pad = new Int16Array(n + Math.round(rate * 0.25)); pad.set(pcm);
+  return encodeMp3(pad, rate);
+}
+function encodeMp3(pcm, rate) {
+  const L = window.lamejs; const n = pcm.length;
   const enc = new L.Mp3Encoder(1, rate, 64);
   const chunks = [];
   for (let i = 0; i < n; i += 1152) { const b = enc.encodeBuffer(pcm.subarray(i, i + 1152)); if (b.length) chunks.push(b); }
@@ -260,7 +269,7 @@ async function ttsModel() {
 }
 const inflight = new Map();
 let lastTtsError = '';
-const ak = (text, lang) => (lang === 'en' ? 'mp3gb|' : 'mp3|') + lang + '|' + text;
+const ak = (text, lang) => (lang === 'en' ? 'mp3gb2|' : 'mp3v2|') + lang + '|' + text;
 export async function hasAudio(text, lang) { return !!(await cacheGet(ak(text, lang))); }
 export async function geminiAudio(text, lang) {
   const k = ak(text, lang);
@@ -321,7 +330,7 @@ function playSrc(src, rate) {
 }
 export function stopSpeaking() {
   if (current) { const c = current; current = null; c(false); }
-  try { if (!player.paused) player.pause(); } catch {}
+  try { if (!player.paused) { player.pause(); player.currentTime = 0; } } catch {}
   try { if (window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel(); } catch {}
 }
 export let lastVoice = '';
@@ -331,7 +340,6 @@ export async function speak(text, lang, rate = 1) {
   setAudioSession('playback');
   const cached = await cacheGet(ak(text, lang));
   if (cached || geminiKey()) {
-    prime(); // ainda dentro do toque
     const slow = setTimeout(() => document.dispatchEvent(new CustomEvent('traco:loading-audio')), 700);
     const mp3 = await geminiAudio(text, lang);
     clearTimeout(slow);

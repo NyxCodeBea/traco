@@ -215,6 +215,22 @@ function db() {
 async function cacheGet(k) { try { const d = await db(); return await new Promise(res => { const q = d.transaction('a').objectStore('a').get(k); q.onsuccess = () => res(typeof q.result === 'string' ? q.result : null); q.onerror = () => res(null); }); } catch { return null; } }
 async function cachePut(k, v) { try { const d = await db(); d.transaction('a', 'readwrite').objectStore('a').put(v, k); } catch {} }
 
+// PCM do Gemini -> MP3 (comprimido toca no modo silencioso do iPhone)
+function pcmToMp3B64(b64, rate = 24000) {
+  const L = window.lamejs;
+  if (!L || !L.Mp3Encoder) return null;
+  const bin = atob(b64);
+  const n = bin.length >> 1;
+  const pcm = new Int16Array(n);
+  for (let i = 0; i < n; i++) { const v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); pcm[i] = v > 32767 ? v - 65536 : v; }
+  const enc = new L.Mp3Encoder(1, rate, 64);
+  const chunks = [];
+  for (let i = 0; i < n; i += 1152) { const b = enc.encodeBuffer(pcm.subarray(i, i + 1152)); if (b.length) chunks.push(b); }
+  const end = enc.flush(); if (end.length) chunks.push(end);
+  let str = '';
+  for (const c0 of chunks) { const c = new Uint8Array(c0.buffer, c0.byteOffset, c0.length); for (let i = 0; i < c.length; i += 8192) str += String.fromCharCode.apply(null, c.subarray(i, i + 8192)); }
+  return btoa(str);
+}
 function pcmToWavB64(b64, rate = 24000) {
   const bin = atob(b64); const n = bin.length;
   const h = new DataView(new ArrayBuffer(44));
@@ -243,8 +259,10 @@ async function ttsModel() {
   return pick;
 }
 const inflight = new Map();
+let lastTtsError = '';
+export async function hasAudio(text, lang) { return !!(await cacheGet('mp3|' + lang + '|' + text)); }
 export async function geminiAudio(text, lang) {
-  const k = lang + '|' + text;
+  const k = 'mp3|' + lang + '|' + text;
   const hit = await cacheGet(k);
   if (hit) return hit;
   if (!geminiKey()) return null;
@@ -261,11 +279,13 @@ export async function geminiAudio(text, lang) {
       const part = (data.candidates?.[0]?.content?.parts || []).find(p => p.inlineData?.data);
       if (!part) { slog('voz do Gemini (' + model + '): resposta sem áudio'); return null; }
       const rate = Number((part.inlineData.mimeType || '').match(/rate=(\d+)/)?.[1] || 24000);
-      const wav = pcmToWavB64(part.inlineData.data, rate);
-      slog(`voz do Gemini (${model}): áudio recebido, ${Math.round(wav.length / 1365)} KB`);
-      await cachePut(k, wav);
-      return wav;
+      const mp3 = pcmToMp3B64(part.inlineData.data, rate);
+      if (!mp3) { slog('MP3: codificador não carregou'); return null; }
+      slog(`voz do Gemini (${model}): MP3 pronto, ${Math.round(mp3.length / 1365)} KB`);
+      await cachePut(k, mp3);
+      return mp3;
     } catch (e) {
+      lastTtsError = (e.status === 429 ? 'cota gratuita da voz do Gemini acabou por hoje. Continue amanhã: o que já baixou fica salvo. ' : '') + (e.raw || e.message);
       slog('voz do Gemini: erro ' + (e.status || '') + ' ' + (e.raw || e.message));
       const hours = e.status === 429 ? 3 : e.status ? 0.25 : 0;
       if (hours) { try { localStorage.setItem(TTS_OFF, String(Date.now() + hours * 3600e3)); } catch {} }
@@ -308,12 +328,13 @@ export async function speak(text, lang, rate = 1) {
   if (!text) return;
   stopSpeaking();
   setAudioSession('playback');
-  if (geminiKey()) {
+  const cached = await cacheGet('mp3|' + lang + '|' + text);
+  if (cached || geminiKey()) {
     prime(); // ainda dentro do toque
     const slow = setTimeout(() => document.dispatchEvent(new CustomEvent('traco:loading-audio')), 700);
-    const wav = await geminiAudio(text, lang);
+    const mp3 = await geminiAudio(text, lang);
     clearTimeout(slow);
-    if (wav && await playSrc('data:audio/wav;base64,' + wav, rate)) { lastVoice = 'gemini'; return; }
+    if (mp3 && await playSrc('data:audio/mpeg;base64,' + mp3, rate)) { lastVoice = 'gemini'; return; }
   }
   lastVoice = 'sistema';
   await systemSpeak(text, lang, rate);
@@ -429,3 +450,19 @@ export async function geminiChat(system, history) {
   const raw = parts.filter(p => !p.thought).map(p => p.text || '').join('').trim();
   try { return JSON.parse(raw.replace(/^```(json)?|```$/g, '')); } catch { return { reply: raw }; }
 }
+
+// Baixa de uma vez os áudios de uma lista [[texto, idioma]]; para no primeiro erro de cota.
+export async function downloadAll(items, onProgress, shouldStop) {
+  let done = 0, made = 0;
+  for (const [text, lang] of items) {
+    if (shouldStop && shouldStop()) return { done, made, stopped: true };
+    if (await hasAudio(text, lang)) { done++; onProgress(done, items.length); continue; }
+    if (ttsBlocked()) return { done, made, error: 'A voz do Gemini está pausada por um erro. Tente mais tarde.' };
+    lastTtsError = '';
+    const r = await geminiAudio(text, lang);
+    if (!r) return { done, made, error: lastTtsError || 'Não foi possível gerar o áudio.' };
+    done++; made++; onProgress(done, items.length);
+  }
+  return { done, made };
+}
+export async function audioCount(items) { let n = 0; for (const [t, l] of items) if (await hasAudio(t, l)) n++; return n; }

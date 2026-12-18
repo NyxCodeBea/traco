@@ -35,7 +35,7 @@ Recomendado: no Google Cloud, restrinja a chave a sites `https://nyxcodebea.gith
 | `index.html`, `css/`, `js/` | O app |
 | `js/data.js` | Palavras HSK 1, frases de mandarim, conjuntos de tons e frases de inglês |
 | `hanzi/` | Traços dos caracteres do HSK 1 (dados do projeto Make Me a Hanzi, via hanzi-writer-data) |
-| `vendor/` | Hanzi Writer (MIT) e ts-fsrs (MIT) |
+| `vendor/` | Hanzi Writer (MIT), ts-fsrs (MIT) e lamejs (LGPL-3.0, sem alterações, para gravar a voz em MP3) |
 | `fonts/` | Schibsted Grotesk e Noto Sans (SIL Open Font License) |
 | `sw.js` | Guarda o app para funcionar sem internet |
 

@@ -10,7 +10,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '1.5';
+const APP_VERSION = '1.6';
 const NEW_ZH_PER_SESSION = 2;
 const NEW_ZH_PER_DAY = 5;
 const LANG_NAME = { zh: 'mandarim', en: 'inglês' };
@@ -391,6 +391,19 @@ function zhPhrasesTab(sub) {
   $$('[data-p]', sub).forEach(b => b.onclick = () => sayBtn(b, ZH_PHRASES[+b.dataset.p][0], 'zh', 0.85));
 }
 
+function allAudioItems() {
+  const s = load();
+  const zhChars = [...new Set(TONE_SETS.flat().map(t => t[0]))];
+  return [
+    ...HSK1.map(w => [w[0], 'zh']),
+    ...zhChars.filter(c => !HSK1.some(w => w[0] === c)).map(c => [c, 'zh']),
+    ['妈', 'zh'], ['麻', 'zh'], ['马', 'zh'], ['骂', 'zh'],
+    ...ZH_PHRASES.map(p => [p[0], 'zh']),
+    ...shadowPool().map(p => [p[0], 'en']),
+    ...s.enWords.map(w => [w.example || w.word, 'en']),
+    ['你好，我叫熊猫。', 'zh'], ['Hi Bia! Ready for today?', 'en'],
+  ].filter((x, i, a) => a.findIndex(y => y[0] === x[0] && y[1] === x[1]) === i);
+}
 function viewProgress(main) {
   const s = load();
   const st = cardStats();
@@ -427,7 +440,14 @@ function viewProgress(main) {
     </form>
     <h2 class="section-title">Som</h2>
     <div class="list" style="padding:16px">
-      <p class="muted small" style="margin-bottom:12px">${geminiKey() ? 'Com a chave do Gemini, o app usa a voz do Gemini e guarda cada áudio no iPhone. Toca mesmo no modo silencioso. Toque para testar:' : 'Sem a chave do Gemini, o app usa a voz do iPhone. Se não ouvir nada, desligue o modo silencioso e aumente o volume. Toque para testar:'}</p>
+      ${geminiKey()
+        ? `<p class="small" style="margin-bottom:6px"><b id="acount">Contando os áudios...</b></p>
+           <p class="muted small" style="margin-bottom:12px">Áudio baixado toca na hora, no modo silencioso e sem internet. Baixe todos de uma vez:</p>
+           <div class="bar" aria-hidden="true"><i id="abar" style="width:0%"></i></div>
+           <button class="btn lang small-btn" id="adl" style="width:100%;margin-top:12px">Baixar todos os áudios</button>`
+        : `<p class="small" style="margin-bottom:6px"><b>Para tocar no modo silencioso, cole a chave do Gemini acima.</b></p>
+           <p class="muted small" style="margin-bottom:12px">Sem a chave, o app usa a voz do iPhone, que o iOS silencia no modo silencioso.</p>`}
+      <p class="muted small" style="margin:14px 0 8px">Toque para testar:</p>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button class="btn soft small-btn" id="t-zh" style="width:100%">Mandarim</button><button class="btn soft small-btn" id="t-en" style="width:100%">Inglês</button></div>
       <div id="smsg" class="small muted" style="margin-top:10px" aria-live="polite"></div>
     </div>
@@ -446,6 +466,23 @@ function viewProgress(main) {
     <p class="muted small" style="text-align:center;margin-top:24px">Traço, versão ${APP_VERSION}</p>`;
   $('#exp', main).onclick = exportBackup;
   const tsnd = async (t, l, b) => { const m = $('#smsg', main); m.textContent = 'Tocando...'; await sayBtn(b, t, l); m.textContent = core.lastVoice === 'gemini' ? 'Tocou com a voz do Gemini.' : 'Tocou com a voz do iPhone. Se não ouviu, confira o modo silencioso.'; };
+  const adl = $('#adl', main);
+  if (adl) {
+    const items = allAudioItems();
+    const show = (n, t) => { $('#acount', main).textContent = `${n} de ${t} áudios no iPhone`; $('#abar', main).style.width = Math.round(100 * n / t) + '%'; };
+    core.audioCount(items).then(n => { show(n, items.length); if (n >= items.length) { adl.textContent = 'Todos os áudios baixados'; adl.disabled = true; } });
+    let running = false, stop = false;
+    adl.onclick = async () => {
+      if (running) { stop = true; adl.textContent = 'Parando...'; return; }
+      running = true; stop = false; adl.textContent = 'Parar download';
+      core.resetTts();
+      const r = await core.downloadAll(items, show, () => stop);
+      running = false;
+      if (r.error) { adl.textContent = 'Continuar download'; $('#smsg', main).textContent = 'Parou em ' + r.done + ': ' + r.error; }
+      else if (r.stopped) adl.textContent = 'Continuar download';
+      else { adl.textContent = 'Todos os áudios baixados'; adl.disabled = true; toast('Pronto! Todos os áudios estão no iPhone.'); }
+    };
+  }
   $('#diag', main).onclick = async () => {
     const out = $('#diagout', main); out.style.display = 'block'; out.textContent = 'Testando...';
     core.resetTts(); core.soundLog.length = 0;

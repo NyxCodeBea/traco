@@ -302,3 +302,6 @@ p { margin: 0; }
 .playing { position: relative; }
 .round.playing, .mini-play.playing, .m-play.playing { box-shadow: 0 0 0 3px color-mix(in srgb, var(--lang) 35%, transparent); }
 .btn.playing svg { width: 18px; height: 18px; }
+
+.bar { height: 10px; border-radius: 6px; background: #EDE6FA; overflow: hidden; }
+.bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--lav), #E28DB6); border-radius: 6px; transition: width .3s ease; }

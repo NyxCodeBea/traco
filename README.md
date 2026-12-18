@@ -40,3 +40,8 @@ Recomendado: no Google Cloud, restrinja a chave a sites `https://nyxcodebea.gith
 | `sw.js` | Guarda o app para funcionar sem internet |
 
 Ao mudar arquivos, aumente a versão em `sw.js` (por exemplo `traco-v2` → `traco-v3`) para o iPhone baixar a atualização.
+
+## Conta e nuvem
+O progresso é salvo no aparelho e, com login, também no Supabase (projeto `traco`).
+A chave publicável em `js/cloud.js` é pública por natureza; a proteção é a regra RLS da tabela `progress` (cada conta lê e grava só a própria linha).
+A chave do Gemini nunca vai para a nuvem. Senhas ficam só no Supabase.

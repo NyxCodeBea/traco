@@ -4,13 +4,14 @@ import {
   cardStats, markNew, newToday, finishDay, streak, speak, canSpeak, Recorder, charLoader,
   exportBackup, importBackup, geminiKey, setGeminiKey, geminiChat, geminiModel, stopSpeaking, prefetchAudio,
 } from './core.js';
+import * as cloud from './cloud.js';
 import * as core from './core.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '1.6.4';
+const APP_VERSION = '1.7.0';
 const NEW_ZH_PER_SESSION = 2;
 const NEW_ZH_PER_DAY = 5;
 const LANG_NAME = { zh: 'mandarim', en: 'inglês' };
@@ -404,6 +405,33 @@ function allAudioItems() {
     ['你好，我叫熊猫。', 'zh'], ['Hi Bia! Ready for today?', 'en'],
   ].filter((x, i, a) => a.findIndex(y => y[0] === x[0] && y[1] === x[1]) === i);
 }
+let recovering = false;
+function accountBox(box) {
+  const a = cloud.account();
+  if (a && recovering) {
+    box.innerHTML = `<form id="np"><div class="field"><label for="np1">Nova senha</label><input id="np1" type="password" autocomplete="new-password" minlength="8" required></div><button class="btn lang" type="submit">Salvar nova senha</button><div id="amsg" class="small" style="margin-top:10px" aria-live="polite"></div></form>`;
+    $('#np', box).onsubmit = async e => { e.preventDefault(); const m = $('#amsg', box); m.textContent = 'Salvando...'; try { await cloud.setNewPassword($('#np1', box).value); recovering = false; toast('Senha trocada'); accountBox(box); } catch (err) { m.textContent = err.message; } };
+    return;
+  }
+  if (a) {
+    box.innerHTML = `<p style="margin-bottom:4px"><b>${esc(a.email || 'Conectada')}</b></p><p class="muted small" id="slab" style="margin-bottom:12px">${esc(cloud.syncLabel())}</p>
+      <div style="display:grid;gap:10px"><button class="btn soft" id="snow">Sincronizar agora</button><button class="btn ghost" id="sout">Sair da conta</button></div>`;
+    $('#snow', box).onclick = async e => { e.currentTarget.disabled = true; $('#slab', box).textContent = 'Sincronizando...'; await cloud.syncNow(); render(); };
+    $('#sout', box).onclick = async () => { if (!confirm('Sair da conta? O progresso continua neste aparelho e na nuvem.')) return; await cloud.signOut(); render(); };
+    return;
+  }
+  box.innerHTML = `<p class="muted small" style="margin-bottom:12px">Entre para salvar o progresso na nuvem. Assim nada se perde se o navegador limpar os dados, e você pode estudar em outro aparelho.</p>
+    <form id="lg"><div class="field"><label for="le">E-mail</label><input id="le" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
+    <div class="field"><label for="lp">Senha</label><input id="lp" type="password" autocomplete="current-password" minlength="8" required><span class="help">Pelo menos 8 caracteres.</span></div>
+    <div style="display:grid;gap:10px"><button class="btn lang" type="submit" id="lin">Entrar</button><button class="btn soft" type="button" id="lup">Criar conta</button><button class="btn ghost small-btn" type="button" id="lfg">Esqueci a senha</button></div>
+    <div id="amsg" class="small" style="margin-top:10px" aria-live="polite"></div></form>`;
+  const msg = t => { $('#amsg', box).textContent = t; };
+  const vals = () => [$('#le', box).value.trim().toLowerCase(), $('#lp', box).value];
+  const lock = on => $$('button', box).forEach(b => { b.disabled = on; });
+  $('#lg', box).onsubmit = async e => { e.preventDefault(); const [em, pw] = vals(); lock(true); msg('Entrando...'); try { await cloud.signIn(em, pw); toast('Conta conectada'); render(); } catch (err) { msg(err.message); lock(false); } };
+  $('#lup', box).onclick = async () => { const f = $('#lg', box); if (!f.reportValidity()) return; const [em, pw] = vals(); lock(true); msg('Criando a conta...'); try { const r = await cloud.signUp(em, pw); if (r === 'in') { toast('Conta criada'); render(); } else { msg('Conta criada. Abra o e-mail que enviamos para ' + em + ' e toque no link de confirmação. Ele volta para o Traço já conectado.'); lock(false); } } catch (err) { msg(err.message); lock(false); } };
+  $('#lfg', box).onclick = async () => { const em = vals()[0]; if (!em) { msg('Digite o seu e-mail acima primeiro.'); return; } await cloud.resetPassword(em); msg('Se existir conta com ' + em + ', chegou um e-mail com o link para criar uma senha nova.'); };
+}
 function viewProgress(main) {
   const s = load();
   const st = cardStats();
@@ -431,6 +459,8 @@ function viewProgress(main) {
     <h2 class="section-title">${y}, dia a dia</h2>
     <div class="year" aria-label="Dias de treino em ${y}">${cells.join('')}</div>
     <div class="legend"><span style="--c:var(--jade)">Mandarim</span><span style="--c:var(--indigo)">Inglês</span></div>
+    <h2 class="section-title">Sua conta</h2>
+    <div class="list" id="acct" style="padding:16px"></div>
     <h2 class="section-title">Conversa com o Gemini</h2>
     <form class="list" id="gk" style="padding:16px">
       ${geminiKey()
@@ -459,12 +489,13 @@ function viewProgress(main) {
     </div>
     <h2 class="section-title">Backup</h2>
     <div class="list" style="padding:16px">
-      <p class="muted small" style="margin-bottom:14px">Seu progresso fica só neste iPhone. Salve um backup de vez em quando, principalmente antes de apagar o app.</p>
+      <p class="muted small" style="margin-bottom:14px">${cloud.account() ? 'Seu progresso já fica salvo na nuvem. O arquivo de backup é uma cópia extra.' : 'Sem conta, o progresso fica só neste aparelho. Salve um backup de vez em quando.'}</p>
       <div style="display:grid;gap:10px"><button class="btn ghost" id="exp">Salvar backup</button>
       <label class="btn ghost" for="imp" style="cursor:pointer">Restaurar backup</label><input type="file" id="imp" accept="application/json,.json" hidden></div>
     </div>
     <p class="muted small" style="text-align:center;margin-top:24px">Traço, versão ${APP_VERSION}</p>`;
   $('#exp', main).onclick = exportBackup;
+  accountBox($('#acct', main));
   const tsnd = async (t, l, b) => { const m = $('#smsg', main); m.textContent = 'Tocando...'; await sayBtn(b, t, l); m.textContent = core.lastVoice === 'gemini' ? 'Tocou com a voz do Gemini.' : 'Tocou com a voz do iPhone. Se não ouviu, confira o modo silencioso.'; };
   const adl = $('#adl', main);
   if (adl) {
@@ -995,11 +1026,27 @@ function stepDone(body) {
 }
 
 // ---------------------------------------------------------------- início
-window.addEventListener('hashchange', render);
+window.addEventListener('hashchange', () => { if (!/access_token=|error_description=/.test(location.hash)) render(); });
 document.addEventListener('traco:loading-audio', () => toast('Preparando o áudio...'));
 let warnedTts = false;
 document.addEventListener('traco:tts-fallback', e => { if (!warnedTts) { warnedTts = true; toast('Voz do Gemini falhou: ' + String(e.detail || '').slice(0, 90)); } });
 document.getElementById('fab').onclick = () => startSession('daily');
+function handleLink() {
+  const link = cloud.takeLinkSession();
+  if (!link) return false;
+  if (link.error) setTimeout(() => toast(link.error), 400);
+  else if (link.type === 'recovery') { recovering = true; setTimeout(() => toast('Crie a sua senha nova'), 400); }
+  else setTimeout(() => toast('E-mail confirmado, conta conectada'), 400);
+  if (!link.error) cloud.syncNow().then(() => { if (!S) render(); });
+  render();
+  return true;
+}
+window.addEventListener('hashchange', handleLink);
+{
+  handleLink();
+  cloud.onCloud(() => { if (!S && location.hash.startsWith('#/progresso')) { const b = document.getElementById('slab'); if (b) b.textContent = cloud.syncLabel(); } });
+  cloud.syncNow().then(() => { if (!S) render(); });
+}
 document.addEventListener('visibilitychange', () => { if (document.hidden && S && elapsed() >= 60) saveTime(true); if (!document.hidden && !S) render(); });
 window.addEventListener('pagehide', () => { if (S && elapsed() >= 60) saveTime(true); });
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}

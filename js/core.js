@@ -48,9 +48,14 @@ export function load() {
   cache = { ...fresh(), ...cache };
   return cache;
 }
-export function save() {
+const saveListeners = [];
+export function onSave(fn) { saveListeners.push(fn); }
+export function save(silent) {
   try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch (e) { console.warn(e); }
+  if (!silent) saveListeners.forEach(fn => { try { fn(); } catch {} });
 }
+// troca o estado inteiro (usado pela sincronização com a nuvem)
+export function replaceState(data, silent = true) { cache = { ...fresh(), ...data }; save(silent); return cache; }
 export function update(fn) { const s = load(); fn(s); save(); return s; }
 
 export function exportBackup() {

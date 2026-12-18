@@ -146,7 +146,7 @@ let voices = [];
 function loadVoices() { voices = window.speechSynthesis ? speechSynthesis.getVoices() : []; }
 if (window.speechSynthesis) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
 function pickVoice(lang) {
-  const want = lang === 'zh' ? ['zh-CN', 'zh'] : ['en-US', 'en-GB', 'en'];
+  const want = lang === 'zh' ? ['zh-CN', 'zh'] : ['en-GB', 'en-IE', 'en-AU', 'en'];
   for (const w of want) {
     const v = voices.find(v => v.lang && v.lang.replace('_', '-').startsWith(w));
     if (v) return v;
@@ -183,7 +183,7 @@ function systemSpeak(text, lang, rate) {
     if (!voices.length) loadVoices();
     if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = lang === 'zh' ? 'zh-CN' : 'en-US';
+    u.lang = lang === 'zh' ? 'zh-CN' : 'en-GB';
     const v = pickVoice(lang);
     if (v) u.voice = v;
     u.rate = Math.max(0.5, rate * (lang === 'zh' ? 0.9 : 1));
@@ -260,9 +260,10 @@ async function ttsModel() {
 }
 const inflight = new Map();
 let lastTtsError = '';
-export async function hasAudio(text, lang) { return !!(await cacheGet('mp3|' + lang + '|' + text)); }
+const ak = (text, lang) => (lang === 'en' ? 'mp3gb|' : 'mp3|') + lang + '|' + text;
+export async function hasAudio(text, lang) { return !!(await cacheGet(ak(text, lang))); }
 export async function geminiAudio(text, lang) {
-  const k = 'mp3|' + lang + '|' + text;
+  const k = ak(text, lang);
   const hit = await cacheGet(k);
   if (hit) return hit;
   if (!geminiKey()) return null;
@@ -271,10 +272,10 @@ export async function geminiAudio(text, lang) {
   const job = (async () => {
     try {
       const model = await ttsModel();
-      const prompt = lang === 'zh' ? `Say clearly and naturally in standard Mandarin Chinese: ${text}` : `Say clearly and naturally in American English: ${text}`;
+      const prompt = lang === 'zh' ? `Say clearly and naturally in standard Mandarin Chinese: ${text}` : `Say clearly and naturally, with a British accent (standard Southern British English): ${text}`;
       const data = await gfetch(`/models/${model}:generateContent`, {
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: lang === 'zh' ? 'Leda' : 'Kore' } } } },
+        generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: lang === 'zh' ? 'Leda' : 'Aoede' } } } },
       });
       const part = (data.candidates?.[0]?.content?.parts || []).find(p => p.inlineData?.data);
       if (!part) { slog('voz do Gemini (' + model + '): resposta sem áudio'); return null; }
@@ -328,7 +329,7 @@ export async function speak(text, lang, rate = 1) {
   if (!text) return;
   stopSpeaking();
   setAudioSession('playback');
-  const cached = await cacheGet('mp3|' + lang + '|' + text);
+  const cached = await cacheGet(ak(text, lang));
   if (cached || geminiKey()) {
     prime(); // ainda dentro do toque
     const slow = setTimeout(() => document.dispatchEvent(new CustomEvent('traco:loading-audio')), 700);

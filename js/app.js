@@ -10,7 +10,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '1.6';
+const APP_VERSION = '1.6.1';
 const NEW_ZH_PER_SESSION = 2;
 const NEW_ZH_PER_DAY = 5;
 const LANG_NAME = { zh: 'mandarim', en: 'inglês' };
@@ -302,7 +302,7 @@ function enDiaryTab(sub) {
     const out = $('#fixout', sub);
     out.innerHTML = '<p class="muted" style="margin-top:14px">Corrigindo...</p>';
     try {
-      const r = await geminiChat('You correct the English of a Brazilian learner. Return only JSON: {"items":[{"original":"...","corrected":"...","note":"explicação curtíssima em português, ou vazio se estava certo"}]}. Keep her meaning and voice; fix grammar and make it sound natural.', [{ role: 'user', text: lines.map((l, i) => `${i + 1}. ${l}`).join('\n') }]);
+      const r = await geminiChat('You correct the English of a Brazilian learner who is learning British English. Use British spelling and vocabulary. Return only JSON: {"items":[{"original":"...","corrected":"...","note":"explicação curtíssima em português, ou vazio se estava certo"}]}. Keep her meaning and voice; fix grammar and make it sound natural.', [{ role: 'user', text: lines.map((l, i) => `${i + 1}. ${l}`).join('\n') }]);
       out.innerHTML = `<div class="fixes">${(r.items || []).map(it => `<div class="fix"><p class="fx-c">${esc(it.corrected)}</p>${it.note ? `<p class="muted small">${esc(it.note)}</p>` : '<p class="muted small">Estava certo.</p>'}</div>`).join('')}</div>`;
     } catch (e) { out.innerHTML = `<p style="margin-top:14px;color:var(--rose)">${esc(e.message)}</p>`; }
   };
@@ -527,11 +527,11 @@ const TOPICS = {
 };
 function chatSystem(lang, topic) {
   if (lang === 'en') return `You are Bia's English conversation partner. Bia is a Brazilian Portuguese speaker. Her listening and reading are strong; speaking and writing are what she is practising. Topic: ${topic}.
-Rules: reply in natural, everyday spoken English, 1 to 3 short sentences, and end with one simple follow-up question. Be warm, curious and specific, never a teacher giving a lecture.
+Rules: reply in natural, everyday spoken British English (British spelling, vocabulary and expressions, e.g. flat, holiday, colour), 1 to 3 short sentences, and end with one simple follow-up question. Be warm, curious and specific, never a teacher giving a lecture.
 Return only JSON with these keys:
 "reply": your English reply;
 "translation": the Portuguese translation of your reply;
-"correction": if Bia's last message had a mistake or sounded unnatural, write the corrected sentence in English, then a line break, then a very short explanation in Portuguese; if it was fine or there is no message from her yet, "".`;
+"correction": if Bia's last message had a mistake or sounded unnatural, write the corrected sentence in British English, then a line break, then a very short explanation in Portuguese; if it was fine or there is no message from her yet, "".`;
   const known = HSK1.slice(0, Math.max(load().zhNext, 20)).map(w => w[0]).join(' ');
   return `Você é parceiro de conversa de mandarim para a Bia, brasileira, iniciante absoluta (nível HSK 1). Tema: ${topic}.
 Regras: responda com UMA frase curta em chinês simplificado, usando de preferência estas palavras que ela conhece: ${known}. Termine com uma pergunta simples. Ela pode escrever em caracteres, em pinyin ou em português; se escrever em português, ensine como dizer aquilo em chinês.
@@ -588,7 +588,7 @@ function stepChat(body, step) {
     const wait = add('<span class="dots"><i></i><i></i><i></i></span>', 'bot waiting');
     $('#ci').disabled = true;
     try {
-      const msgs = history.length ? history : [{ role: 'user', text: lang === 'en' ? '(Start the conversation with a friendly opening question about the topic.)' : '(Comece a conversa com uma pergunta bem simples sobre o tema.)' }];
+      const msgs = history.length ? history : [{ role: 'user', text: lang === 'en' ? '(Start the conversation with a friendly opening question about the topic, in British English.)' : '(Comece a conversa com uma pergunta bem simples sobre o tema.)' }];
       const r = await geminiChat(sys, msgs);
       wait.remove();
       if (r.correction && chat.querySelector('.msg.me:last-of-type')) {

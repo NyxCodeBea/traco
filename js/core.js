@@ -294,20 +294,32 @@ function pcmToWavB64(b64, rate = 24000) {
 }
 
 const TTS_OFF = 'traco.tts.off';
+const TTS_BLOCK = 'traco.tts.block';
 function ttsBlocked() { try { return Number(localStorage.getItem(TTS_OFF) || 0) > Date.now(); } catch { return false; } }
-export function resetTts() { try { localStorage.removeItem(TTS_OFF); localStorage.removeItem(GKEY + '.tts'); } catch {} }
-async function ttsModel() {
-  const c = localStorage.getItem(GKEY + '.tts');
-  if (c) return c;
+export function resetTts() { try { [TTS_OFF, TTS_BLOCK, GKEY + '.tts', GKEY + '.ttslist'].forEach(k => localStorage.removeItem(k)); } catch {} }
+function blocks() { try { return JSON.parse(localStorage.getItem(TTS_BLOCK) || '{}'); } catch { return {}; } }
+function blockModel(m, ms) { const b = blocks(); b[m] = Date.now() + ms; try { localStorage.setItem(TTS_BLOCK, JSON.stringify(b)); } catch {} }
+// "Please retry in 15h53m8.9s" -> milissegundos
+function retryMs(raw) {
+  const m = String(raw || '').match(/retry in ([\d.hms]+)/i); if (!m) return 0;
+  let t = 0; for (const [, n, u] of m[1].matchAll(/([\d.]+)([hms])/g)) t += n * (u === 'h' ? 3600e3 : u === 'm' ? 60e3 : 1e3);
+  return t;
+}
+// Cada modelo de voz tem a sua própria cota diária. Quando um acaba, o app passa para o próximo.
+async function ttsModels() {
+  try { const c = JSON.parse(localStorage.getItem(GKEY + '.ttslist') || 'null'); if (c && c.length) return c; } catch {}
   const data = await gfetch('/models?pageSize=200');
   const names = (data.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace('models/', '')).filter(n => /tts/.test(n));
   slog('modelos de voz da chave: ' + (names.join(', ') || 'nenhum'));
-  const ver = n => (n.match(/gemini-(\d+(?:\.\d+)?)/) || [0, 0])[1] * 1;
-  const pick = names.filter(n => /flash/.test(n)).sort((a, b) => ver(b) - ver(a))[0] || names[0];
-  if (!pick) throw new Error('A sua chave não tem modelo de voz liberado.');
-  localStorage.setItem(GKEY + '.tts', pick);
-  return pick;
+  const ver = n => Number((n.match(/gemini-(\d+(?:\.\d+)?)/) || [0, 0])[1]);
+  const rank = n => (/lite/.test(n) ? 1 : 0) + (/pro/.test(n) ? 2 : 0);
+  const list = names.sort((a, b) => rank(a) - rank(b) || ver(b) - ver(a));
+  if (!list.length) throw new Error('A sua chave não tem modelo de voz liberado.');
+  localStorage.setItem(GKEY + '.ttslist', JSON.stringify(list));
+  return list;
 }
+// Guarda dos áudios na nuvem (preenchida por cloud.js quando há conta): cada frase é gerada uma vez só.
+export const audioCloud = { get: null, put: null };
 // Instrução separada da fala (formato do Google): sem isso a voz lê a instrução em voz alta.
 export function ttsPrompt(text, lang) {
   const accent = lang === 'zh' ? 'Standard Mandarin Chinese (Putonghua), clear tones.' : 'Standard Southern British English (RP), as a London teacher.';
@@ -321,30 +333,51 @@ export async function geminiAudio(text, lang) {
   const k = ak(text, lang);
   const hit = await cacheGet(k);
   if (hit) return hit;
-  if (!geminiKey()) return null;
-  if (ttsBlocked()) { slog('voz do Gemini: pausada por um tempo depois de um erro'); return null; }
   if (inflight.has(k)) return inflight.get(k);
   const job = (async () => {
     try {
-      const model = await ttsModel();
-      const prompt = ttsPrompt(text, lang);
-      const data = await gfetch(`/models/${model}:generateContent`, {
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: lang === 'zh' ? 'Leda' : 'Aoede' } } } },
-      });
-      const part = (data.candidates?.[0]?.content?.parts || []).find(p => p.inlineData?.data);
-      if (!part) { slog('voz do Gemini (' + model + '): resposta sem áudio'); return null; }
-      const rate = Number((part.inlineData.mimeType || '').match(/rate=(\d+)/)?.[1] || 24000);
-      const mp3 = pcmToMp3B64(part.inlineData.data, rate);
-      if (!mp3) { slog('MP3: codificador não carregou'); return null; }
-      slog(`voz do Gemini (${model}): MP3 pronto, ${Math.round(mp3.length / 1365)} KB`);
-      await cachePut(k, mp3);
-      return mp3;
+      if (audioCloud.get) {
+        const c = await audioCloud.get(k).catch(() => null);
+        if (c) { await cachePut(k, c); slog('áudio veio da nuvem'); return c; }
+      }
+      if (!geminiKey()) return null;
+      if (ttsBlocked()) { slog('voz do Gemini: todas as cotas de hoje acabaram'); return null; }
+      const models = await ttsModels();
+      const b = blocks();
+      let last = null;
+      for (const model of models) {
+        if ((b[model] || 0) > Date.now()) continue;
+        try {
+          const data = await gfetch(`/models/${model}:generateContent`, {
+            contents: [{ parts: [{ text: ttsPrompt(text, lang) }] }],
+            generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: lang === 'zh' ? 'Leda' : 'Aoede' } } } },
+          });
+          const part = (data.candidates?.[0]?.content?.parts || []).find(p => p.inlineData?.data);
+          if (!part) { slog('voz do Gemini (' + model + '): resposta sem áudio'); blockModel(model, 15 * 60e3); continue; }
+          const rate = Number((part.inlineData.mimeType || '').match(/rate=(\d+)/)?.[1] || 24000);
+          const mp3 = pcmToMp3B64(part.inlineData.data, rate);
+          if (!mp3) { slog('MP3: codificador não carregou'); return null; }
+          slog(`voz do Gemini (${model}): MP3 pronto, ${Math.round(mp3.length / 1365)} KB`);
+          await cachePut(k, mp3);
+          if (audioCloud.put) audioCloud.put(k, mp3).catch(() => {});
+          return mp3;
+        } catch (e) {
+          last = e;
+          if (!e.status) throw e; // sem internet: não adianta tentar outro modelo
+          const ms = e.status === 429 ? (retryMs(e.raw) || 3 * 3600e3) : 6 * 3600e3;
+          blockModel(model, ms);
+          slog(`voz do Gemini (${model}): ${e.status === 429 ? 'cota de hoje acabou' : 'erro ' + e.status}, tentando o próximo modelo`);
+        }
+      }
+      const until = Math.min(...Object.values(blocks()).filter(t => t > Date.now()), Date.now() + 3 * 3600e3);
+      try { localStorage.setItem(TTS_OFF, String(until)); } catch {}
+      lastTtsError = 'quota';
+      document.dispatchEvent(new CustomEvent('traco:tts-fallback', { detail: 'quota' }));
+      slog('voz do Gemini: todas as cotas de hoje acabaram' + (last ? ' (' + (last.raw || last.message).slice(0, 80) + ')' : ''));
+      return null;
     } catch (e) {
-      lastTtsError = (e.status === 429 ? 'cota gratuita da voz do Gemini acabou por hoje. Continue amanhã: o que já baixou fica salvo. ' : '') + (e.raw || e.message);
+      lastTtsError = e.raw || e.message;
       slog('voz do Gemini: erro ' + (e.status || '') + ' ' + (e.raw || e.message));
-      const hours = e.status === 429 ? 3 : e.status ? 0.25 : 0;
-      if (hours) { try { localStorage.setItem(TTS_OFF, String(Date.now() + hours * 3600e3)); } catch {} }
       document.dispatchEvent(new CustomEvent('traco:tts-fallback', { detail: e.raw || e.message }));
       return null;
     } finally { inflight.delete(k); }
@@ -512,10 +545,9 @@ export async function downloadAll(items, onProgress, shouldStop) {
   for (const [text, lang] of items) {
     if (shouldStop && shouldStop()) return { done, made, stopped: true };
     if (await hasAudio(text, lang)) { done++; onProgress(done, items.length); continue; }
-    if (ttsBlocked()) return { done, made, error: 'A voz do Gemini está pausada por um erro. Tente mais tarde.' };
     lastTtsError = '';
     const r = await geminiAudio(text, lang);
-    if (!r) return { done, made, error: lastTtsError || 'Não foi possível gerar o áudio.' };
+    if (!r) return { done, made, error: lastTtsError === 'quota' || ttsBlocked() ? 'A cota grátis de voz do Gemini acabou por hoje. O que já baixou fica salvo; continue amanhã.' : (lastTtsError || 'Não foi possível gerar o áudio.') };
     done++; made++; onProgress(done, items.length);
   }
   return { done, made };

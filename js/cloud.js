@@ -2,7 +2,7 @@
 // A chave abaixo é a chave PÚBLICA do projeto: pode ficar no app. Quem protege os dados é a regra
 // do banco (RLS): cada conta só lê e grava a própria linha. A senha vai direto para o Supabase e
 // nunca é guardada aqui. A chave do Gemini nunca vai para a nuvem.
-import { load, replaceState, onSave, dayKey } from './core.js';
+import { load, replaceState, onSave, dayKey, audioCloud } from './core.js';
 
 const URL_ = 'https://hxskchxnljvkictkpgih.supabase.co';
 const PUB = 'sb_publishable_kW43IRyYvWK1XbEkf2377Q_8sEGq1aX';
@@ -157,3 +157,26 @@ export function syncLabel() {
   const d = new Date(lastSync);
   return 'Salvo na nuvem ' + (dayKey(d) === dayKey() ? 'hoje' : d.toLocaleDateString('pt-BR')) + ' às ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '.';
 }
+
+// ---------- áudios na nuvem (pasta privada "audio"; só quem tem conta lê e grava) ----------
+async function audioName(k) {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(k));
+  return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('') + '.mp3';
+}
+const missing = new Set();
+audioCloud.get = async k => {
+  if (!sess || missing.has(k)) return null;
+  const t = await token(); if (!t) return null;
+  const r = await fetch(URL_ + '/storage/v1/object/authenticated/audio/' + await audioName(k), { headers: { apikey: PUB, Authorization: 'Bearer ' + t } });
+  if (!r.ok) { missing.add(k); return null; }
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  let str = ''; for (let i = 0; i < bytes.length; i += 8192) str += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+  return btoa(str);
+};
+audioCloud.put = async (k, b64) => {
+  if (!sess) return;
+  const t = await token(); if (!t) return;
+  const bin = atob(b64); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  await fetch(URL_ + '/storage/v1/object/audio/' + await audioName(k), { method: 'POST', headers: { apikey: PUB, Authorization: 'Bearer ' + t, 'Content-Type': 'audio/mpeg' }, body: bytes });
+  missing.delete(k);
+};

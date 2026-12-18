@@ -11,7 +11,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.7.1';
 const NEW_ZH_PER_SESSION = 2;
 const NEW_ZH_PER_DAY = 5;
 const LANG_NAME = { zh: 'mandarim', en: 'inglês' };
@@ -67,12 +67,12 @@ function tzgSvg() {
   return '<svg class="guides" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="50" y1="0" x2="50" y2="100"/><line x1="0" y1="50" x2="100" y2="50"/><line x1="0" y1="0" x2="100" y2="100"/><line x1="100" y1="0" x2="0" y2="100"/></svg>';
 }
 
-function toast(msg) {
+function toast(msg, ms = 2600) {
   $$('.toast').forEach(t => t.remove());
   const t = document.createElement('div');
   t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg;
   document.body.appendChild(t);
-  setTimeout(() => t.remove(), 2600);
+  setTimeout(() => t.remove(), ms);
 }
 
 function cssVar(name) { return getComputedStyle(document.getElementById('session') || document.body).getPropertyValue(name).trim(); }
@@ -1029,7 +1029,12 @@ function stepDone(body) {
 window.addEventListener('hashchange', () => { if (!/access_token=|error_description=/.test(location.hash)) render(); });
 document.addEventListener('traco:loading-audio', () => toast('Preparando o áudio...'));
 let warnedTts = false;
-document.addEventListener('traco:tts-fallback', e => { if (!warnedTts) { warnedTts = true; toast('Voz do Gemini falhou: ' + String(e.detail || '').slice(0, 90)); } });
+document.addEventListener('traco:tts-fallback', e => {
+  if (warnedTts) return; warnedTts = true;
+  toast(e.detail === 'quota'
+    ? 'A voz do Gemini acabou por hoje. A voz do iPhone não toca no silencioso: tire do silencioso para ouvir.'
+    : 'A voz do Gemini falhou agora. Usando a voz do iPhone, que não toca no silencioso.', 6000);
+});
 document.getElementById('fab').onclick = () => startSession('daily');
 function handleLink() {
   const link = cloud.takeLinkSession();

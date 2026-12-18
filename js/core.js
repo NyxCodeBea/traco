@@ -223,6 +223,42 @@ function pcmToMp3B64(b64, rate = 24000) {
   const n = bin.length >> 1;
   const pcm = new Int16Array(n);
   for (let i = 0; i < n; i++) { const v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); pcm[i] = v > 32767 ? v - 65536 : v; }
+  return pcmFinish(trimTailNoise(pcm, rate), rate);
+}
+// O Gemini às vezes termina o áudio com um chiado alto (ruído largo, mais forte que a fala).
+// Procura no fim um trecho alto e "plano" (ruído) depois da última fala e corta a partir dele.
+function flatness(x) {
+  const N = 256, re = new Float64Array(N), im = new Float64Array(N);
+  for (let i = 0; i < N; i++) re[i] = (x[i] || 0) * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1)));
+  for (let i = 1, j = 0; i < N; i++) { let b = N >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; } }
+  for (let len = 2; len <= N; len <<= 1) { const a = -2 * Math.PI / len; for (let i = 0; i < N; i += len) for (let k = 0; k < len / 2; k++) { const c = Math.cos(a * k), s = Math.sin(a * k), u = i + k, v = u + len / 2; const tr = re[v] * c - im[v] * s, ti = re[v] * s + im[v] * c; re[v] = re[u] - tr; im[v] = im[u] - ti; re[u] += tr; im[u] += ti; } }
+  let lg = 0, ar = 0; for (let k = 1; k < N / 2; k++) { const m = Math.hypot(re[k], im[k]) + 1e-9; lg += Math.log(m); ar += m; }
+  const K = N / 2 - 1; return Math.exp(lg / K) / (ar / K);
+}
+export function trimTailNoise(pcm, rate = 24000) {
+  const fr = Math.round(rate * 0.01), n = pcm.length, frames = Math.floor(n / fr);
+  const db = [], fl = [];
+  for (let f = 0; f < frames; f++) {
+    let e = 0; for (let i = 0; i < fr; i++) { const v = pcm[f * fr + i] / 32768; e += v * v; }
+    db.push(10 * Math.log10(e / fr + 1e-12));
+    fl.push(db[f] > -45 ? flatness(Float32Array.from(pcm.subarray(f * fr, f * fr + 256), v => v / 32768)) : 1);
+  }
+  // nível da fala: o pico dos trechos com som de voz (pouco "planos")
+  let peak = -99; for (let f = 0; f < frames; f++) if (fl[f] < 0.3 && db[f] > peak) peak = db[f];
+  if (peak < -60) return pcm;
+  const isNoise = f => fl[f] > 0.4 && db[f] > Math.max(peak - 6, -30);
+  const isSpeech = f => fl[f] < 0.3 && db[f] > peak - 30;
+  let last = -1; for (let f = frames - 1; f >= Math.max(0, frames - 150); f--) if (isSpeech(f)) { last = f; break; }
+  if (last < 0) return pcm;
+  let first = -1; for (let f = last + 1; f < frames; f++) if (isNoise(f)) { first = f; break; }
+  if (first < 0) return pcm;
+  // corta no último ponto silencioso antes do chiado (ou no início dele)
+  let cut = first; for (let f = first - 1; f > last && f >= first - 8; f--) if (db[f] < peak - 25) { cut = f; break; }
+  slog(`voz do Gemini: chiado no fim cortado (${Math.round((n - cut * fr) / rate * 1000)} ms)`);
+  return pcm.subarray(0, cut * fr);
+}
+function pcmFinish(pcm0, rate) {
+  const n = pcm0.length, pcm = Int16Array.from(pcm0);
   // suaviza 15 ms no começo e 40 ms no fim e acrescenta 250 ms de silêncio: evita estalo ao terminar
   const fin = Math.min(n, Math.round(rate * 0.015)), fout = Math.min(n, Math.round(rate * 0.04));
   for (let i = 0; i < fin; i++) pcm[i] = Math.round(pcm[i] * (i / fin));
@@ -267,9 +303,14 @@ async function ttsModel() {
   localStorage.setItem(GKEY + '.tts', pick);
   return pick;
 }
+// Instrução separada da fala (formato do Google): sem isso a voz lê a instrução em voz alta.
+export function ttsPrompt(text, lang) {
+  const accent = lang === 'zh' ? 'Standard Mandarin Chinese (Putonghua), clear tones.' : 'Standard Southern British English (RP), as a London teacher.';
+  return `# AUDIO PROFILE: Language teacher\n### DIRECTOR'S NOTES\nStyle: Clear, calm and natural, for a student who is learning.\nPace: Natural, unhurried.\nAccent: ${accent}\nOnly read the transcript below. Never read these notes.\n#### TRANSCRIPT\n${text}`;
+}
 const inflight = new Map();
 let lastTtsError = '';
-const ak = (text, lang) => (lang === 'en' ? 'mp3gb2|' : 'mp3v2|') + lang + '|' + text;
+const ak = (text, lang) => (lang === 'en' ? 'mp3gb3|' : 'mp3v3|') + lang + '|' + text;
 export async function hasAudio(text, lang) { return !!(await cacheGet(ak(text, lang))); }
 export async function geminiAudio(text, lang) {
   const k = ak(text, lang);
@@ -281,7 +322,7 @@ export async function geminiAudio(text, lang) {
   const job = (async () => {
     try {
       const model = await ttsModel();
-      const prompt = lang === 'zh' ? `Say clearly and naturally in standard Mandarin Chinese: ${text}` : `Say clearly and naturally, with a British accent (standard Southern British English): ${text}`;
+      const prompt = ttsPrompt(text, lang);
       const data = await gfetch(`/models/${model}:generateContent`, {
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: lang === 'zh' ? 'Leda' : 'Aoede' } } } },

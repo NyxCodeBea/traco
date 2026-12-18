@@ -47,7 +47,7 @@ A chave publicável em `js/cloud.js` é pública por natureza; a proteção é a
 A chave do Gemini nunca vai para a nuvem. Senhas ficam só no Supabase.
 
 ## IAs grátis no aparelho
-- Correção da pronúncia: Whisper base (MIT, OpenAI) via Transformers.js (Apache-2.0).
+- Correção da pronúncia: Whisper large v3 no Groq quando há chave (guardada só no aparelho); sem chave ou se falhar, Whisper base (MIT) no aparelho via Transformers.js (Apache-2.0).
 - Voz britânica em inglês: Kokoro-82M (Apache-2.0) via kokoro-js (Apache-2.0), voz bf_emma.
 - Pinyin e tons: pinyin-pro (MIT).
 Os modelos ficam em `hf/` (cópia da Hugging Face) e baixam uma vez para o aparelho.

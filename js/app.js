@@ -6,7 +6,7 @@ import {
   exportBackup, importBackup, geminiKey, setGeminiKey, geminiChat, geminiModel, stopSpeaking, prefetchAudio,
 } from './core.js';
 import * as cloud from './cloud.js';
-import { checkLocal, localVoiceOn, setLocalVoice } from './ai.js';
+import { checkPron, localVoiceOn, setLocalVoice, groqKey, setGroqKey, groqTranscribe } from './ai.js';
 import { LiveVoice, talkTurn, openingTurn, forgetLiveModel } from './voice.js';
 import * as core from './core.js';
 
@@ -14,7 +14,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.1.0';
 const NEW_ZH_PER_SESSION = 2;
 const NEW_ZH_PER_DAY = 5;
 const LANG_NAME = { zh: 'mandarim', en: 'inglês' };
@@ -475,6 +475,14 @@ function viewProgress(main) {
         : `<div class="field"><label for="gkey">Chave da API do Gemini</label><input id="gkey" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Cole aqui"><span class="help">Crie em aistudio.google.com. Fica guardada só neste aparelho, fora do backup.</span></div><button class="btn lang" type="submit">Salvar chave</button>`}
       <div id="gmsg" class="small" style="margin-top:10px" aria-live="polite"></div>
     </form>
+    <h2 class="section-title">Correção da pronúncia</h2>
+    <form class="list" id="gq" style="padding:16px">
+      ${groqKey()
+        ? `<p style="margin-bottom:12px">Chave do Groq salva neste iPhone. A correção usa o Whisper grande, mais preciso.</p><div style="display:grid;gap:10px"><button class="btn soft" type="button" id="qtest">Testar a chave</button><button class="btn ghost" type="button" id="qdel">Apagar a chave</button></div>`
+        : `<p class="muted small" style="margin-bottom:12px">Sem chave, a correção roda no próprio iPhone. Com uma chave grátis do Groq ela fica mais precisa, principalmente no mandarim.</p>
+           <div class="field"><label for="qkey">Chave da API do Groq</label><input id="qkey" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="gsk_..."><span class="help">Crie em console.groq.com, em API Keys. Fica só neste aparelho, fora do backup e da nuvem.</span></div><button class="btn lang" type="submit">Salvar chave</button>`}
+      <div id="qmsg" class="small" style="margin-top:10px" aria-live="polite"></div>
+    </form>
     <h2 class="section-title">Som</h2>
     <div class="list" style="padding:16px">
       ${geminiKey()
@@ -503,6 +511,21 @@ function viewProgress(main) {
     </div>
     <p class="muted small" style="text-align:center;margin-top:24px">Traço, versão ${APP_VERSION}</p>`;
   $('#exp', main).onclick = exportBackup;
+  const gq = $('#gq', main), qmsg = $('#qmsg', main);
+  const qtest = async key => {
+    // 1 s de silêncio em WAV só para ver se a chave é aceita
+    const n = 16000, b = new DataView(new ArrayBuffer(44 + n * 2)); const w = (o, t) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+    w(0, 'RIFF'); b.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 16000, true); b.setUint32(28, 32000, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); w(36, 'data'); b.setUint32(40, n * 2, true);
+    await groqTranscribe(new Blob([b.buffer], { type: 'audio/wav' }), 'en', key);
+  };
+  gq.onsubmit = async e => {
+    e.preventDefault(); const k = ($('#qkey', main)?.value || '').trim();
+    if (!/^gsk_/.test(k)) { qmsg.textContent = 'A chave do Groq começa com gsk_. Confira se copiou inteira.'; return; }
+    qmsg.textContent = 'Testando...';
+    try { await qtest(k); setGroqKey(k); toast('Chave do Groq salva'); render(); } catch (err) { qmsg.textContent = err.message; }
+  };
+  const qt = $('#qtest', main); if (qt) qt.onclick = async () => { qmsg.textContent = 'Testando...'; try { await qtest(groqKey()); qmsg.textContent = 'Funcionando.'; } catch (err) { qmsg.textContent = err.message; } };
+  const qd = $('#qdel', main); if (qd) qd.onclick = () => { setGroqKey(''); toast('Chave do Groq apagada'); render(); };
   $('#lvoice', main).onchange = e => { setLocalVoice(e.target.checked); toast(e.target.checked ? 'Voz grátis ligada' : 'Voz grátis desligada'); };
   accountBox($('#acct', main));
   const tsnd = async (t, l, b) => { const m = $('#smsg', main); m.textContent = 'Tocando...'; await sayBtn(b, t, l); m.textContent = core.lastVoice === 'gemini' ? 'Tocou com a voz do Gemini.' : 'Tocou com a voz do iPhone. Se não ouviu, confira o modo silencioso.'; };
@@ -1116,12 +1139,13 @@ function practiceBlock(container, { text, sub, lang, label, onSeen }) {
     const evaluate = async () => {
       fb.hidden = false; fb.className = 'fb wait'; fb.innerHTML = '<b>Ouvindo a sua gravação...</b>';
       try {
-        const r = await checkLocal(rec.blob, text, lang, p => { fb.innerHTML = `<b>Baixando a IA de correção: ${Math.round(100 * p.loaded / p.total)}%</b><p class="small">Só na primeira vez. Depois a correção é rápida e funciona sem gastar o Gemini.</p>`; });
+        const r = await checkPron(rec.blob, text, lang, p => { fb.innerHTML = `<b>Baixando a IA de correção: ${Math.round(100 * p.loaded / p.total)}%</b><p class="small">Só na primeira vez. Depois a correção é rápida e funciona sem gastar o Gemini.</p>`; });
         tally(r.ok);
         fb.className = 'fb ' + (r.ok ? 'good' : 'bad');
         fb.innerHTML = `<div class="fb-head"><b>${r.ok ? 'Correto!' : 'Ainda não. Grave de novo'}</b><span class="fb-score">${r.score}/100</span></div>
           ${r.heard ? `<p class="fb-heard">Eu ouvi: <span${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(r.heard)}</span></p>` : ''}
-          ${r.tips.length ? `<ul>${r.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}`;
+          ${r.tips.length ? `<ul>${r.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+          <p class="fb-by">${r.note ? esc(r.note) : 'Corrigido ' + (r.by === 'Groq' ? 'pelo Groq' : 'no aparelho')}</p>`;
       } catch (err) {
         fb.className = 'fb bad'; fb.innerHTML = `<b>Não deu para corrigir agora.</b><p class="small">${esc(err.message || 'Tente de novo.')} Enquanto isso, use o Comparar para ouvir os dois.</p>`;
       }

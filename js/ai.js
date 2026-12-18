@@ -70,6 +70,50 @@ function align(a, b, eq) {
 const TONE = { 1: '1º tom (alto e reto)', 2: '2º tom (sobe)', 3: '3º tom (desce e sobe)', 4: '4º tom (cai forte)', 5: 'tom neutro (curto)' };
 const words = t => (t.toLowerCase().replace(/[’`]/g, "'").match(/[a-z0-9']+/g) || []).map(x => x.replace(/^'+|'+$/g, ''));
 
+// ---------- Groq (Whisper grande, grátis, na nuvem) ----------
+// A chave fica só neste aparelho (como a do Gemini): fora do código, do backup e da nuvem.
+const GROQ = 'traco.groq';
+export function groqKey() { try { return localStorage.getItem(GROQ) || ''; } catch { return ''; } }
+export function setGroqKey(k) { try { k ? localStorage.setItem(GROQ, k.trim()) : localStorage.removeItem(GROQ); } catch {} }
+export async function groqTranscribe(blob, lang, key = groqKey()) {
+  const fd = new FormData();
+  const type = (blob.type || 'audio/mp4').split(';')[0];
+  const ext = /webm/.test(type) ? 'webm' : /ogg/.test(type) ? 'ogg' : /wav/.test(type) ? 'wav' : /mpeg|mp3/.test(type) ? 'mp3' : 'm4a';
+  fd.append('file', blob, 'fala.' + ext);
+  fd.append('model', 'whisper-large-v3');
+  fd.append('language', lang === 'zh' ? 'zh' : 'en');
+  fd.append('temperature', '0');
+  fd.append('response_format', 'json');
+  // pede caracteres simplificados sem dizer a frase esperada (para não "ajudar" a acertar)
+  if (lang === 'zh') fd.append('prompt', '以下是普通话的句子，使用简体中文。');
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 20000);
+  let r;
+  try { r = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + key }, body: fd, signal: ctl.signal }); }
+  catch (e) { throw new Error(e.name === 'AbortError' ? 'O Groq demorou demais.' : 'Sem internet para o Groq.'); }
+  finally { clearTimeout(t); }
+  if (!r.ok) {
+    const err = new Error(r.status === 401 ? 'A chave do Groq não funcionou.' : r.status === 429 ? 'O limite grátis do Groq acabou por agora.' : 'O Groq falhou (' + r.status + ').');
+    err.status = r.status; throw err;
+  }
+  return String((await r.json()).text || '').trim();
+}
+
+// Corrige a pronúncia: Groq (mais preciso) quando há chave; senão, ou se ele falhar, o Whisper do aparelho.
+export async function checkPron(blob, text, lang, onProgress) {
+  if (groqKey()) {
+    try {
+      const heard = await groqTranscribe(blob, lang);
+      const r = await compare(text, heard, lang);
+      if (!heard.replace(/[\s.,!?。，！？]/g, '')) return { ok: false, score: 0, heard: '', tips: ['Não ouvi nada. Fale mais perto do microfone.'], by: 'Groq' };
+      return { ...r, by: 'Groq' };
+    } catch (e) {
+      const r = await checkLocal(blob, text, lang, onProgress);
+      return { ...r, by: 'aparelho', note: e.message + ' Corrigi pelo aparelho.' };
+    }
+  }
+  return { ...(await checkLocal(blob, text, lang, onProgress)), by: 'aparelho' };
+}
+
 export async function checkLocal(blob, text, lang, onProgress) {
   const audio = await toMono16k(blob);
   if (audio.length < 16000 * 0.3) return { ok: false, score: 0, heard: '', tips: ['A gravação ficou curta demais. Grave a frase inteira.'] };

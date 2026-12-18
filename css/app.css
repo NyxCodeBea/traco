@@ -366,3 +366,4 @@ p { margin: 0; }
 .q-o.wrong { background: #fff3f4; border-color: #f2b8c0; color: #c23a52; }
 .seg button { font-size: 13px; white-space: nowrap; letter-spacing: -.1px; }
 .nw { white-space: nowrap; }
+.fb-by { margin: 8px 0 0; font-size: 12px; color: var(--muted, #7a7095); }

@@ -10,6 +10,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
+const APP_VERSION = '1.4';
 const NEW_ZH_PER_SESSION = 2;
 const NEW_ZH_PER_DAY = 5;
 const LANG_NAME = { zh: 'mandarim', en: 'inglês' };
@@ -404,15 +405,34 @@ function viewProgress(main) {
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button class="btn soft small-btn" id="t-zh" style="width:100%">Mandarim</button><button class="btn soft small-btn" id="t-en" style="width:100%">Inglês</button></div>
       <div id="smsg" class="small muted" style="margin-top:10px" aria-live="polite"></div>
     </div>
+    <h2 class="section-title">Diagnóstico do som</h2>
+    <div class="list" style="padding:16px">
+      <p class="muted small" style="margin-bottom:12px">Se algum som não tocar, toque aqui e me mande um print do resultado.</p>
+      <button class="btn ghost small-btn" id="diag" style="width:100%">Rodar diagnóstico</button>
+      <pre id="diagout" style="white-space:pre-wrap;font-size:12px;line-height:1.45;margin:12px 0 0;color:var(--ink);display:none"></pre>
+    </div>
     <h2 class="section-title">Backup</h2>
     <div class="list" style="padding:16px">
       <p class="muted small" style="margin-bottom:14px">Seu progresso fica só neste iPhone. Salve um backup de vez em quando, principalmente antes de apagar o app.</p>
       <div style="display:grid;gap:10px"><button class="btn ghost" id="exp">Salvar backup</button>
       <label class="btn ghost" for="imp" style="cursor:pointer">Restaurar backup</label><input type="file" id="imp" accept="application/json,.json" hidden></div>
     </div>
-    <p class="muted small" style="text-align:center;margin-top:24px">Traço, versão 1.3.1</p>`;
+    <p class="muted small" style="text-align:center;margin-top:24px">Traço, versão ${APP_VERSION}</p>`;
   $('#exp', main).onclick = exportBackup;
   const tsnd = async (t, l) => { $('#smsg', main).textContent = 'Tocando...'; await speak(t, l); $('#smsg', main).textContent = core.lastVoice === 'gemini' ? 'Tocou com a voz do Gemini.' : 'Tocou com a voz do iPhone. Se não ouviu, confira o modo silencioso.'; };
+  $('#diag', main).onclick = async () => {
+    const out = $('#diagout', main); out.style.display = 'block'; out.textContent = 'Testando...';
+    core.resetTts(); core.soundLog.length = 0;
+    const head = [
+      'Traço ' + APP_VERSION,
+      'iPhone instalado na Tela de Início: ' + (navigator.standalone || matchMedia('(display-mode: standalone)').matches ? 'sim' : 'não'),
+      'Internet: ' + (navigator.onLine ? 'sim' : 'não'),
+      'Chave do Gemini: ' + (geminiKey() ? 'sim' : 'não'),
+      'Voz do iPhone disponível: ' + ('speechSynthesis' in window ? 'sim' : 'não'),
+    ];
+    await speak('你好', 'zh');
+    out.textContent = head.join('\n') + '\n\nVoz usada: ' + (core.lastVoice === 'gemini' ? 'Gemini' : 'iPhone') + '\n\n' + core.soundLog.join('\n');
+  };
   $('#t-zh', main).onclick = () => tsnd('你好，我叫熊猫。', 'zh');
   $('#t-en', main).onclick = () => tsnd('Hi Bia! Ready for today?', 'en');
   const gk = $('#gk', main);
@@ -897,11 +917,13 @@ function stepDone(body) {
 window.addEventListener('hashchange', render);
 document.addEventListener('traco:loading-audio', () => toast('Preparando o áudio...'));
 let warnedTts = false;
-document.addEventListener('traco:tts-fallback', () => { if (!warnedTts) { warnedTts = true; toast('Voz do Gemini indisponível agora. Usando a voz do iPhone: confira o modo silencioso.'); } });
+document.addEventListener('traco:tts-fallback', e => { if (!warnedTts) { warnedTts = true; toast('Voz do Gemini falhou: ' + String(e.detail || '').slice(0, 90)); } });
 document.getElementById('fab').onclick = () => startSession('daily');
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !S) render(); });
 render();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded && !S) { reloaded = true; location.reload(); } });
 }

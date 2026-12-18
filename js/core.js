@@ -135,9 +135,10 @@ export function streak() {
 }
 
 // ---------- voz ----------
-// 1) Com a chave do Gemini: áudio de verdade (voz do Gemini), guardado no aparelho.
-//    Toca por um elemento <audio>, que funciona mesmo com o iPhone no silencioso.
-// 2) Sem chave ou sem internet: voz do sistema (speechSynthesis), com as correções para o Safari.
+// Com a chave do Gemini: áudio de verdade (voz do Gemini), guardado no aparelho e tocado
+// por um elemento <audio> (funciona no modo silencioso). Sem chave: voz do sistema.
+export const soundLog = [];
+function slog(m) { soundLog.push(new Date().toLocaleTimeString('pt-BR') + '  ' + m); if (soundLog.length > 40) soundLog.shift(); }
 let voices = [];
 function loadVoices() { voices = window.speechSynthesis ? speechSynthesis.getVoices() : []; }
 if (window.speechSynthesis) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
@@ -151,22 +152,31 @@ function pickVoice(lang) {
 }
 export function canSpeak() { return 'speechSynthesis' in window || !!geminiKey(); }
 
-const player = new Audio();
+const player = document.createElement('audio');
 player.preload = 'auto';
 player.setAttribute('playsinline', '');
+player.setAttribute('webkit-playsinline', '');
+document.addEventListener('DOMContentLoaded', () => document.body.appendChild(player));
+if (document.body) document.body.appendChild(player);
 const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+
+function prime() {
+  // chamado de dentro do toque: libera o elemento de áudio para tocar depois
+  try { player.muted = false; player.src = SILENT; const p = player.play(); if (p) p.catch(e => { if (e.name !== 'AbortError') slog('liberar áudio: ' + e.name); }); } catch (e) { slog('liberar áudio: ' + e.name); }
+}
 let unlocked = false;
 function unlock() {
   if (unlocked) return;
   unlocked = true;
-  try { player.src = SILENT; player.play().catch(() => {}); } catch {}
+  prime();
   try { if (window.speechSynthesis) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch {}
 }
-['pointerdown', 'touchend', 'click'].forEach(ev => window.addEventListener(ev, unlock, { capture: true, passive: true }));
+['touchend', 'click'].forEach(ev => window.addEventListener(ev, unlock, { capture: true, passive: true }));
 
 function systemSpeak(text, lang, rate) {
   return new Promise(resolve => {
-    if (!window.speechSynthesis) return resolve(false);
+    if (!window.speechSynthesis) { slog('voz do iPhone: não existe neste navegador'); return resolve(false); }
+    if (!voices.length) loadVoices();
     if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = lang === 'zh' ? 'zh-CN' : 'en-US';
@@ -174,12 +184,15 @@ function systemSpeak(text, lang, rate) {
     if (v) u.voice = v;
     u.rate = Math.max(0.5, rate * (lang === 'zh' ? 0.9 : 1));
     u.volume = 1;
-    let done = false;
+    slog(`voz do iPhone: ${voices.length} vozes, usando ${v ? v.name : 'padrão'}`);
+    let done = false, started = false;
     const end = ok => { if (!done) { done = true; resolve(ok); } };
-    u.onend = () => end(true); u.onerror = () => end(false);
+    u.onstart = () => { started = true; slog('voz do iPhone: começou a falar'); };
+    u.onend = () => end(true);
+    u.onerror = e => { slog('voz do iPhone: erro ' + (e.error || '')); end(false); };
     speechSynthesis.speak(u);
     if (speechSynthesis.paused) speechSynthesis.resume();
-    setTimeout(() => end(true), 1500 + text.length * 180);
+    setTimeout(() => { if (!started) slog('voz do iPhone: não começou'); end(started); }, 1500 + text.length * 180);
   });
 }
 
@@ -187,38 +200,40 @@ function systemSpeak(text, lang, rate) {
 let dbp = null;
 function db() {
   if (!dbp) dbp = new Promise((res, rej) => {
-    const r = indexedDB.open('traco-audio', 1);
-    r.onupgradeneeded = () => r.result.createObjectStore('a');
+    const r = indexedDB.open('traco-audio', 2);
+    r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('a')) r.result.createObjectStore('a'); };
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   });
   return dbp;
 }
-async function cacheGet(k) { try { const d = await db(); return await new Promise(res => { const q = d.transaction('a').objectStore('a').get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch { return null; } }
+// guarda o áudio como texto base64 (o Safari às vezes perde Blob guardado)
+async function cacheGet(k) { try { const d = await db(); return await new Promise(res => { const q = d.transaction('a').objectStore('a').get(k); q.onsuccess = () => res(typeof q.result === 'string' ? q.result : null); q.onerror = () => res(null); }); } catch { return null; } }
 async function cachePut(k, v) { try { const d = await db(); d.transaction('a', 'readwrite').objectStore('a').put(v, k); } catch {} }
 
-function pcmToWav(b64, rate = 24000) {
+function pcmToWavB64(b64, rate = 24000) {
   const bin = atob(b64); const n = bin.length;
-  const buf = new ArrayBuffer(44 + n); const v = new DataView(buf);
-  const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
-  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt ');
-  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
-  w(36, 'data'); v.setUint32(40, n, true);
-  const out = new Uint8Array(buf, 44);
-  for (let i = 0; i < n; i++) out[i] = bin.charCodeAt(i);
-  return new Blob([buf], { type: 'audio/wav' });
+  const h = new DataView(new ArrayBuffer(44));
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) h.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); h.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt ');
+  h.setUint32(16, 16, true); h.setUint16(20, 1, true); h.setUint16(22, 1, true);
+  h.setUint32(24, rate, true); h.setUint32(28, rate * 2, true); h.setUint16(32, 2, true); h.setUint16(34, 16, true);
+  w(36, 'data'); h.setUint32(40, n, true);
+  let head = ''; for (let i = 0; i < 44; i++) head += String.fromCharCode(h.getUint8(i));
+  return btoa(head + bin);
 }
 
 const TTS_OFF = 'traco.tts.off';
 function ttsBlocked() { try { return Number(localStorage.getItem(TTS_OFF) || 0) > Date.now(); } catch { return false; } }
+export function resetTts() { try { localStorage.removeItem(TTS_OFF); localStorage.removeItem(GKEY + '.tts'); } catch {} }
 async function ttsModel() {
   const c = localStorage.getItem(GKEY + '.tts');
   if (c) return c;
   const data = await gfetch('/models?pageSize=200');
   const names = (data.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace('models/', '')).filter(n => /tts/.test(n));
+  slog('modelos de voz da chave: ' + (names.join(', ') || 'nenhum'));
   const ver = n => (n.match(/gemini-(\d+(?:\.\d+)?)/) || [0, 0])[1] * 1;
   const pick = names.filter(n => /flash/.test(n)).sort((a, b) => ver(b) - ver(a))[0] || names[0];
-  if (!pick) throw new Error('sem modelo de voz');
+  if (!pick) throw new Error('A sua chave não tem modelo de voz liberado.');
   localStorage.setItem(GKEY + '.tts', pick);
   return pick;
 }
@@ -227,28 +242,29 @@ export async function geminiAudio(text, lang) {
   const k = lang + '|' + text;
   const hit = await cacheGet(k);
   if (hit) return hit;
-  if (!geminiKey() || ttsBlocked() || !navigator.onLine) return null;
+  if (!geminiKey()) return null;
+  if (ttsBlocked()) { slog('voz do Gemini: pausada por um tempo depois de um erro'); return null; }
   if (inflight.has(k)) return inflight.get(k);
   const job = (async () => {
     try {
       const model = await ttsModel();
-      const prompt = lang === 'zh'
-        ? `Say clearly and naturally in standard Mandarin Chinese: ${text}`
-        : `Say clearly and naturally in American English: ${text}`;
+      const prompt = lang === 'zh' ? `Say clearly and naturally in standard Mandarin Chinese: ${text}` : `Say clearly and naturally in American English: ${text}`;
       const data = await gfetch(`/models/${model}:generateContent`, {
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: lang === 'zh' ? 'Leda' : 'Kore' } } } },
       });
       const part = (data.candidates?.[0]?.content?.parts || []).find(p => p.inlineData?.data);
-      if (!part) return null;
+      if (!part) { slog('voz do Gemini (' + model + '): resposta sem áudio'); return null; }
       const rate = Number((part.inlineData.mimeType || '').match(/rate=(\d+)/)?.[1] || 24000);
-      const blob = pcmToWav(part.inlineData.data, rate);
-      await cachePut(k, blob);
-      return blob;
+      const wav = pcmToWavB64(part.inlineData.data, rate);
+      slog(`voz do Gemini (${model}): áudio recebido, ${Math.round(wav.length / 1365)} KB`);
+      await cachePut(k, wav);
+      return wav;
     } catch (e) {
-      const hours = /limite gratuito/i.test(e.message) ? 3 : /internet/i.test(e.message) ? 0 : 0.5;
+      slog('voz do Gemini: erro ' + (e.status || '') + ' ' + (e.raw || e.message));
+      const hours = e.status === 429 ? 3 : e.status ? 0.25 : 0;
       if (hours) { try { localStorage.setItem(TTS_OFF, String(Date.now() + hours * 3600e3)); } catch {} }
-      document.dispatchEvent(new CustomEvent('traco:tts-fallback'));
+      document.dispatchEvent(new CustomEvent('traco:tts-fallback', { detail: e.raw || e.message }));
       return null;
     } finally { inflight.delete(k); }
   })();
@@ -261,22 +277,23 @@ export function prefetchAudio(items) {
   for (const [text, lang] of items) chain = chain.then(() => geminiAudio(text, lang)).catch(() => {});
 }
 
-let lastUrl = null;
-function playBlob(blob, rate) {
+function playSrc(src, rate) {
   return new Promise(resolve => {
-    if (lastUrl) URL.revokeObjectURL(lastUrl);
-    lastUrl = URL.createObjectURL(blob);
-    player.pause();
-    player.src = lastUrl;
-    player.playbackRate = rate;
+    let settled = false;
+    const done = ok => { if (!settled) { settled = true; resolve(ok); } };
+    player.onended = () => done(true);
+    player.onerror = () => { slog('tocar: o iPhone não abriu o áudio (' + (player.error && player.error.code) + ')'); done(false); };
+    player.src = src;
+    player.playbackRate = rate; player.defaultPlaybackRate = rate;
     player.preservesPitch = true; player.webkitPreservesPitch = true;
-    player.onended = () => resolve(true);
-    player.onerror = () => resolve(false);
-    player.play().then(() => { player.playbackRate = rate; }).catch(() => resolve(false));
+    const p = player.play();
+    if (p) p.then(() => { player.playbackRate = rate; slog('tocando'); })
+      .catch(e => { slog('tocar: bloqueado pelo iPhone (' + e.name + ')'); done(false); });
+    setTimeout(() => done(true), 30000);
   });
 }
 export function stopSpeaking() {
-  try { player.pause(); } catch {}
+  try { if (!player.paused) player.pause(); } catch {}
   try { if (window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel(); } catch {}
 }
 export let lastVoice = '';
@@ -284,13 +301,18 @@ export async function speak(text, lang, rate = 1) {
   if (!text) return;
   stopSpeaking();
   if (geminiKey()) {
+    prime(); // ainda dentro do toque
     const slow = setTimeout(() => document.dispatchEvent(new CustomEvent('traco:loading-audio')), 700);
-    const blob = await geminiAudio(text, lang);
+    const wav = await geminiAudio(text, lang);
     clearTimeout(slow);
-    if (blob && await playBlob(blob, rate)) { lastVoice = 'gemini'; return; }
+    if (wav && await playSrc('data:audio/wav;base64,' + wav, rate)) { lastVoice = 'gemini'; return; }
   }
   lastVoice = 'sistema';
   await systemSpeak(text, lang, rate);
+}
+export async function playRecording(blob) {
+  const b64 = await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); });
+  return playSrc(b64, 1);
 }
 
 // ---------- gravação ----------
@@ -319,7 +341,7 @@ export class Recorder {
   }
   play() {
     if (!this.url) return Promise.resolve();
-    return fetch(this.url).then(r => r.blob()).then(b => playBlob(b, 1)).catch(() => {});
+    return fetch(this.url).then(r => r.blob()).then(b => playRecording(b)).catch(() => {});
   }
   release() {
     if (this.stream) this.stream.getTracks().forEach(t => t.stop());
@@ -360,11 +382,13 @@ async function gfetch(path, body) {
       headers: { 'x-goog-api-key': key, ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
-  } catch { throw new Error('Sem internet agora. A conversa precisa de conexão.'); }
+  } catch (e) { const err = new Error('Sem internet agora. A conversa precisa de conexão.'); err.raw = String(e && e.message || e); throw err; }
   if (!res.ok) {
     let msg = '';
     try { msg = (await res.json()).error?.message || ''; } catch {}
-    throw new Error(friendlyError(res.status, msg));
+    const err = new Error(friendlyError(res.status, msg));
+    err.status = res.status; err.raw = msg;
+    throw err;
   }
   return res.json();
 }

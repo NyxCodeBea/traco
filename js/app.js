@@ -1,0 +1,841 @@
+import { HSK1, ZH_PHRASES, TONE_SETS, TONE_INFO, EN_SHADOW } from './data.js';
+import {
+  load, update, dayKey, langOfDay, addCard, removeCard, dueCards, dueCount, grade, RATING,
+  cardStats, markNew, newToday, finishDay, streak, speak, canSpeak, Recorder, charLoader,
+  exportBackup, importBackup, geminiKey, setGeminiKey, geminiChat, geminiModel,
+} from './core.js';
+
+const $ = (sel, el = document) => el.querySelector(sel);
+const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
+const NEW_ZH_PER_SESSION = 2;
+const NEW_ZH_PER_DAY = 5;
+const LANG_NAME = { zh: 'mandarim', en: 'inglês' };
+
+const ICON = {
+  play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.2-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z"/></svg>',
+  slow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 16c0-4.4 3.6-8 8-8s8 3.6 8 8"/><path d="M12 16l3-5"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>',
+  stop: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/></svg>',
+  both: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h11l-3-3M20 15H9l3 3"/></svg>',
+  close: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  check: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+  chev: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
+};
+
+const TONE_PATH = { 1: 'M6 8H50', 2: 'M6 24L50 6', 3: 'M6 10Q22 30 50 6', 4: 'M6 6L50 24' };
+
+function tzgSvg() {
+  return '<svg class="guides" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="50" y1="0" x2="50" y2="100"/><line x1="0" y1="50" x2="100" y2="50"/><line x1="0" y1="0" x2="100" y2="100"/><line x1="100" y1="0" x2="0" y2="100"/></svg>';
+}
+
+function toast(msg) {
+  $$('.toast').forEach(t => t.remove());
+  const t = document.createElement('div');
+  t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2600);
+}
+
+function cssVar(name) { return getComputedStyle(document.getElementById('session') || document.body).getPropertyValue(name).trim(); }
+
+// Caractere desenhado em um 田字格
+function drawStatic(el, char, size) {
+  el.innerHTML = '';
+  window.HanziWriter.create(el, char, {
+    width: size, height: size, padding: size * 0.08, showOutline: false, showCharacter: true,
+    strokeColor: cssVar('--ink'), charDataLoader: charLoader, renderer: 'svg',
+  });
+}
+
+// ---------------------------------------------------------------- telas
+
+const routes = { hoje: viewToday, revisar: viewReview, ingles: viewEnglish, mandarim: viewMandarin, progresso: viewProgress };
+let subTab = { ingles: 'shadowing', mandarim: 'tons' };
+
+function render() {
+  const name = (location.hash.replace('#/', '') || 'hoje').split('/')[0];
+  const view = routes[name] || viewToday;
+  $$('.tabbar a').forEach(a => a.setAttribute('aria-current', a.dataset.r === name ? 'page' : 'false'));
+  const lang = name === 'ingles' ? 'en' : name === 'mandarim' ? 'zh' : langOfDay();
+  document.body.dataset.lang = lang;
+  const main = $('#main');
+  main.innerHTML = '';
+  view(main);
+  window.scrollTo(0, 0);
+}
+
+function wordOfDay() {
+  const s = load();
+  return HSK1[Math.min(s.zhNext, HSK1.length - 1)];
+}
+function shadowPool() {
+  const s = load();
+  return [...s.customShadow.map(p => [p[0], p[1], true]), ...EN_SHADOW];
+}
+function pickLeastSeen(pool, seenKey, n) {
+  const seen = load()[seenKey] || {};
+  return [...pool].sort((a, b) => (seen[a[0]] || '').localeCompare(seen[b[0]] || '')).slice(0, n);
+}
+function markSeen(seenKey, text) { update(s => { s[seenKey] = s[seenKey] || {}; s[seenKey][text] = new Date().toISOString(); }); }
+
+function viewToday(main) {
+  const lang = langOfDay();
+  const today = new Date();
+  const dateStr = today.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const due = dueCount();
+  const st = streak();
+  let hero;
+  if (lang === 'zh') {
+    const [hz, py, pt] = wordOfDay();
+    const chars = [...hz];
+    const size = chars.length === 1 ? 168 : chars.length === 2 ? 116 : 88;
+    hero = `<div class="word-of-day" style="grid-template-columns:auto 1fr">
+      <div style="display:flex;gap:6px">${chars.map((c, i) => `<div class="tzg" style="width:${size}px" data-hz="${esc(c)}" data-size="${size}">${tzgSvg()}<div class="writer" id="wd${i}"></div></div>`).join('')}</div>
+      <div><div class="wd-label">Palavra nova de hoje</div><div class="wd-pinyin">${esc(py)}</div><div class="wd-mean">${esc(pt)}</div></div>
+    </div>`;
+  } else {
+    const [en, pt] = pickLeastSeen(shadowPool(), 'shadowSeen', 1)[0];
+    hero = `<div class="en-hero"><div class="wd-label muted small" style="margin-bottom:8px">Frase de hoje</div><blockquote>${esc(en)}</blockquote><p class="muted">${esc(pt || '')}</p></div>`;
+  }
+  const other = lang === 'zh' ? 'en' : 'zh';
+  const week = [];
+  const s = load();
+  const start = new Date(today); start.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(start); d.setDate(start.getDate() + i);
+    const rec = s.days[dayKey(d)];
+    const isToday = dayKey(d) === dayKey(today);
+    const cls = rec ? (rec.langs.includes('zh') && !rec.langs.includes('en') ? 'zh' : rec.langs.includes('en') && !rec.langs.includes('zh') ? 'en' : (langOfDay(d))) : '';
+    week.push(`<div class="d ${isToday ? 'today' : ''}"><div class="sq ${cls} ${isToday ? 'today' : ''}"></div>${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][d.getDay()]}</div>`);
+  }
+  const doneToday = !!s.days[dayKey()];
+  main.innerHTML = `
+    <div class="date-line">${esc(dateStr)}</div>
+    <h1>Hoje é dia de ${LANG_NAME[lang]}</h1>
+    <div class="today-hero">${hero}</div>
+    <button class="btn lang" id="start">${doneToday ? 'Treinar de novo' : 'Começar treino de 5 minutos'}</button>
+    <div style="text-align:center"><button class="link-btn" id="swap">Hoje prefiro ${LANG_NAME[other]}</button></div>
+    <div class="stat-row">
+      <div class="stat"><b>${due}</b><span>${due === 1 ? 'cartão para revisar' : 'cartões para revisar'}</span></div>
+      <div class="stat"><b>${st}</b><span>${st === 1 ? 'dia seguido' : 'dias seguidos'}</span></div>
+    </div>
+    <div class="week" aria-label="Esta semana">${week.join('')}</div>`;
+  $$('.tzg[data-hz]', main).forEach(t => drawStatic($('.writer', t), t.dataset.hz, +t.dataset.size - 4));
+  $('#start', main).onclick = () => startSession('daily');
+  $('#swap', main).onclick = () => { update(s => { s.langOverride = { day: dayKey(), lang: other }; }); render(); };
+}
+
+function viewReview(main) {
+  const due = dueCount();
+  const st = cardStats();
+  const next = Object.values(load().cards).map(c => new Date(c.fsrs.due)).filter(d => d > new Date()).sort((a, b) => a - b)[0];
+  main.innerHTML = `
+    <div class="screen-head"><h1>Revisar</h1><p>O app traz cada cartão pouco antes de você esquecer.</p></div>
+    <div class="stat-row" style="margin-top:0">
+      <div class="stat"><b>${due}</b><span>para hoje</span></div>
+      <div class="stat"><b>${st.total}</b><span>cartões no total</span></div>
+    </div>
+    <div style="margin-top:18px">${due
+      ? `<button class="btn" id="go">Revisar ${due > 15 ? '15 agora' : due === 1 ? '1 cartão' : due + ' cartões'}</button>`
+      : `<div class="list"><div class="empty"><b>Nada para revisar agora</b>${next ? `O próximo cartão volta ${relTime(next)}.` : 'Os cartões aparecem aqui depois que você aprende palavras novas.'}</div></div>`}
+    </div>
+    <h2 class="section-title">Seus cartões</h2>
+    <div class="list">
+      <div class="row"><span class="grow"><span class="title">Mandarim</span><div class="sub">Palavras do HSK 1</div></span><b>${st.zh}</b></div>
+      <div class="row"><span class="grow"><span class="title">Inglês</span><div class="sub">Palavras que você adicionou</div></span><b>${st.en}</b></div>
+    </div>`;
+  const go = $('#go', main); if (go) go.onclick = () => startSession('review');
+}
+function relTime(d) {
+  const mins = Math.round((d - new Date()) / 60000);
+  if (mins < 60) return `em ${mins} min`;
+  const h = Math.round(mins / 60);
+  if (h < 24) return `em ${h} h`;
+  const days = Math.round(h / 24);
+  return days === 1 ? 'amanhã' : `em ${days} dias`;
+}
+
+function segHtml(key, items) {
+  return `<div class="seg" role="tablist">${items.map(([id, label]) => `<button role="tab" data-seg="${id}" aria-selected="${subTab[key] === id}">${label}</button>`).join('')}</div>`;
+}
+function bindSeg(main, key) {
+  $$('[data-seg]', main).forEach(b => b.onclick = () => { subTab[key] = b.dataset.seg; render(); });
+}
+
+function viewEnglish(main) {
+  const tab = subTab.ingles;
+  main.innerHTML = `<div class="screen-head"><h1>Inglês</h1><p>Você já entende. Aqui é para falar e escrever.</p></div>
+    ${segHtml('ingles', [['shadowing', 'Shadowing'], ['diario', 'Diário'], ['palavras', 'Palavras'], ['conversa', 'Conversa']])}<div id="sub"></div>`;
+  bindSeg(main, 'ingles');
+  const sub = $('#sub', main);
+  if (tab === 'shadowing') enShadowTab(sub);
+  if (tab === 'diario') enDiaryTab(sub);
+  if (tab === 'palavras') enWordsTab(sub);
+  if (tab === 'conversa') convTab(sub, 'en');
+}
+
+function enShadowTab(sub) {
+  const pool = shadowPool();
+  const seen = load().shadowSeen || {};
+  sub.innerHTML = `
+    <button class="btn lang" id="go">Fazer 3 frases agora</button>
+    <h2 class="section-title">Todas as frases</h2>
+    <div class="list">${pool.map((p, i) => `<button class="row" data-i="${i}"><span class="grow"><span class="title">${esc(p[0])}</span><div class="sub">${esc(p[1] || '')}</div></span>${seen[p[0]] ? `<span style="color:var(--lang)">${ICON.check}</span>` : `<span class="chev">${ICON.chev}</span>`}</button>`).join('')}</div>
+    <h2 class="section-title">Adicionar frase de uma série</h2>
+    <form id="addf" class="list" style="padding:16px">
+      <div class="field"><label for="f-en">Frase em inglês</label><input id="f-en" required autocomplete="off" placeholder="We were on a break!"></div>
+      <div class="field"><label for="f-pt">Significado (opcional)</label><input id="f-pt" autocomplete="off"></div>
+      <button class="btn small-btn soft" type="submit" style="width:100%">Adicionar frase</button>
+    </form>`;
+  $('#go', sub).onclick = () => startSession('shadow');
+  $$('[data-i]', sub).forEach(b => b.onclick = () => startSession('shadow-one', { phrase: pool[+b.dataset.i] }));
+  $('#addf', sub).onsubmit = e => {
+    e.preventDefault();
+    const en = $('#f-en', sub).value.trim(); if (!en) return;
+    update(s => { s.customShadow.unshift([en, $('#f-pt', sub).value.trim()]); });
+    toast('Frase adicionada'); render();
+  };
+}
+
+function diaryPrompt(lines) {
+  return `Corrija meu inglês e explique cada correção em português, de forma curta:\n\n${lines.map((l, i) => `${i + 1}. ${l}`).join('\n')}`;
+}
+function enDiaryTab(sub) {
+  const s = load();
+  const today = s.diary[dayKey()] || ['', '', ''];
+  const past = Object.entries(s.diary).filter(([k]) => k !== dayKey()).sort((a, b) => b[0].localeCompare(a[0]));
+  sub.innerHTML = `
+    <form id="df" class="list" style="padding:16px">
+      <p class="muted small" style="margin-bottom:14px">Três frases curtas sobre o seu dia, em inglês. Errar faz parte.</p>
+      ${[0, 1, 2].map(i => `<div class="field"><label for="d${i}">Frase ${i + 1}</label><textarea id="d${i}" rows="2" autocapitalize="sentences">${esc(today[i] || '')}</textarea></div>`).join('')}
+      <div style="display:grid;gap:10px"><button class="btn lang" type="submit">Salvar diário</button>
+      ${geminiKey() ? '<button class="btn soft" type="button" id="gfix">Corrigir com o Gemini</button>' : ''}
+      <button class="btn ghost" type="button" id="copy">Copiar para corrigir no Claude</button></div>
+      <div id="fixout" aria-live="polite"></div>
+    </form>
+    <h2 class="section-title">Dias anteriores</h2>
+    <div class="list">${past.length ? past.map(([k, v]) => `<div class="diary-entry"><div class="when">${new Date(k + 'T12:00').toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })}</div>${v.filter(Boolean).map(l => `<p>${esc(l)}</p>`).join('')}</div>`).join('') : '<div class="empty">Os dias que você escrever aparecem aqui.</div>'}</div>`;
+  const read = () => [0, 1, 2].map(i => $('#d' + i, sub).value.trim());
+  $('#df', sub).onsubmit = e => { e.preventDefault(); update(s => { s.diary[dayKey()] = read(); }); toast('Diário salvo'); };
+  const gfix = $('#gfix', sub);
+  if (gfix) gfix.onclick = async () => {
+    const lines = read().filter(Boolean);
+    if (!lines.length) return toast('Escreva pelo menos uma frase');
+    update(s => { s.diary[dayKey()] = read(); });
+    const out = $('#fixout', sub);
+    out.innerHTML = '<p class="muted" style="margin-top:14px">Corrigindo...</p>';
+    try {
+      const r = await geminiChat('You correct the English of a Brazilian learner. Return only JSON: {"items":[{"original":"...","corrected":"...","note":"explicação curtíssima em português, ou vazio se estava certo"}]}. Keep her meaning and voice; fix grammar and make it sound natural.', [{ role: 'user', text: lines.map((l, i) => `${i + 1}. ${l}`).join('\n') }]);
+      out.innerHTML = `<div class="fixes">${(r.items || []).map(it => `<div class="fix"><p class="fx-c">${esc(it.corrected)}</p>${it.note ? `<p class="muted small">${esc(it.note)}</p>` : '<p class="muted small">Estava certo.</p>'}</div>`).join('')}</div>`;
+    } catch (e) { out.innerHTML = `<p style="margin-top:14px;color:var(--rose)">${esc(e.message)}</p>`; }
+  };
+  $('#copy', sub).onclick = async () => {
+    const lines = read().filter(Boolean);
+    if (!lines.length) return toast('Escreva pelo menos uma frase');
+    update(s => { s.diary[dayKey()] = read(); });
+    try { await navigator.clipboard.writeText(diaryPrompt(lines)); toast('Copiado. Cole no Claude.'); } catch { toast('Não deu para copiar. Selecione o texto e copie.'); }
+  };
+}
+
+function enWordsTab(sub) {
+  const words = load().enWords;
+  sub.innerHTML = `
+    <form id="wf" class="list" style="padding:16px">
+      <div class="field"><label for="w-word">Palavra ou expressão</label><input id="w-word" required autocomplete="off" autocapitalize="none" placeholder="figure out"></div>
+      <div class="field"><label for="w-mean">Significado</label><input id="w-mean" required autocomplete="off" placeholder="entender, descobrir"></div>
+      <div class="field"><label for="w-ex">Uma frase sua com ela</label><input id="w-ex" autocomplete="off" placeholder="I finally figured out the problem."><span class="help">Vira um cartão de revisão.</span></div>
+      <button class="btn small-btn soft" type="submit" style="width:100%">Adicionar palavra</button>
+    </form>
+    <h2 class="section-title">Suas palavras</h2>
+    <div class="list">${words.length ? words.map(w => `<div class="row"><span class="grow"><span class="title">${esc(w.word)}</span><div class="sub">${esc(w.meaning)}</div></span><button class="link-btn" data-del="${esc(w.id)}" style="color:var(--muted);font-weight:500">Apagar</button></div>`).join('') : '<div class="empty"><b>Nenhuma palavra ainda</b>Guarde as palavras novas das suas séries e músicas.</div>'}</div>`;
+  $('#wf', sub).onsubmit = e => {
+    e.preventDefault();
+    const w = { id: 'en-' + Date.now().toString(36), word: $('#w-word', sub).value.trim(), meaning: $('#w-mean', sub).value.trim(), example: $('#w-ex', sub).value.trim() };
+    if (!w.word || !w.meaning) return;
+    update(s => { s.enWords.unshift(w); });
+    addCard(w.id, 'en', w.id);
+    toast('Palavra adicionada'); render();
+  };
+  $$('[data-del]', sub).forEach(b => b.onclick = () => {
+    if (!confirm('Apagar esta palavra e o cartão dela?')) return;
+    const id = b.dataset.del;
+    update(s => { s.enWords = s.enWords.filter(w => w.id !== id); });
+    removeCard(id); render();
+  });
+}
+
+function viewMandarin(main) {
+  const tab = subTab.mandarim;
+  main.innerHTML = `<div class="screen-head"><h1>Mandarim</h1><p>Som primeiro, depois os caracteres.</p></div>
+    ${segHtml('mandarim', [['tons', 'Tons'], ['caracteres', 'Caracteres'], ['frases', 'Frases'], ['conversa', 'Conversa']])}<div id="sub"></div>`;
+  bindSeg(main, 'mandarim');
+  const sub = $('#sub', main);
+  if (tab === 'tons') zhTonesTab(sub);
+  if (tab === 'caracteres') zhCharsTab(sub);
+  if (tab === 'frases') zhPhrasesTab(sub);
+  if (tab === 'conversa') convTab(sub, 'zh');
+}
+
+function zhTonesTab(sub) {
+  const s = load();
+  const pct = s.toneTotal ? Math.round((s.toneRight / s.toneTotal) * 100) : null;
+  sub.innerHTML = `
+    <div class="tone-grid" style="margin-bottom:18px">${[1, 2, 3, 4].map(t => `<button class="tone-btn" data-say="${t}"><svg viewBox="0 0 56 30">${`<path d="${TONE_PATH[t]}"/>`}</svg><b>${TONE_INFO[t].name}</b><span>${TONE_INFO[t].hint}</span></button>`).join('')}</div>
+    <p class="muted small" style="margin-bottom:16px">Toque num tom para ouvir o exemplo: mā, má, mǎ, mà.</p>
+    <button class="btn lang" id="go">Treinar 8 tons</button>
+    <div class="stat-row"><div class="stat"><b>${pct === null ? '–' : pct + '%'}</b><span>de acertos</span></div><div class="stat"><b>${s.toneTotal}</b><span>tons treinados</span></div></div>`;
+  const ma = ['妈', '麻', '马', '骂'];
+  $$('[data-say]', sub).forEach(b => b.onclick = () => speak(ma[+b.dataset.say - 1], 'zh', 0.8));
+  $('#go', sub).onclick = () => startSession('tones');
+}
+
+function zhCharsTab(sub) {
+  const s = load();
+  const learned = HSK1.slice(0, s.zhNext);
+  const left = NEW_ZH_PER_DAY - newToday('zh');
+  sub.innerHTML = `
+    <button class="btn lang" id="learn" ${s.zhNext >= HSK1.length ? 'disabled' : ''}>${left > 0 ? 'Aprender a próxima palavra' : 'Limite de hoje atingido'}</button>
+    <p class="muted small" style="margin-top:8px;text-align:center">${s.zhNext} de ${HSK1.length} palavras do HSK 1</p>
+    <h2 class="section-title">Para escrever de novo</h2>
+    <div class="list">${learned.length ? learned.map(([hz, py, pt], i) => `<button class="row" data-w="${i}"><span class="hz">${esc(hz)}</span><span class="grow"><span class="py">${esc(py)}</span><div class="sub">${esc(pt)}</div></span><span class="chev">${ICON.chev}</span></button>`).reverse().join('') : '<div class="empty"><b>Nenhuma palavra ainda</b>Comece pela primeira: 你, você.</div>'}</div>`;
+  $('#learn', sub).onclick = () => {
+    if (left <= 0) return toast('Já são 5 palavras novas hoje. Revisar ajuda mais agora.');
+    startSession('learn');
+  };
+  $$('[data-w]', sub).forEach(b => b.onclick = () => startSession('write', { word: HSK1[+b.dataset.w] }));
+}
+
+function zhPhrasesTab(sub) {
+  sub.innerHTML = `
+    <button class="btn lang" id="go">Ouvir e repetir 3 frases</button>
+    <h2 class="section-title">Frases úteis</h2>
+    <div class="list">${ZH_PHRASES.map((p, i) => `<button class="row" data-p="${i}"><span class="grow"><span class="title" style="font-family:var(--hanzi);font-size:20px;font-weight:500">${esc(p[0])}</span><div class="py">${esc(p[1])}</div><div class="sub">${esc(p[2])}</div></span><span style="color:var(--lang);width:22px">${ICON.play}</span></button>`).join('')}</div>`;
+  $('#go', sub).onclick = () => startSession('phrases');
+  $$('[data-p]', sub).forEach(b => b.onclick = () => speak(ZH_PHRASES[+b.dataset.p][0], 'zh', 0.85));
+}
+
+function viewProgress(main) {
+  const s = load();
+  const st = cardStats();
+  const daysDone = Object.keys(s.days).length;
+  const mins = Math.round(Object.values(s.days).reduce((a, d) => a + d.secs, 0) / 60);
+  const now = new Date();
+  const y = now.getFullYear();
+  const first = new Date(y, 0, 1);
+  const cells = [];
+  for (let d = new Date(first); d.getFullYear() === y; d.setDate(d.getDate() + 1)) {
+    const rec = s.days[dayKey(d)];
+    const cls = rec ? (rec.langs.length === 1 ? rec.langs[0] : langOfDay(d)) : d > now ? 'future' : '';
+    cells.push(`<i class="${cls}"></i>`);
+  }
+  main.innerHTML = `
+    <div class="screen-head"><h1>Progresso</h1><p>${daysDone ? `${daysDone} ${daysDone === 1 ? 'dia' : 'dias'} de treino, ${mins} min no total.` : 'Seu primeiro treino aparece aqui.'}</p></div>
+    <div class="stat-row" style="margin-top:0">
+      <div class="stat"><b>${streak()}</b><span>dias seguidos</span></div>
+      <div class="stat"><b>${s.zhNext}</b><span>palavras de mandarim</span></div>
+      <div class="stat"><b>${s.written}</b><span>caracteres escritos</span></div>
+      <div class="stat"><b>${s.enWords.length}</b><span>palavras de inglês</span></div>
+      <div class="stat"><b>${s.shadowDone}</b><span>frases de shadowing</span></div>
+      <div class="stat"><b>${Object.keys(s.diary).length}</b><span>dias de diário</span></div>
+    </div>
+    <h2 class="section-title">${y}, dia a dia</h2>
+    <div class="year" aria-label="Dias de treino em ${y}">${cells.join('')}</div>
+    <div class="legend"><span style="--c:var(--jade)">Mandarim</span><span style="--c:var(--indigo)">Inglês</span></div>
+    <h2 class="section-title">Conversa com o Gemini</h2>
+    <form class="list" id="gk" style="padding:16px">
+      ${geminiKey()
+        ? `<p style="margin-bottom:12px">Chave salva neste iPhone.</p><div style="display:grid;gap:10px"><button class="btn soft" type="button" id="gtest">Testar a chave</button><button class="btn ghost" type="button" id="gdel">Apagar a chave</button></div>`
+        : `<div class="field"><label for="gkey">Chave da API do Gemini</label><input id="gkey" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Cole aqui"><span class="help">Crie em aistudio.google.com. Fica guardada só neste aparelho, fora do backup.</span></div><button class="btn lang" type="submit">Salvar chave</button>`}
+      <div id="gmsg" class="small" style="margin-top:10px" aria-live="polite"></div>
+    </form>
+    <h2 class="section-title">Backup</h2>
+    <div class="list" style="padding:16px">
+      <p class="muted small" style="margin-bottom:14px">Seu progresso fica só neste iPhone. Salve um backup de vez em quando, principalmente antes de apagar o app.</p>
+      <div style="display:grid;gap:10px"><button class="btn ghost" id="exp">Salvar backup</button>
+      <label class="btn ghost" for="imp" style="cursor:pointer">Restaurar backup</label><input type="file" id="imp" accept="application/json,.json" hidden></div>
+    </div>
+    <p class="muted small" style="text-align:center;margin-top:24px">Traço, versão 1.1</p>`;
+  $('#exp', main).onclick = exportBackup;
+  const gk = $('#gk', main);
+  gk.onsubmit = async e => {
+    e.preventDefault();
+    const k = $('#gkey', main)?.value.trim(); if (!k) return;
+    setGeminiKey(k);
+    $('#gmsg', main).textContent = 'Testando...';
+    try { const m = await geminiModel(); toast('Chave salva. Usando ' + m); render(); }
+    catch (err) { setGeminiKey(''); $('#gmsg', main).textContent = err.message; }
+  };
+  const gt = $('#gtest', main);
+  if (gt) gt.onclick = async () => { $('#gmsg', main).textContent = 'Testando...'; try { const m = await geminiModel(); $('#gmsg', main).textContent = 'Funcionando com ' + m + '.'; } catch (err) { $('#gmsg', main).textContent = err.message; } };
+  const gd = $('#gdel', main);
+  if (gd) gd.onclick = () => { if (confirm('Apagar a chave do Gemini deste iPhone?')) { setGeminiKey(''); render(); } };
+  $('#imp', main).onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    if (!confirm('Restaurar substitui o progresso atual deste aparelho. Continuar?')) return;
+    try { await importBackup(f); toast('Backup restaurado'); render(); } catch (err) { toast(err.message || 'Não deu para ler este arquivo.'); }
+  };
+}
+
+
+// ---------------------------------------------------------------- conversa com o Gemini
+const TOPICS = {
+  en: ['Como foi o seu dia', 'Seu trabalho na agência', 'A série que você está vendo', 'Planos para o fim de semana', 'Uma viagem dos sonhos', 'Livre'],
+  zh: ['Apresentação', 'Comida e bebida', 'Família e amigos', 'Números e horas', 'Compras', 'Livre'],
+};
+function chatSystem(lang, topic) {
+  if (lang === 'en') return `You are Bia's English conversation partner. Bia is a Brazilian Portuguese speaker. Her listening and reading are strong; speaking and writing are what she is practising. Topic: ${topic}.
+Rules: reply in natural, everyday spoken English, 1 to 3 short sentences, and end with one simple follow-up question. Be warm, curious and specific, never a teacher giving a lecture.
+Return only JSON with these keys:
+"reply": your English reply;
+"translation": the Portuguese translation of your reply;
+"correction": if Bia's last message had a mistake or sounded unnatural, write the corrected sentence in English, then a line break, then a very short explanation in Portuguese; if it was fine or there is no message from her yet, "".`;
+  const known = HSK1.slice(0, Math.max(load().zhNext, 20)).map(w => w[0]).join(' ');
+  return `Você é parceiro de conversa de mandarim para a Bia, brasileira, iniciante absoluta (nível HSK 1). Tema: ${topic}.
+Regras: responda com UMA frase curta em chinês simplificado, usando de preferência estas palavras que ela conhece: ${known}. Termine com uma pergunta simples. Ela pode escrever em caracteres, em pinyin ou em português; se escrever em português, ensine como dizer aquilo em chinês.
+Responda só com JSON com estas chaves:
+"reply": a frase em chinês simplificado;
+"pinyin": o pinyin com marcas de tom;
+"translation": a tradução em português;
+"correction": se a última mensagem dela tinha erro, ou se ela escreveu em português, mostre a frase correta em chinês com pinyin, uma quebra de linha e uma explicação curtíssima em português; senão, "".`;
+}
+
+function convTab(sub, lang) {
+  if (!geminiKey()) {
+    sub.innerHTML = `<div class="list"><div class="empty"><b>Falta a sua chave do Gemini</b>Cole a chave em Progresso, na parte Conversa com o Gemini. Ela fica só neste iPhone.</div></div>
+      <div style="margin-top:14px"><button class="btn lang" id="tokey">Colar minha chave</button></div>`;
+    $('#tokey', sub).onclick = () => { location.hash = '#/progresso'; };
+    return;
+  }
+  const chosen = { t: TOPICS[lang][0] };
+  sub.innerHTML = `
+    <p class="muted" style="margin-bottom:14px">${lang === 'en' ? 'Uma conversa curta, com correção das suas frases e tradução de cada resposta.' : 'Frases bem simples, com pinyin, tradução e correção. Pode escrever em português quando travar.'}</p>
+    <h2 style="margin-bottom:10px">Sobre o quê?</h2>
+    <div class="topics">${TOPICS[lang].map((t, i) => `<button class="chip" data-topic="${i}" aria-pressed="${i === 0}">${esc(t)}</button>`).join('')}</div>
+    <div style="margin-top:20px"><button class="btn lang" id="go">Começar conversa</button></div>
+    <p class="muted small" style="margin-top:12px;text-align:center">Para falar em vez de digitar, toque no microfone do teclado.</p>`;
+  $$('[data-topic]', sub).forEach(b => b.onclick = () => { chosen.t = TOPICS[lang][+b.dataset.topic]; $$('[data-topic]', sub).forEach(x => x.setAttribute('aria-pressed', x === b)); });
+  $('#go', sub).onclick = () => startSession('chat', { lang, topic: chosen.t });
+}
+
+function stepChat(body, step) {
+  const lang = step.lang;
+  document.getElementById('session').dataset.lang = lang;
+  const sys = chatSystem(lang, step.topic === 'Livre' ? 'free conversation / conversa livre' : step.topic);
+  const history = step.history = step.history || [];
+  body.innerHTML = `<div class="s-kicker">Conversa: ${esc(step.topic)}</div>
+    <div class="chat" id="chat" aria-live="polite"></div>
+    <form class="composer" id="cf">
+      <textarea id="ci" rows="1" placeholder="${lang === 'en' ? 'Responda em inglês' : 'Chinês, pinyin ou português'}" autocapitalize="sentences" lang="${lang === 'en' ? 'en' : 'zh'}"></textarea>
+      <button class="send" type="submit" aria-label="Enviar">${ICON.play}</button>
+    </form>
+    <div class="s-actions" style="padding-top:12px"><button class="btn ghost" id="endc">Terminar conversa</button></div>`;
+  const chat = $('#chat');
+  const add = (html, cls) => { const d = document.createElement('div'); d.className = 'msg ' + cls; d.innerHTML = html; chat.appendChild(d); d.scrollIntoView({ block: 'end', behavior: 'smooth' }); return d; };
+  const renderBot = r => {
+    const say = r.reply || '';
+    const d = add(`<div class="m-text" ${lang === 'zh' ? 'style="font-family:var(--hanzi);font-size:22px"' : ''}>${esc(say)}</div>
+      ${r.pinyin ? `<div class="m-py">${esc(r.pinyin)}</div>` : ''}
+      <details class="m-tr"><summary>Tradução</summary>${esc(r.translation || '')}</details>
+      <button class="m-play" aria-label="Ouvir de novo">${ICON.play}</button>`, 'bot');
+    $('.m-play', d).onclick = () => speak(say, lang, lang === 'zh' ? 0.8 : 0.95);
+    speak(say, lang, lang === 'zh' ? 0.8 : 0.95);
+  };
+  const ask = async () => {
+    const wait = add('<span class="dots"><i></i><i></i><i></i></span>', 'bot waiting');
+    $('#ci').disabled = true;
+    try {
+      const msgs = history.length ? history : [{ role: 'user', text: lang === 'en' ? '(Start the conversation with a friendly opening question about the topic.)' : '(Comece a conversa com uma pergunta bem simples sobre o tema.)' }];
+      const r = await geminiChat(sys, msgs);
+      wait.remove();
+      if (r.correction && chat.querySelector('.msg.me:last-of-type')) {
+        const mine = [...chat.querySelectorAll('.msg.me')].pop();
+        const c = document.createElement('div'); c.className = 'm-fix'; c.textContent = r.correction; mine.appendChild(c);
+      }
+      history.push({ role: 'model', text: JSON.stringify(r) });
+      renderBot(r);
+    } catch (e) {
+      wait.remove();
+      add(`<div class="m-text">${esc(e.message)}</div>`, 'bot err');
+    }
+    $('#ci').disabled = false;
+  };
+  for (const m of history) {
+    if (m.role === 'user' && !m.text.startsWith('(')) add(`<div class="m-text">${esc(m.text)}</div>`, 'me');
+    if (m.role === 'model') { try { renderBot(JSON.parse(m.text)); } catch {} }
+  }
+  const ta = $('#ci');
+  ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 120) + 'px'; });
+  $('#cf').onsubmit = e => {
+    e.preventDefault();
+    const t = ta.value.trim(); if (!t) return;
+    ta.value = ''; ta.style.height = 'auto';
+    if (!history.length) history.push({ role: 'user', text: '(start)' }, { role: 'model', text: '{}' });
+    history.push({ role: 'user', text: t });
+    add(`<div class="m-text">${esc(t)}</div>`, 'me');
+    ask();
+  };
+  $('#endc').onclick = () => { if (speechSynthesis) speechSynthesis.cancel(); next(); };
+  if (!history.length) ask();
+}
+
+// ---------------------------------------------------------------- sessão
+
+let S = null;
+
+function startSession(mode, opts = {}) {
+  const lang = mode === 'daily' ? langOfDay()
+    : mode === 'chat' ? opts.lang
+    : ['shadow', 'shadow-one'].includes(mode) ? 'en'
+    : ['tones', 'learn', 'write', 'phrases'].includes(mode) ? 'zh' : langOfDay();
+  const steps = [];
+  if (mode === 'daily' || mode === 'review') {
+    const due = dueCards(15);
+    if (due.length) steps.push({ kind: 'review', queue: due.map(c => c.id) });
+  }
+  if (mode === 'daily') {
+    if (lang === 'zh') {
+      steps.push({ kind: 'tones', n: 4 });
+      const can = Math.min(NEW_ZH_PER_SESSION, NEW_ZH_PER_DAY - newToday('zh'), HSK1.length - load().zhNext);
+      if (can > 0) steps.push({ kind: 'learn', n: can });
+    } else {
+      steps.push({ kind: 'shadow', phrases: pickLeastSeen(shadowPool(), 'shadowSeen', 3) });
+    }
+    steps.push({ kind: 'checkpoint' });
+  }
+  if (mode === 'shadow') steps.push({ kind: 'shadow', phrases: pickLeastSeen(shadowPool(), 'shadowSeen', 3) });
+  if (mode === 'shadow-one') steps.push({ kind: 'shadow', phrases: [opts.phrase] });
+  if (mode === 'tones') steps.push({ kind: 'tones', n: 8 });
+  if (mode === 'learn') steps.push({ kind: 'learn', n: 1 });
+  if (mode === 'write') steps.push({ kind: 'write', word: opts.word });
+  if (mode === 'chat') steps.push({ kind: 'chat', lang: opts.lang, topic: opts.topic });
+  if (mode === 'phrases') steps.push({ kind: 'phrases', phrases: pickLeastSeen(ZH_PHRASES, 'zhPhraseSeen', 3) });
+  steps.push({ kind: 'done' });
+
+  S = { mode, lang, steps, i: 0, t0: Date.now(), timer: null, rec: null, toasted: false };
+  const el = document.createElement('div');
+  el.className = 'session'; el.id = 'session'; el.dataset.lang = lang;
+  el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+  el.innerHTML = `<div class="inner"><div class="s-top"><button class="s-close" id="s-close" aria-label="Fechar treino">${ICON.close}</button><div class="s-steps" id="s-steps"></div><div class="s-time" id="s-time">0:00</div></div><div class="s-body" id="s-body"></div></div>`;
+  document.body.appendChild(el);
+  document.body.dataset.lang = lang;
+  $('#s-close').onclick = () => endSession(false);
+  S.timer = setInterval(tick, 1000);
+  showStep();
+}
+
+function elapsed() { return Math.round((Date.now() - S.t0) / 1000); }
+function tick() {
+  const e = elapsed();
+  $('#s-time').textContent = `${Math.floor(e / 60)}:${String(e % 60).padStart(2, '0')}`;
+  if (S.mode === 'daily' && e >= 300 && !S.toasted) { S.toasted = true; toast('Passou de 5 minutos. Pode terminar quando quiser.'); }
+}
+
+function paintSteps() {
+  const visible = S.steps.filter(s => s.kind !== 'done' && s.kind !== 'checkpoint');
+  const cur = S.steps[S.i];
+  $('#s-steps').innerHTML = visible.map(st => {
+    const idx = S.steps.indexOf(st);
+    return `<i class="${idx < S.i ? 'done' : st === cur ? 'on' : ''}"></i>`;
+  }).join('');
+}
+
+function next() {
+  if (S.rec) { S.rec.release(); S.rec = null; }
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  S.i++;
+  showStep();
+}
+
+function showStep() {
+  paintSteps();
+  const step = S.steps[S.i];
+  const body = $('#s-body');
+  body.innerHTML = '';
+  ({ review: stepReview, tones: stepTones, learn: stepLearn, write: stepWrite, shadow: stepShadow, phrases: stepPhrases, diary: stepDiary, checkpoint: stepCheckpoint, done: stepDone, chat: stepChat })[step.kind](body, step);
+  body.scrollTop = 0;
+}
+
+function endSession(completed) {
+  const secs = elapsed();
+  clearInterval(S.timer);
+  if (S.rec) S.rec.release();
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  if (!completed && secs >= 60) finishDay(S.lang, secs);
+  S = null;
+  $('#session')?.remove();
+  render();
+}
+
+// --- revisão
+function cardContent(id) {
+  const c = load().cards[id];
+  if (!c) return null;
+  if (c.kind === 'zh') {
+    const w = HSK1.find(w => 'zh-' + w[0] === id);
+    if (!w) return null;
+    return { kind: 'zh', front: `<div class="big-hz">${esc(w[0])}</div><p class="muted">Lembre o som e o significado</p>`, back: `<div class="big-hz">${esc(w[0])}</div><div class="py">${esc(w[1])}</div><div class="mean">${esc(w[2])}</div>`, say: [w[0], 'zh'] };
+  }
+  const w = load().enWords.find(w => w.id === id);
+  if (!w) return null;
+  const re = new RegExp(w.word.trim().split(/\s+/).map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + "\\w*").join('\\s+'), 'i');
+  const ex = w.example ? esc(w.example) : '';
+  const blank = ex ? ex.replace(re, '_____') : '';
+  const full = ex ? ex.replace(re, m => `<b>${m}</b>`) : '';
+  return { kind: 'en', front: `<div class="big-en">${esc(w.meaning)}</div>${blank ? `<p class="ex">${blank}</p>` : ''}<p class="muted small">Qual é a palavra em inglês?</p>`, back: `<div class="big-en">${esc(w.word)}</div><div class="mean muted">${esc(w.meaning)}</div>${full ? `<p class="ex">${full}</p>` : ''}`, say: [w.example || w.word, 'en'] };
+}
+
+function stepReview(body, step) {
+  const id = step.queue[0];
+  if (!id) return next();
+  const c = cardContent(id);
+  if (!c) { step.queue.shift(); return stepReview(body, step); }
+  document.getElementById('session').dataset.lang = c.kind;
+  body.innerHTML = `<div class="s-kicker">Revisão, faltam ${step.queue.length}</div>
+    <div class="card-face" id="face">${c.front}</div>
+    <div class="s-actions" id="acts"><button class="btn" id="show">Mostrar resposta</button></div>`;
+  $('#show').onclick = () => {
+    $('#face').innerHTML = c.back + `<div class="audio-row" style="margin-top:8px"><button class="round" id="say" aria-label="Ouvir">${ICON.play}</button></div>`;
+    $('#say').onclick = () => speak(c.say[0], c.say[1]);
+    speak(c.say[0], c.say[1]);
+    $('#acts').innerHTML = `<div class="grades"><button class="again" data-g="again">Errei<small>volta logo</small></button><button data-g="hard">Difícil<small>quase</small></button><button class="good" data-g="good">Lembrei<small>certo</small></button></div>`;
+    $$('[data-g]').forEach(b => b.onclick = () => {
+      grade(id, RATING[b.dataset.g]);
+      step.queue.shift();
+      if (b.dataset.g === 'again' && !step.requeued?.includes(id)) { step.queue.push(id); (step.requeued = step.requeued || []).push(id); }
+      stepReview(body, step);
+    });
+  };
+}
+
+// --- tons
+function stepTones(body, step) {
+  document.getElementById('session').dataset.lang = 'zh';
+  const items = shuffle(TONE_SETS.flat()).slice(0, step.n);
+  let k = 0, right = 0;
+  const ask = () => {
+    if (k >= items.length) {
+      update(s => { s.toneRight += right; s.toneTotal += items.length; });
+      return next();
+    }
+    const [hz, py, tone] = items[k];
+    body.innerHTML = `<div class="s-kicker">Tons: ${k + 1} de ${items.length}</div>
+      <h2>Qual tom você ouviu?</h2>
+      <div class="audio-row" style="margin:28px 0"><div class="audio-item"><button class="round" id="say" aria-label="Ouvir de novo">${ICON.play}</button><div class="round-label">Ouvir</div></div><div class="audio-item"><button class="round" id="slow" aria-label="Ouvir devagar">${ICON.slow}</button><div class="round-label">Devagar</div></div></div>
+      <div class="tone-grid">${[1, 2, 3, 4].map(t => `<button class="tone-btn" data-t="${t}"><svg viewBox="0 0 56 30"><path d="${TONE_PATH[t]}"/></svg><b>${TONE_INFO[t].name}</b><span>${TONE_INFO[t].hint}</span></button>`).join('')}</div>
+      <div class="feedback" id="fb" aria-live="polite"></div>
+      <div class="s-actions" id="acts"></div>`;
+    $('#say').onclick = () => speak(hz, 'zh');
+    $('#slow').onclick = () => speak(hz, 'zh', 0.55);
+    speak(hz, 'zh');
+    $$('[data-t]').forEach(b => b.onclick = () => {
+      if ($('#acts').children.length) return;
+      const ok = +b.dataset.t === tone;
+      if (ok) right++;
+      b.classList.add(ok ? 'right' : 'wrong');
+      if (!ok) $(`[data-t="${tone}"]`).classList.add('right');
+      $('#fb').innerHTML = `<p>${ok ? 'Isso.' : `Era o ${TONE_INFO[tone].name}.`}</p><span class="hz">${esc(hz)}</span><span class="py">${esc(py)}</span>`;
+      $('#acts').innerHTML = `<button class="btn lang" id="nx">Próximo</button>`;
+      $('#nx').onclick = () => { k++; ask(); };
+    });
+  };
+  ask();
+}
+
+// --- escrever um caractere (quiz do Hanzi Writer)
+function writeChar(holder, char, { onDone, animateFirst = true }) {
+  holder.innerHTML = `<div class="write-wrap"><div class="tzg">${tzgSvg()}<div class="writer" id="wr"></div></div></div><div class="write-hint" id="wh" aria-live="polite"></div>`;
+  const box = $('#wr', holder);
+  const size = box.clientWidth || 300;
+  const w = window.HanziWriter.create(box, char, {
+    width: size, height: size, padding: size * 0.06,
+    showOutline: true, showCharacter: false, charDataLoader: charLoader,
+    strokeColor: cssVar('--ink'), outlineColor: cssVar('--line'), drawingColor: cssVar('--ink'),
+    highlightColor: cssVar('--jade'), drawingWidth: 22, strokeAnimationSpeed: 1.2, delayBetweenStrokes: 180,
+  });
+  const quiz = () => {
+    $('#wh', holder).textContent = 'Escreva com o dedo, traço por traço.';
+    w.quiz({
+      showHintAfterMisses: 2,
+      onMistake: () => { $('#wh', holder).textContent = 'Quase. Siga a ordem dos traços.'; },
+      onCorrectStroke: () => { $('#wh', holder).textContent = ''; },
+      onComplete: () => { $('#wh', holder).textContent = 'Muito bem.'; update(s => { s.written++; }); setTimeout(onDone, 700); },
+    });
+  };
+  if (animateFirst) {
+    $('#wh', holder).textContent = 'Veja a ordem dos traços.';
+    w.animateCharacter({ onComplete: quiz });
+  } else quiz();
+  return w;
+}
+
+function stepLearn(body, step) {
+  document.getElementById('session').dataset.lang = 'zh';
+  let learnedNow = 0;
+  const intro = () => {
+    const s = load();
+    if (learnedNow >= step.n || s.zhNext >= HSK1.length) return next();
+    const word = HSK1[s.zhNext];
+    const [hz, py, pt] = word;
+    const chars = [...hz];
+    let ci = 0;
+    const writeNext = () => {
+      if (ci >= chars.length) {
+        update(s => { s.zhNext++; });
+        addCard('zh-' + hz, 'zh', hz);
+        markNew('zh');
+        learnedNow++;
+        body.innerHTML = `<div class="s-kicker">Palavra nova</div><div class="card-face"><div class="big-hz">${esc(hz)}</div><div class="py">${esc(py)}</div><div class="mean">${esc(pt)}</div><p class="muted small" style="margin-top:8px">Virou cartão. Ela volta na revisão.</p></div><div class="s-actions"><button class="btn lang" id="nx">Continuar</button></div>`;
+        $('#nx').onclick = intro;
+        return;
+      }
+      const c = chars[ci];
+      body.innerHTML = `<div class="s-kicker">Palavra nova: ${esc(hz)}</div><h2>Escreva ${chars.length > 1 ? `o ${ci + 1}º caractere` : 'o caractere'}</h2><div id="wbox" style="margin-top:18px"></div>
+        <div class="write-meta"><span class="py">${esc(py)}</span> <span class="muted">${esc(pt)}</span></div>
+        <div class="s-actions"><button class="btn ghost" id="again">Ver a animação de novo</button></div>`;
+      let w = writeChar($('#wbox'), c, { onDone: () => { ci++; writeNext(); } });
+      $('#again').onclick = () => { w.cancelQuiz(); w = writeChar($('#wbox'), c, { onDone: () => { ci++; writeNext(); } }); };
+    };
+    body.innerHTML = `<div class="s-kicker">Palavra nova</div>
+      <div class="card-face"><div class="big-hz">${esc(hz)}</div><div class="py">${esc(py)}</div><div class="mean">${esc(pt)}</div>
+      <div class="audio-row" style="margin-top:10px"><button class="round" id="say" aria-label="Ouvir">${ICON.play}</button></div></div>
+      <div class="s-actions"><button class="btn lang" id="go">Escrever</button></div>`;
+    $('#say').onclick = () => speak(hz, 'zh');
+    speak(hz, 'zh');
+    $('#go').onclick = writeNext;
+  };
+  intro();
+}
+
+function stepWrite(body, step) {
+  const [hz, py, pt] = step.word;
+  const chars = [...hz];
+  let ci = 0;
+  const go = () => {
+    if (ci >= chars.length) return next();
+    body.innerHTML = `<div class="s-kicker">Escrita</div><h2>Escreva ${esc(chars[ci])}</h2><div id="wbox" style="margin-top:18px"></div><div class="write-meta"><span class="py">${esc(py)}</span> <span class="muted">${esc(pt)}</span></div>`;
+    writeChar($('#wbox'), chars[ci], { onDone: () => { ci++; go(); } });
+  };
+  go();
+}
+
+// --- ouvir, gravar e comparar
+function practiceBlock(container, { text, sub, lang, label, onSeen }) {
+  const rec = Recorder.supported() ? (S.rec = S.rec || new Recorder()) : null;
+  let rate = 1, recorded = false;
+  container.innerHTML = `
+    <div class="${lang === 'zh' ? '' : 'shadow-line'}" style="${lang === 'zh' ? 'font-family:var(--hanzi);font-size:34px;line-height:1.3' : ''}">${esc(text)}</div>
+    ${sub}
+    <div class="speed" role="group" aria-label="Velocidade">${[[1, 'Normal'], [0.75, 'Devagar'], [0.55, 'Bem devagar']].map(([r, l]) => `<button class="chip" data-r="${r}" aria-pressed="${r === 1}">${l}</button>`).join('')}</div>
+    <div class="audio-row" style="margin:26px 0 6px">
+      <div class="audio-item"><button class="round" id="p-say" aria-label="Ouvir">${ICON.play}</button><div class="round-label">Ouvir</div></div>
+      ${rec ? `<div class="audio-item"><button class="round rec" id="p-rec" aria-label="Gravar">${ICON.mic}</button><div class="round-label" id="p-rec-l">Gravar</div></div>
+      <div class="audio-item"><button class="round" id="p-both" aria-label="Comparar" disabled style="opacity:.35">${ICON.both}</button><div class="round-label">Comparar</div></div>` : ''}
+    </div>
+    <p class="muted small" style="text-align:center">${rec ? `Ouça, grave repetindo junto e compare com o original.` : 'Ouça e repita em voz alta, junto com o áudio.'}</p>`;
+  $$('[data-r]', container).forEach(b => b.onclick = () => { rate = +b.dataset.r; $$('[data-r]', container).forEach(x => x.setAttribute('aria-pressed', x === b)); speak(text, lang, rate); });
+  $('#p-say', container).onclick = () => speak(text, lang, rate);
+  if (rec) {
+    let live = false;
+    $('#p-rec', container).onclick = async () => {
+      const btn = $('#p-rec', container);
+      if (!live) {
+        try { await rec.start(); } catch { return toast('Permita o microfone para gravar.'); }
+        live = true; btn.classList.add('live'); btn.innerHTML = ICON.stop; $('#p-rec-l', container).textContent = 'Parar';
+      } else {
+        await rec.stop();
+        live = false; recorded = true; btn.classList.remove('live'); btn.innerHTML = ICON.mic; $('#p-rec-l', container).textContent = 'Gravar de novo';
+        const both = $('#p-both', container); both.disabled = false; both.style.opacity = 1;
+        await rec.play();
+      }
+    };
+    $('#p-both', container).onclick = async () => { await speak(text, lang, rate); await rec.play(); };
+  }
+  speak(text, lang, rate);
+  onSeen && onSeen();
+  return { recorded: () => recorded };
+}
+
+function stepShadow(body, step) {
+  document.getElementById('session').dataset.lang = 'en';
+  let k = 0;
+  const show = () => {
+    if (k >= step.phrases.length) return next();
+    const [en, pt] = step.phrases[k];
+    body.innerHTML = `<div class="s-kicker">Shadowing: ${k + 1} de ${step.phrases.length}</div><div id="pb"></div><div class="s-actions"><button class="btn lang" id="nx">${k + 1 < step.phrases.length ? 'Próxima frase' : 'Concluir'}</button></div>`;
+    practiceBlock($('#pb'), { text: en, lang: 'en', sub: pt ? `<p class="shadow-pt">${esc(pt)}</p>` : '' });
+    $('#nx').onclick = () => { markSeen('shadowSeen', en); update(s => { s.shadowDone++; }); k++; show(); };
+  };
+  show();
+}
+
+function stepPhrases(body, step) {
+  document.getElementById('session').dataset.lang = 'zh';
+  let k = 0;
+  const show = () => {
+    if (k >= step.phrases.length) return next();
+    const [hz, py, pt] = step.phrases[k];
+    body.innerHTML = `<div class="s-kicker">Frases: ${k + 1} de ${step.phrases.length}</div><div id="pb"></div><div class="s-actions"><button class="btn lang" id="nx">${k + 1 < step.phrases.length ? 'Próxima frase' : 'Concluir'}</button></div>`;
+    practiceBlock($('#pb'), { text: hz, lang: 'zh', sub: `<div style="font-family:var(--pinyin);color:var(--lang);font-size:20px;margin-top:6px">${esc(py)}</div><p class="shadow-pt">${esc(pt)}</p>` });
+    $('#nx').onclick = () => { markSeen('zhPhraseSeen', hz); k++; show(); };
+  };
+  show();
+}
+
+function stepDiary(body) {
+  document.getElementById('session').dataset.lang = 'en';
+  const cur = load().diary[dayKey()] || ['', '', ''];
+  body.innerHTML = `<div class="s-kicker">Diário</div><h2>Três frases sobre o seu dia</h2>
+    <p class="muted" style="margin:8px 0 18px">Em inglês, curtas. Errar faz parte.</p>
+    ${[0, 1, 2].map(i => `<div class="field"><label for="sd${i}">Frase ${i + 1}</label><textarea id="sd${i}" rows="2" autocapitalize="sentences">${esc(cur[i] || '')}</textarea></div>`).join('')}
+    <div class="s-actions"><button class="btn lang" id="sv">Salvar e concluir</button><button class="btn ghost" id="cp">Copiar para corrigir no Claude</button></div>`;
+  const read = () => [0, 1, 2].map(i => $('#sd' + i).value.trim());
+  $('#cp').onclick = async () => {
+    const lines = read().filter(Boolean);
+    if (!lines.length) return toast('Escreva pelo menos uma frase');
+    try { await navigator.clipboard.writeText(diaryPrompt(lines)); toast('Copiado. Cole no Claude.'); } catch { toast('Não deu para copiar.'); }
+  };
+  $('#sv').onclick = () => { update(s => { s.diary[dayKey()] = read(); }); next(); };
+}
+
+function stepCheckpoint(body) {
+  const m = Math.max(1, Math.round(elapsed() / 60));
+  const lang = S.lang;
+  body.innerHTML = `<div class="card-face"><h2>${m === 1 ? '1 minuto feito' : m + ' minutos feitos'}</h2><p class="muted" style="max-width:30ch">O treino de hoje já conta. Se tiver mais 5 minutos, ${lang === 'en' ? 'escreva 3 frases no diário' : 'ouça e repita 3 frases'}.</p></div>
+    <div class="s-actions"><button class="btn lang" id="more">${lang === 'en' ? 'Escrever no diário' : 'Fazer as frases'}</button>${geminiKey() ? '<button class="btn soft" id="talk">Conversar com o Gemini</button>' : ''}<button class="btn ghost" id="stop">Terminar por hoje</button></div>`;
+  $('#stop').onclick = next;
+  const talk = $('#talk');
+  if (talk) talk.onclick = () => { S.steps.splice(S.i + 1, 0, { kind: 'chat', lang, topic: TOPICS[lang][0] }); next(); };
+  $('#more').onclick = () => {
+    const extra = lang === 'en' ? { kind: 'diary' } : { kind: 'phrases', phrases: pickLeastSeen(ZH_PHRASES, 'zhPhraseSeen', 3) };
+    S.steps.splice(S.i + 1, 0, extra);
+    next();
+  };
+}
+
+function stepDone(body) {
+  clearInterval(S.timer);
+  const secs = elapsed();
+  if (S.mode === 'daily' || secs >= 60) finishDay(S.lang, secs);
+  const m = Math.max(1, Math.round(secs / 60));
+  const st = streak();
+  body.innerHTML = `<div class="card-face">
+      <div class="done-grid"><div class="tzg">${tzgSvg()}<div class="writer" id="dw"></div></div></div>
+      <h2>Treino feito</h2>
+      <p class="muted">${m} ${m === 1 ? 'minuto' : 'minutos'} hoje${S.mode === "daily" ? `, ${st} ${st === 1 ? 'dia seguido' : 'dias seguidos'}` : ''}</p>
+    </div>
+    <div class="s-actions"><button class="btn" id="fin">Voltar ao início</button></div>`;
+  const dw = $('#dw'); const size = dw.clientWidth || 176;
+  window.HanziWriter.create(dw, '好', { width: size, height: size, padding: size * 0.08, showOutline: false, showCharacter: false, charDataLoader: charLoader, strokeColor: cssVar('--lang'), strokeAnimationSpeed: 1.4, delayBetweenStrokes: 120 }).animateCharacter();
+  $('#fin').onclick = () => { endSession(true); location.hash = '#/hoje'; };
+}
+
+// ---------------------------------------------------------------- início
+window.addEventListener('hashchange', render);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !S) render(); });
+render();
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}

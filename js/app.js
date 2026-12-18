@@ -400,8 +400,8 @@ function viewProgress(main) {
     </form>
     <h2 class="section-title">Som</h2>
     <div class="list" style="padding:16px">
-      <p class="muted small" style="margin-bottom:12px">${geminiKey() ? 'Com a chave do Gemini, o app usa a voz do Gemini e guarda cada áudio no iPhone. Toca mesmo no modo silencioso.' : 'Sem a chave do Gemini, o app usa a voz do iPhone. Se não ouvir nada, desligue o modo silencioso e aumente o volume.'}</p>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button class="btn soft small-btn" id="t-zh" style="width:100%">Testar mandarim</button><button class="btn soft small-btn" id="t-en" style="width:100%">Testar inglês</button></div>
+      <p class="muted small" style="margin-bottom:12px">${geminiKey() ? 'Com a chave do Gemini, o app usa a voz do Gemini e guarda cada áudio no iPhone. Toca mesmo no modo silencioso. Toque para testar:' : 'Sem a chave do Gemini, o app usa a voz do iPhone. Se não ouvir nada, desligue o modo silencioso e aumente o volume. Toque para testar:'}</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button class="btn soft small-btn" id="t-zh" style="width:100%">Mandarim</button><button class="btn soft small-btn" id="t-en" style="width:100%">Inglês</button></div>
       <div id="smsg" class="small muted" style="margin-top:10px" aria-live="polite"></div>
     </div>
     <h2 class="section-title">Backup</h2>
@@ -410,7 +410,7 @@ function viewProgress(main) {
       <div style="display:grid;gap:10px"><button class="btn ghost" id="exp">Salvar backup</button>
       <label class="btn ghost" for="imp" style="cursor:pointer">Restaurar backup</label><input type="file" id="imp" accept="application/json,.json" hidden></div>
     </div>
-    <p class="muted small" style="text-align:center;margin-top:24px">Traço, versão 1.3</p>`;
+    <p class="muted small" style="text-align:center;margin-top:24px">Traço, versão 1.3.1</p>`;
   $('#exp', main).onclick = exportBackup;
   const tsnd = async (t, l) => { $('#smsg', main).textContent = 'Tocando...'; await speak(t, l); $('#smsg', main).textContent = core.lastVoice === 'gemini' ? 'Tocou com a voz do Gemini.' : 'Tocou com a voz do iPhone. Se não ouviu, confira o modo silencioso.'; };
   $('#t-zh', main).onclick = () => tsnd('你好，我叫熊猫。', 'zh');

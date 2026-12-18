@@ -10,12 +10,13 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '1.4';
+const APP_VERSION = '1.5';
 const NEW_ZH_PER_SESSION = 2;
 const NEW_ZH_PER_DAY = 5;
 const LANG_NAME = { zh: 'mandarim', en: 'inglês' };
 
 const ICON = {
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4.2" height="14" rx="1.4"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.4"/></svg>',
   cards: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="7" width="12" height="14" rx="2.5"/><path d="M8 3.5h9.5A2.5 2.5 0 0 1 20 6v11"/></svg>',
   wave: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3 12c2-5 4-5 6 0s4 5 6 0 4-5 6 0"/></svg>',
   brush: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 4.5 11 13"/><path d="M11 13c-2.5-1-5 .5-5 3.5 0 1.5-1 2.5-2.5 3 4 1.2 8.5.2 9-3.5"/></svg>',
@@ -35,6 +36,31 @@ const ICON = {
 };
 
 const TONE_PATH = { 1: 'M6 8H50', 2: 'M6 24L50 6', 3: 'M6 10Q22 30 50 6', 4: 'M6 6L50 24' };
+
+
+// Botão de ouvir: mostra os dois pauzinhos enquanto toca; tocar de novo para.
+function setPlay(btn, on) {
+  if (!btn) return;
+  const holder = btn.querySelector('.pi') || btn;
+  if (on) {
+    if (!btn.dataset.icon) btn.dataset.icon = holder.innerHTML;
+    holder.innerHTML = ICON.pause;
+    btn.classList.add('playing');
+    btn.setAttribute('aria-label', 'Parar');
+  } else {
+    if (btn.dataset.icon) holder.innerHTML = btn.dataset.icon;
+    btn.classList.remove('playing');
+    if (btn.dataset.label) btn.setAttribute('aria-label', btn.dataset.label);
+  }
+}
+async function sayBtn(btn, text, lang, rate = 1) {
+  if (btn && btn.classList.contains('playing')) { stopSpeaking(); setPlay(btn, false); return false; }
+  $$('.playing').forEach(b => setPlay(b, false));
+  if (btn && !btn.dataset.label) btn.dataset.label = btn.getAttribute('aria-label') || 'Ouvir';
+  setPlay(btn, true);
+  try { await speak(text, lang, rate); } finally { setPlay(btn, false); }
+  return true;
+}
 
 function tzgSvg() {
   return '<svg class="guides" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="50" y1="0" x2="50" y2="100"/><line x1="0" y1="50" x2="100" y2="50"/><line x1="0" y1="0" x2="100" y2="100"/><line x1="100" y1="0" x2="0" y2="100"/></svg>';
@@ -165,7 +191,7 @@ function viewToday(main) {
   prefetchAudio(lang === 'zh' ? [[wordOfDay()[0], 'zh']] : [[pickLeastSeen(shadowPool(), 'shadowSeen', 1)[0][0], 'en']]);
   $('#start', main).onclick = () => startSession('daily');
   $('#swap', main).onclick = () => { update(s => { s.langOverride = { day: dayKey(), lang: other }; }); render(); };
-  $('#wsay', main).onclick = () => lang === 'zh' ? speak(wordOfDay()[0], 'zh', 0.85) : speak(pickLeastSeen(shadowPool(), 'shadowSeen', 1)[0][0], 'en');
+  $('#wsay', main).onclick = e => lang === 'zh' ? sayBtn(e.currentTarget, wordOfDay()[0], 'zh', 0.85) : sayBtn(e.currentTarget, pickLeastSeen(shadowPool(), 'shadowSeen', 1)[0][0], 'en');
   $$('[data-go]', main).forEach(b => b.onclick = () => {
     const g = b.dataset.go;
     if (g === 'revisar') location.hash = '#/revisar';
@@ -336,7 +362,7 @@ function zhTonesTab(sub) {
     <button class="btn lang" id="go">Treinar 8 tons</button>
     <div class="stat-row"><div class="stat"><span class="ic t-mint">${ICON.check}</span><b>${pct === null ? '–' : pct + '%'}</b><span>de acertos</span></div><div class="stat"><span class="ic t-rose">${ICON.wave}</span><b>${s.toneTotal}</b><span>tons treinados</span></div></div>`;
   const ma = ['妈', '麻', '马', '骂'];
-  $$('[data-say]', sub).forEach(b => b.onclick = () => speak(ma[+b.dataset.say - 1], 'zh', 0.8));
+  $$('[data-say]', sub).forEach(b => b.onclick = () => sayBtn(b, ma[+b.dataset.say - 1], 'zh', 0.8));
   $('#go', sub).onclick = () => startSession('tones');
 }
 
@@ -360,9 +386,9 @@ function zhPhrasesTab(sub) {
   sub.innerHTML = `
     <button class="btn lang" id="go">Ouvir e repetir 3 frases</button>
     <h2 class="section-title">Frases úteis</h2>
-    <div class="list">${ZH_PHRASES.map((p, i) => `<button class="row" data-p="${i}"><span class="grow"><span class="title" style="font-family:var(--hanzi);font-size:20px;font-weight:500">${esc(p[0])}</span><div class="py">${esc(p[1])}</div><div class="sub">${esc(p[2])}</div></span><span style="color:var(--lang);width:22px">${ICON.play}</span></button>`).join('')}</div>`;
+    <div class="list">${ZH_PHRASES.map((p, i) => `<button class="row" data-p="${i}"><span class="grow"><span class="title" style="font-family:var(--hanzi);font-size:20px;font-weight:500">${esc(p[0])}</span><div class="py">${esc(p[1])}</div><div class="sub">${esc(p[2])}</div></span><span class="pi" style="color:var(--lang);width:22px">${ICON.play}</span></button>`).join('')}</div>`;
   $('#go', sub).onclick = () => startSession('phrases');
-  $$('[data-p]', sub).forEach(b => b.onclick = () => speak(ZH_PHRASES[+b.dataset.p][0], 'zh', 0.85));
+  $$('[data-p]', sub).forEach(b => b.onclick = () => sayBtn(b, ZH_PHRASES[+b.dataset.p][0], 'zh', 0.85));
 }
 
 function viewProgress(main) {
@@ -419,7 +445,7 @@ function viewProgress(main) {
     </div>
     <p class="muted small" style="text-align:center;margin-top:24px">Traço, versão ${APP_VERSION}</p>`;
   $('#exp', main).onclick = exportBackup;
-  const tsnd = async (t, l) => { $('#smsg', main).textContent = 'Tocando...'; await speak(t, l); $('#smsg', main).textContent = core.lastVoice === 'gemini' ? 'Tocou com a voz do Gemini.' : 'Tocou com a voz do iPhone. Se não ouviu, confira o modo silencioso.'; };
+  const tsnd = async (t, l, b) => { const m = $('#smsg', main); m.textContent = 'Tocando...'; await sayBtn(b, t, l); m.textContent = core.lastVoice === 'gemini' ? 'Tocou com a voz do Gemini.' : 'Tocou com a voz do iPhone. Se não ouviu, confira o modo silencioso.'; };
   $('#diag', main).onclick = async () => {
     const out = $('#diagout', main); out.style.display = 'block'; out.textContent = 'Testando...';
     core.resetTts(); core.soundLog.length = 0;
@@ -428,13 +454,14 @@ function viewProgress(main) {
       'iPhone instalado na Tela de Início: ' + (navigator.standalone || matchMedia('(display-mode: standalone)').matches ? 'sim' : 'não'),
       'Internet: ' + (navigator.onLine ? 'sim' : 'não'),
       'Chave do Gemini: ' + (geminiKey() ? 'sim' : 'não'),
+      'Sessão de áudio: ' + core.audioSessionType(),
       'Voz do iPhone disponível: ' + ('speechSynthesis' in window ? 'sim' : 'não'),
     ];
     await speak('你好', 'zh');
     out.textContent = head.join('\n') + '\n\nVoz usada: ' + (core.lastVoice === 'gemini' ? 'Gemini' : 'iPhone') + '\n\n' + core.soundLog.join('\n');
   };
-  $('#t-zh', main).onclick = () => tsnd('你好，我叫熊猫。', 'zh');
-  $('#t-en', main).onclick = () => tsnd('Hi Bia! Ready for today?', 'en');
+  $('#t-zh', main).onclick = e => tsnd('你好，我叫熊猫。', 'zh', e.currentTarget);
+  $('#t-en', main).onclick = e => tsnd('Hi Bia! Ready for today?', 'en', e.currentTarget);
   const gk = $('#gk', main);
   gk.onsubmit = async e => {
     e.preventDefault();
@@ -516,8 +543,9 @@ function stepChat(body, step) {
       ${r.pinyin ? `<div class="m-py">${esc(r.pinyin)}</div>` : ''}
       <details class="m-tr"><summary>Tradução</summary>${esc(r.translation || '')}</details>
       <button class="m-play" aria-label="Ouvir de novo">${ICON.play}</button>`, 'bot');
-    $('.m-play', d).onclick = () => speak(say, lang, lang === 'zh' ? 0.8 : 0.95);
-    speak(say, lang, lang === 'zh' ? 0.8 : 0.95);
+    const mp = $('.m-play', d);
+    mp.onclick = () => sayBtn(mp, say, lang, lang === 'zh' ? 0.8 : 0.95);
+    sayBtn(mp, say, lang, lang === 'zh' ? 0.8 : 0.95);
   };
   const ask = async () => {
     const wait = add('<span class="dots"><i></i><i></i><i></i></span>', 'bot waiting');
@@ -675,8 +703,8 @@ function stepReview(body, step) {
     <div class="s-actions" id="acts"><button class="btn" id="show">Mostrar resposta</button></div>`;
   $('#show').onclick = () => {
     $('#face').innerHTML = c.back + `<div class="audio-row" style="margin-top:8px"><button class="round" id="say" aria-label="Ouvir">${ICON.play}</button></div>`;
-    $('#say').onclick = () => speak(c.say[0], c.say[1]);
-    speak(c.say[0], c.say[1]);
+    $('#say').onclick = e => sayBtn(e.currentTarget, c.say[0], c.say[1]);
+    sayBtn($('#say'), c.say[0], c.say[1]);
     $('#acts').innerHTML = `<div class="grades"><button class="again" data-g="again">Errei<small>volta logo</small></button><button data-g="hard">Difícil<small>quase</small></button><button class="good" data-g="good">Lembrei<small>certo</small></button></div>`;
     $$('[data-g]').forEach(b => b.onclick = () => {
       grade(id, RATING[b.dataset.g]);
@@ -705,9 +733,9 @@ function stepTones(body, step) {
       <div class="tone-grid">${[1, 2, 3, 4].map(t => `<button class="tone-btn" data-t="${t}"><svg viewBox="0 0 56 30"><path d="${TONE_PATH[t]}"/></svg><b>${TONE_INFO[t].name}</b><span>${TONE_INFO[t].hint}</span></button>`).join('')}</div>
       <div class="feedback" id="fb" aria-live="polite"></div>
       <div class="s-actions" id="acts"></div>`;
-    $('#say').onclick = () => speak(hz, 'zh');
-    $('#slow').onclick = () => speak(hz, 'zh', 0.55);
-    speak(hz, 'zh');
+    $('#say').onclick = e => sayBtn(e.currentTarget, hz, 'zh');
+    $('#slow').onclick = e => sayBtn(e.currentTarget, hz, 'zh', 0.55);
+    sayBtn($('#say'), hz, 'zh');
     $$('[data-t]').forEach(b => b.onclick = () => {
       if ($('#acts').children.length) return;
       const ok = +b.dataset.t === tone;
@@ -781,8 +809,8 @@ function stepLearn(body, step) {
       <div class="card-face"><div class="big-hz">${esc(hz)}</div><div class="py">${esc(py)}</div><div class="mean">${esc(pt)}</div>
       <div class="audio-row" style="margin-top:10px"><button class="round" id="say" aria-label="Ouvir">${ICON.play}</button></div></div>
       <div class="s-actions"><button class="btn lang" id="go">Escrever</button></div>`;
-    $('#say').onclick = () => speak(hz, 'zh');
-    speak(hz, 'zh');
+    $('#say').onclick = e => sayBtn(e.currentTarget, hz, 'zh');
+    sayBtn($('#say'), hz, 'zh');
     $('#go').onclick = writeNext;
   };
   intro();
@@ -814,8 +842,8 @@ function practiceBlock(container, { text, sub, lang, label, onSeen }) {
       <div class="audio-item"><button class="round" id="p-both" aria-label="Comparar" disabled style="opacity:.35">${ICON.both}</button><div class="round-label">Comparar</div></div>` : ''}
     </div>
     <p class="muted small" style="text-align:center">${rec ? `Ouça, grave repetindo junto e compare com o original.` : 'Ouça e repita em voz alta, junto com o áudio.'}</p>`;
-  $$('[data-r]', container).forEach(b => b.onclick = () => { rate = +b.dataset.r; $$('[data-r]', container).forEach(x => x.setAttribute('aria-pressed', x === b)); speak(text, lang, rate); });
-  $('#p-say', container).onclick = () => speak(text, lang, rate);
+  $$('[data-r]', container).forEach(b => b.onclick = () => { rate = +b.dataset.r; $$('[data-r]', container).forEach(x => x.setAttribute('aria-pressed', x === b)); stopSpeaking(); $$('.playing').forEach(x => setPlay(x, false)); sayBtn($('#p-say', container), text, lang, rate); });
+  $('#p-say', container).onclick = e => sayBtn(e.currentTarget, text, lang, rate);
   if (rec) {
     let live = false;
     $('#p-rec', container).onclick = async () => {
@@ -830,9 +858,17 @@ function practiceBlock(container, { text, sub, lang, label, onSeen }) {
         await rec.play();
       }
     };
-    $('#p-both', container).onclick = async () => { await speak(text, lang, rate); await rec.play(); };
+    $('#p-both', container).onclick = async e => {
+      const b = e.currentTarget;
+      if (b.classList.contains('playing')) { stopSpeaking(); setPlay(b, false); return; }
+      $$('.playing').forEach(x => setPlay(x, false));
+      b.dataset.label = 'Comparar'; setPlay(b, true);
+      await speak(text, lang, rate);
+      if (b.classList.contains('playing')) await rec.play();
+      setPlay(b, false);
+    };
   }
-  speak(text, lang, rate);
+  sayBtn($('#p-say', container), text, lang, rate);
   onSeen && onSeen();
   return { recorded: () => recorded };
 }

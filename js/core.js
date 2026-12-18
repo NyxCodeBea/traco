@@ -138,6 +138,9 @@ export function streak() {
 // Com a chave do Gemini: áudio de verdade (voz do Gemini), guardado no aparelho e tocado
 // por um elemento <audio> (funciona no modo silencioso). Sem chave: voz do sistema.
 export const soundLog = [];
+export function setAudioSession(t) { try { if (navigator.audioSession && navigator.audioSession.type !== t) navigator.audioSession.type = t; } catch {} }
+export function audioSessionType() { try { return navigator.audioSession ? navigator.audioSession.type : 'não existe neste iPhone'; } catch { return '?'; } }
+setAudioSession('playback');
 function slog(m) { soundLog.push(new Date().toLocaleTimeString('pt-BR') + '  ' + m); if (soundLog.length > 40) soundLog.shift(); }
 let voices = [];
 function loadVoices() { voices = window.speechSynthesis ? speechSynthesis.getVoices() : []; }
@@ -173,6 +176,7 @@ function unlock() {
 }
 ['touchend', 'click'].forEach(ev => window.addEventListener(ev, unlock, { capture: true, passive: true }));
 
+let current = null;
 function systemSpeak(text, lang, rate) {
   return new Promise(resolve => {
     if (!window.speechSynthesis) { slog('voz do iPhone: não existe neste navegador'); return resolve(false); }
@@ -186,7 +190,8 @@ function systemSpeak(text, lang, rate) {
     u.volume = 1;
     slog(`voz do iPhone: ${voices.length} vozes, usando ${v ? v.name : 'padrão'}`);
     let done = false, started = false;
-    const end = ok => { if (!done) { done = true; resolve(ok); } };
+    const end = ok => { if (!done) { done = true; if (current === end) current = null; resolve(ok); } };
+    current = end;
     u.onstart = () => { started = true; slog('voz do iPhone: começou a falar'); };
     u.onend = () => end(true);
     u.onerror = e => { slog('voz do iPhone: erro ' + (e.error || '')); end(false); };
@@ -280,7 +285,8 @@ export function prefetchAudio(items) {
 function playSrc(src, rate) {
   return new Promise(resolve => {
     let settled = false;
-    const done = ok => { if (!settled) { settled = true; resolve(ok); } };
+    const done = ok => { if (!settled) { settled = true; if (current === done) current = null; resolve(ok); } };
+    current = done;
     player.onended = () => done(true);
     player.onerror = () => { slog('tocar: o iPhone não abriu o áudio (' + (player.error && player.error.code) + ')'); done(false); };
     player.src = src;
@@ -293,6 +299,7 @@ function playSrc(src, rate) {
   });
 }
 export function stopSpeaking() {
+  if (current) { const c = current; current = null; c(false); }
   try { if (!player.paused) player.pause(); } catch {}
   try { if (window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel(); } catch {}
 }
@@ -300,6 +307,7 @@ export let lastVoice = '';
 export async function speak(text, lang, rate = 1) {
   if (!text) return;
   stopSpeaking();
+  setAudioSession('playback');
   if (geminiKey()) {
     prime(); // ainda dentro do toque
     const slow = setTimeout(() => document.dispatchEvent(new CustomEvent('traco:loading-audio')), 700);
@@ -321,6 +329,7 @@ export class Recorder {
   static supported() { return !!(navigator.mediaDevices && window.MediaRecorder); }
   async start() {
     stopSpeaking();
+    setAudioSession('play-and-record');
     if (!this.stream) this.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     this.chunks = [];
     this.rec = new MediaRecorder(this.stream);
@@ -346,6 +355,7 @@ export class Recorder {
   release() {
     if (this.stream) this.stream.getTracks().forEach(t => t.stop());
     this.stream = null;
+    setAudioSession('playback');
   }
 }
 

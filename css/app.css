@@ -297,3 +297,8 @@ p { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* botão tocando: dois pauzinhos e um anel */
+.playing { position: relative; }
+.round.playing, .mini-play.playing, .m-play.playing { box-shadow: 0 0 0 3px color-mix(in srgb, var(--lang) 35%, transparent); }
+.btn.playing svg { width: 18px; height: 18px; }

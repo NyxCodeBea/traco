@@ -319,3 +319,24 @@ p { margin: 0; }
 .fb-heard { margin: 8px 0 0; font-size: 14px; }
 .fb ul { margin: 8px 0 0; padding-left: 18px; font-size: 14px; line-height: 1.45; }
 .fb li + li { margin-top: 4px; }
+
+/* conversa por voz */
+.voice { display: flex; flex-direction: column; align-items: center; padding: 34px 0 18px; }
+.orb { position: relative; width: 168px; height: 168px; border: 0; border-radius: 50%; background: none; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.orb-ring { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff 0, #e7defc 35%, var(--lang, #8C6FE0) 100%); opacity: .28; transform: scale(.86); transition: transform .4s ease, opacity .4s ease; }
+.orb-core { position: absolute; inset: 26px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, var(--lang, #8C6FE0), #D9679A); box-shadow: 0 16px 40px rgba(140, 111, 224, .35); }
+.orb-core svg { width: 46px; height: 46px; }
+.orb[data-state="listening"] .orb-ring { animation: breathe 2.4s ease-in-out infinite; }
+.orb[data-state="speaking"] .orb-ring { animation: talk .55s ease-in-out infinite alternate; opacity: .45; }
+.orb[data-state="recording"] .orb-core { background: linear-gradient(135deg, #e2506d, #f08aa0); }
+.orb[data-state="recording"] .orb-ring { animation: breathe 1.2s ease-in-out infinite; opacity: .45; }
+.orb[data-state="connecting"] .orb-ring, .orb[data-state="thinking"] .orb-ring { animation: breathe 1s ease-in-out infinite; }
+.orb[data-state="ended"] .orb-core, .orb[data-state="idle"] .orb-core { filter: saturate(.85); }
+@keyframes breathe { 0%, 100% { transform: scale(.86); } 50% { transform: scale(1); } }
+@keyframes talk { from { transform: scale(.9); } to { transform: scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .orb-ring { animation: none !important; } }
+.v-state { margin-top: 18px; font-weight: 800; font-size: 18px; white-space: nowrap; }
+.v-help { margin-top: 6px; text-align: center; max-width: 30ch; }
+.v-text { margin: 8px 0 4px; }
+.v-text summary { cursor: pointer; font-weight: 700; color: var(--muted, #7a7095); padding: 8px 0; }
+.v-text .chat { padding-top: 8px; }

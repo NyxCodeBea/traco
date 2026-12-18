@@ -5,13 +5,14 @@ import {
   exportBackup, importBackup, checkPronunciation, geminiKey, setGeminiKey, geminiChat, geminiModel, stopSpeaking, prefetchAudio,
 } from './core.js';
 import * as cloud from './cloud.js';
+import { LiveVoice, talkTurn, openingTurn, forgetLiveModel } from './voice.js';
 import * as core from './core.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '1.8.0';
+const APP_VERSION = '1.9.0';
 const NEW_ZH_PER_SESSION = 2;
 const NEW_ZH_PER_DAY = 5;
 const LANG_NAME = { zh: 'mandarim', en: 'inglês' };
@@ -288,12 +289,14 @@ function enDiaryTab(sub) {
       ${[0, 1, 2].map(i => `<div class="field"><label for="d${i}">Frase ${i + 1}</label><textarea id="d${i}" rows="2" autocapitalize="sentences">${esc(today[i] || '')}</textarea></div>`).join('')}
       <div style="display:grid;gap:10px"><button class="btn lang" type="submit">Salvar diário</button>
       ${geminiKey() ? '<button class="btn soft" type="button" id="gfix">Corrigir com o Gemini</button>' : ''}
-      <button class="btn ghost" type="button" id="copy">Copiar para corrigir no Claude</button></div>
+      <button class="btn ghost" type="button" id="copy">Copiar para corrigir no Claude</button>
+      ${geminiKey() ? '<button class="btn ghost" type="button" id="wchat">Praticar escrita: conversa por texto</button>' : ''}</div>
       <div id="fixout" aria-live="polite"></div>
     </form>
     <h2 class="section-title">Dias anteriores</h2>
     <div class="list">${past.length ? past.map(([k, v]) => `<div class="diary-entry"><div class="when">${new Date(k + 'T12:00').toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })}</div>${v.filter(Boolean).map(l => `<p>${esc(l)}</p>`).join('')}</div>`).join('') : '<div class="empty">Os dias que você escrever aparecem aqui.</div>'}</div>`;
   const read = () => [0, 1, 2].map(i => $('#d' + i, sub).value.trim());
+  const wchat = $('#wchat', sub); if (wchat) wchat.onclick = () => startSession('chattext');
   $('#df', sub).onsubmit = e => { e.preventDefault(); update(s => { s.diary[dayKey()] = read(); }); toast('Diário salvo'); };
   const gfix = $('#gfix', sub);
   if (gfix) gfix.onclick = async () => {
@@ -573,6 +576,21 @@ Responda só com JSON com estas chaves:
 "correction": se a última mensagem dela tinha erro, ou se ela escreveu em português, mostre a frase correta em chinês com pinyin, uma quebra de linha e uma explicação curtíssima em português; senão, "".`;
 }
 
+function voiceSystem(lang, topic) {
+  if (lang === 'en') return `You are Bia's English conversation partner on a relaxed voice call, like a friendly British friend. Bia is Brazilian; her listening is strong and she is practising SPEAKING. Topic: ${topic}.
+Speak natural, everyday British English with a standard Southern British (RP) accent, at a relaxed pace. Keep every turn short: one or two sentences, then one simple question, so she talks more than you.
+If she makes a grammar or pronunciation mistake, react naturally and slip the correct version into your reply ("Oh, you went to the cinema? Lovely..."). If the mistake changes the meaning or repeats, say briefly: "Small tip: we say ..." and ask her to say it again.
+If she speaks Portuguese or gets stuck, tell her how to say it in English, slowly, and let her repeat.
+Start now: greet her warmly and ask your first question about the topic.`;
+  const known = HSK1.slice(0, Math.max(load().zhNext, 20)).map(w => w[0] + ' ' + w[1]).join(', ');
+  return `You are a patient Mandarin speaking tutor on a voice call with Bia, a Brazilian absolute beginner (HSK 1). Topic: ${topic}.
+Speak standard Mandarin (Putonghua) SLOWLY and clearly, in very short sentences, using mostly these words she knows: ${known}.
+Use Brazilian Portuguese to explain, but make her SPEAK Chinese: after each short Chinese sentence, say what it means in Portuguese and ask her to answer or repeat.
+Listen carefully to her tones. If a tone or sound is wrong, say the word correctly twice, explain the tone in Portuguese in a few words (ex.: "segundo tom, sobe como uma pergunta") and ask her to repeat. Praise when she gets it right.
+If she answers in Portuguese, teach her how to say it in Chinese and ask her to repeat.
+Start now: say 你好 and introduce the topic in Portuguese, then ask your first very simple question in Chinese.`;
+}
+
 function convTab(sub, lang) {
   if (!geminiKey()) {
     sub.innerHTML = `<div class="list"><div class="empty"><b>Falta a sua chave do Gemini</b>Cole a chave em Progresso, na parte Conversa com o Gemini. Ela fica só neste iPhone.</div></div>
@@ -582,13 +600,78 @@ function convTab(sub, lang) {
   }
   const chosen = { t: TOPICS[lang][0] };
   sub.innerHTML = `
-    <p class="muted" style="margin-bottom:14px">${lang === 'en' ? 'Uma conversa curta, com correção das suas frases e tradução de cada resposta.' : 'Frases bem simples, com pinyin, tradução e correção. Pode escrever em português quando travar.'}</p>
+    <p class="muted" style="margin-bottom:14px">${lang === 'en' ? 'Conversa falada, como uma ligação. Você fala, o Gemini responde falando e corrige o que precisar.' : 'Conversa falada, devagar e bem simples. O Gemini explica em português e corrige os seus tons.'}</p>
     <h2 style="margin-bottom:10px">Sobre o quê?</h2>
     <div class="topics">${TOPICS[lang].map((t, i) => `<button class="chip" data-topic="${i}" aria-pressed="${i === 0}">${esc(t)}</button>`).join('')}</div>
     <div style="margin-top:20px"><button class="btn lang" id="go">Começar conversa</button></div>
-    <p class="muted small" style="margin-top:12px;text-align:center">Para falar em vez de digitar, toque no microfone do teclado.</p>`;
+    <p class="muted small" style="margin-top:12px;text-align:center">Com fone de ouvido a conversa fica melhor.</p>`;
   $$('[data-topic]', sub).forEach(b => b.onclick = () => { chosen.t = TOPICS[lang][+b.dataset.topic]; $$('[data-topic]', sub).forEach(x => x.setAttribute('aria-pressed', x === b)); });
   $('#go', sub).onclick = () => startSession('chat', { lang, topic: chosen.t });
+}
+
+const VSTATE = { idle: 'Toque para começar', connecting: 'Conectando...', listening: 'Pode falar, estou ouvindo', speaking: 'Gemini falando...', thinking: 'Pensando...', recording: 'Gravando... toque para enviar', ended: 'Conversa encerrada' };
+function stepVoice(body, step) {
+  const lang = step.lang;
+  document.getElementById('session').dataset.lang = lang;
+  const sys = voiceSystem(lang, step.topic === 'Livre' ? 'free conversation, whatever she wants to talk about' : step.topic);
+  body.innerHTML = `<div class="s-kicker">Conversa por voz: ${esc(step.topic)}</div>
+    <div class="voice">
+      <button class="orb" id="orb" data-state="idle" aria-label="Começar a conversa"><span class="orb-ring"></span><span class="orb-core">${ICON.mic}</span></button>
+      <div class="v-state" id="vst" aria-live="polite">${VSTATE.idle}</div>
+      <p class="muted small v-help" id="vhelp">Toque no círculo e fale normalmente. O Gemini responde por voz.</p>
+    </div>
+    <details class="v-text"><summary>Ver o texto da conversa</summary><div class="chat" id="vlog"></div></details>
+    <div class="s-actions"><button class="btn ghost" id="endc">Terminar conversa</button></div>`;
+  const orb = $('#orb'), vst = $('#vst'), help = $('#vhelp'), log = $('#vlog');
+  const setState = st => { orb.dataset.state = st; vst.textContent = VSTATE[st] || ''; };
+  const line = (who, text) => { const d = document.createElement('div'); d.className = 'msg ' + (who === 'me' ? 'me' : 'bot'); d.innerHTML = `<div class="m-text"${lang === 'zh' && who !== 'me' ? '' : ''}>${esc(text)}</div>`; log.appendChild(d); };
+  let live = null, mode = 'live', rec = null, history = [], busy = false;
+  const stopAll = () => { if (live) live.stop(); live = null; if (rec) { rec.release(); rec = null; } stopSpeaking(); };
+  S.cleanup = stopAll;
+  const startLive = async () => {
+    const me = live = new LiveVoice({ lang, system: sys, onState: setState, onLine: line, onError: m => { toast(m, 4000); setState('ended'); orb.setAttribute('aria-label', 'Começar de novo'); } });
+    try {
+      await me.start();
+      if (live !== me) { me.stop(); return; }
+      orb.setAttribute('aria-label', 'Encerrar a conversa');
+      help.textContent = 'Fale quando quiser. Para encerrar, toque no círculo.';
+    } catch (e) {
+      me.stop(); if (live !== me) return; live = null;
+      if (e.noLive || e.code === 1008 || e.code === 1007) { forgetLiveModel(); mode = 'turn'; return startTurn(); }
+      setState('idle');
+      toast(/Permission|NotAllowed/i.test(e.name || e.message) ? 'Permita o microfone para conversar.' : (e.message || 'Não deu para começar.'), 4500);
+    }
+  };
+  // modo "toque para falar"
+  const startTurn = async () => {
+    help.textContent = 'Toque no círculo para falar e toque de novo para enviar.';
+    setState('thinking');
+    try { const r = await openingTurn(lang, sys); history.push({ role: 'model', text: r }); line('bot', r); setState('speaking'); await speak(r, lang, lang === 'zh' ? 0.85 : 1); } catch (e) { toast(e.message, 4000); }
+    setState('listening'); vst.textContent = 'Toque no círculo para responder';
+  };
+  const turnTap = async () => {
+    if (busy) return;
+    if (!rec) {
+      rec = new Recorder();
+      try { stopSpeaking(); await rec.start(); setState('recording'); } catch { rec = null; toast('Permita o microfone para conversar.'); }
+      return;
+    }
+    busy = true; await rec.stop(); const blob = rec.blob; rec = null;
+    setState('thinking');
+    try {
+      const r = await talkTurn(blob, lang, sys, history);
+      if (r.heard) { line('me', r.heard); history.push({ role: 'user', text: r.heard }); }
+      history.push({ role: 'model', text: r.reply }); line('bot', r.reply);
+      setState('speaking'); await speak(r.reply, lang, lang === 'zh' ? 0.85 : 1);
+    } catch (e) { toast(e.status === 429 ? 'A cota grátis do Gemini acabou por agora.' : e.message, 4000); }
+    busy = false; setState('listening'); vst.textContent = 'Toque no círculo para responder';
+  };
+  orb.onclick = () => {
+    if (mode === 'turn') return history.length ? turnTap() : startTurn();
+    if (live && live.state !== 'ended') { stopAll(); setState('ended'); orb.setAttribute('aria-label', 'Começar de novo'); help.textContent = 'Toque no círculo para conversar de novo.'; return; }
+    startLive();
+  };
+  $('#endc').onclick = () => { stopAll(); S.cleanup = null; next(); };
 }
 
 function stepChat(body, step) {
@@ -660,6 +743,7 @@ let S = null;
 function startSession(mode, opts = {}) {
   const lang = mode === 'daily' ? langOfDay()
     : mode === 'chat' ? opts.lang
+    : mode === 'chattext' ? 'en'
     : ['shadow', 'shadow-one'].includes(mode) ? 'en'
     : ['tones', 'learn', 'write', 'phrases'].includes(mode) ? 'zh' : langOfDay();
   const steps = [];
@@ -683,6 +767,7 @@ function startSession(mode, opts = {}) {
   if (mode === 'learn') steps.push({ kind: 'learn', n: 1 });
   if (mode === 'write') steps.push({ kind: 'write', word: opts.word });
   if (mode === 'chat') steps.push({ kind: 'chat', lang: opts.lang, topic: opts.topic });
+  if (mode === 'chattext') steps.push({ kind: 'chattext', lang: 'en', topic: opts.topic || 'Livre' });
   if (mode === 'phrases') steps.push({ kind: 'phrases', phrases: pickLeastSeen(ZH_PHRASES, 'zhPhraseSeen', 3) });
   steps.push({ kind: 'done' });
 
@@ -723,6 +808,7 @@ function paintSteps() {
 }
 
 function next() {
+  if (S.cleanup) { try { S.cleanup(); } catch {} S.cleanup = null; }
   if (S.rec) { S.rec.release(); S.rec = null; }
   stopSpeaking();
   S.i++;
@@ -734,11 +820,12 @@ function showStep() {
   const step = S.steps[S.i];
   const body = $('#s-body');
   body.innerHTML = '';
-  ({ review: stepReview, tones: stepTones, learn: stepLearn, write: stepWrite, shadow: stepShadow, phrases: stepPhrases, diary: stepDiary, checkpoint: stepCheckpoint, done: stepDone, chat: stepChat })[step.kind](body, step);
+  ({ review: stepReview, tones: stepTones, learn: stepLearn, write: stepWrite, shadow: stepShadow, phrases: stepPhrases, diary: stepDiary, checkpoint: stepCheckpoint, done: stepDone, chat: stepVoice, chattext: stepChat })[step.kind](body, step);
   body.scrollTop = 0;
 }
 
 function endSession(completed) {
+  if (S.cleanup) { try { S.cleanup(); } catch {} S.cleanup = null; }
   const secs = elapsed();
   clearInterval(S.timer);
   if (S.rec) S.rec.release();

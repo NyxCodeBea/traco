@@ -584,3 +584,4 @@ export async function downloadAll(items, onProgress, shouldStop) {
   return { done, made };
 }
 export async function audioCount(items) { let n = 0; for (const [t, l] of items) if (await hasAudio(t, l)) n++; return n; }
+export { gfetch as gfetchExport };

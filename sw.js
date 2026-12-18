@@ -1,5 +1,5 @@
 // Busca sempre a versão nova quando há internet; sem internet, usa a cópia guardada.
-const VERSION = 'traco-v15';
+const VERSION = 'traco-v16';
 self.addEventListener('install', e => { self.skipWaiting(); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));

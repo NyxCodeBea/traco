@@ -10,7 +10,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '1.6.3';
+const APP_VERSION = '1.6.4';
 const NEW_ZH_PER_SESSION = 2;
 const NEW_ZH_PER_DAY = 5;
 const LANG_NAME = { zh: 'mandarim', en: 'inglês' };
@@ -655,7 +655,7 @@ function startSession(mode, opts = {}) {
   if (mode === 'phrases') steps.push({ kind: 'phrases', phrases: pickLeastSeen(ZH_PHRASES, 'zhPhraseSeen', 3) });
   steps.push({ kind: 'done' });
 
-  S = { mode, lang, steps, i: 0, t0: Date.now(), timer: null, rec: null, toasted: false };
+  S = { mode, lang, steps, i: 0, t0: Date.now(), timer: null, rec: null, toasted: false, saved: 0 };
   const el = document.createElement('div');
   el.className = 'session'; el.id = 'session'; el.dataset.lang = lang;
   el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
@@ -668,8 +668,16 @@ function startSession(mode, opts = {}) {
 }
 
 function elapsed() { return Math.round((Date.now() - S.t0) / 1000); }
+// Grava o tempo aos poucos: se o iPhone fechar o app no meio do treino, o que já foi feito fica salvo.
+function saveTime(force) {
+  if (!S) return;
+  const e = elapsed();
+  if (!force && (e < 60 || e - S.saved < 15)) return;
+  if (e > S.saved) { finishDay(S.lang, e - S.saved); S.saved = e; }
+}
 function tick() {
   const e = elapsed();
+  saveTime(false);
   $('#s-time').textContent = `${Math.floor(e / 60)}:${String(e % 60).padStart(2, '0')}`;
   if (S.mode === 'daily' && e >= 300 && !S.toasted) { S.toasted = true; toast('Passou de 5 minutos. Pode terminar quando quiser.'); }
 }
@@ -704,7 +712,7 @@ function endSession(completed) {
   clearInterval(S.timer);
   if (S.rec) S.rec.release();
   stopSpeaking();
-  if (!completed && secs >= 60) finishDay(S.lang, secs);
+  if (!completed && (secs >= 60 || S.saved)) saveTime(true);
   S = null;
   $('#session')?.remove();
   render();
@@ -972,7 +980,7 @@ function stepCheckpoint(body) {
 function stepDone(body) {
   clearInterval(S.timer);
   const secs = elapsed();
-  if (S.mode === 'daily' || secs >= 60) finishDay(S.lang, secs);
+  if (S.mode === 'daily' || secs >= 60 || S.saved) saveTime(true);
   const m = Math.max(1, Math.round(secs / 60));
   const st = streak();
   body.innerHTML = `<div class="card-face">
@@ -992,7 +1000,9 @@ document.addEventListener('traco:loading-audio', () => toast('Preparando o áudi
 let warnedTts = false;
 document.addEventListener('traco:tts-fallback', e => { if (!warnedTts) { warnedTts = true; toast('Voz do Gemini falhou: ' + String(e.detail || '').slice(0, 90)); } });
 document.getElementById('fab').onclick = () => startSession('daily');
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !S) render(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && S && elapsed() >= 60) saveTime(true); if (!document.hidden && !S) render(); });
+window.addEventListener('pagehide', () => { if (S && elapsed() >= 60) saveTime(true); });
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
 render();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

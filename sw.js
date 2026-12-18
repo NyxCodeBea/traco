@@ -1,9 +1,9 @@
 // Guarda o app no aparelho para funcionar sem internet.
-const VERSION = 'traco-v2';
+const VERSION = 'traco-v3';
 const CORE = [
   './', 'index.html', 'css/app.css', 'js/app.js', 'js/core.js', 'js/data.js',
   'vendor/hanzi-writer.min.js', 'vendor/ts-fsrs.umd.js', 'manifest.webmanifest',
-  'icons/icon-192.png', 'fonts/schibsted-grotesk-latin-wght-normal.woff2', 'fonts/schibsted-grotesk-latin-ext-wght-normal.woff2', 'fonts/noto-sans-latin-ext-400-normal.woff2', 'fonts/noto-sans-latin-ext-500-normal.woff2', 'icons/apple-touch-icon.png',
+  'icons/icon-192.png', 'fonts/nunito-latin-wght-normal.woff2', 'fonts/nunito-latin-ext-wght-normal.woff2', 'fonts/caveat-latin-600-normal.woff2', 'img/panda.svg', 'fonts/noto-sans-latin-ext-400-normal.woff2', 'fonts/noto-sans-latin-ext-500-normal.woff2', 'icons/apple-touch-icon.png',
 ];
 
 self.addEventListener('install', e => {

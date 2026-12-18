@@ -14,6 +14,14 @@ const NEW_ZH_PER_DAY = 5;
 const LANG_NAME = { zh: 'mandarim', en: 'inglês' };
 
 const ICON = {
+  cards: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="7" width="12" height="14" rx="2.5"/><path d="M8 3.5h9.5A2.5 2.5 0 0 1 20 6v11"/></svg>',
+  wave: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3 12c2-5 4-5 6 0s4 5 6 0 4-5 6 0"/></svg>',
+  brush: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 4.5 11 13"/><path d="M11 13c-2.5-1-5 .5-5 3.5 0 1.5-1 2.5-2.5 3 4 1.2 8.5.2 9-3.5"/></svg>',
+  chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5z"/></svg>',
+  flame: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.5 2.5c.5 3.5-2.5 5-2.5 8a2.5 2.5 0 0 0 5 .3c1.8 1.3 3 3.3 3 5.2a6 6 0 0 1-12 0c0-4.8 5.2-7.3 6.5-13.5z"/></svg>',
+  sparkle: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.2 5.6 5.8.5-4.4 3.8 1.4 5.8L12 15.1l-5 3.1 1.4-5.8L4 8.6l5.8-.5z"/></svg>',
+  flower: '<svg viewBox="0 0 60 60" aria-hidden="true"><path d="M30 34v20" stroke="#8CC5A8" stroke-width="3" stroke-linecap="round"/><path d="M30 46c-6-1-9-5-9-9 5 0 8 3 9 9zM30 49c5-1 8-4 8-8-5 0-7 3-8 8z" fill="#A6D6BD"/><g fill="#F4A7C5"><circle cx="30" cy="14" r="8"/><circle cx="40" cy="22" r="8"/><circle cx="36" cy="33" r="8"/><circle cx="24" cy="33" r="8"/><circle cx="20" cy="22" r="8"/></g><circle cx="30" cy="25" r="6" fill="#FFD27A"/></svg>',
+  arrow: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>',
   play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.2-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z"/></svg>',
   slow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 16c0-4.4 3.6-8 8-8s8 3.6 8 8"/><path d="M12 16l3-5"/></svg>',
   mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>',
@@ -80,52 +88,90 @@ function pickLeastSeen(pool, seenKey, n) {
 }
 function markSeen(seenKey, text) { update(s => { s[seenKey] = s[seenKey] || {}; s[seenKey][text] = new Date().toISOString(); }); }
 
+const CHEERS = [
+  'Um pouco todo dia vira fluência ♡',
+  'Errar faz parte de aprender ♡',
+  'Cinco minutos hoje já contam ♡',
+  'Seu eu de dezembro vai agradecer ♡',
+  'Devagar também é caminho ♡',
+];
 function viewToday(main) {
   const lang = langOfDay();
   const today = new Date();
-  const dateStr = today.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const s = load();
   const due = dueCount();
   const st = streak();
-  let hero;
+  const doneToday = !!s.days[dayKey()];
+  const hour = today.getHours();
+  const hi = hour < 12 ? 'Bom dia, Bia!' : hour < 18 ? 'Boa tarde, Bia!' : 'Boa noite, Bia!';
+  const sub = doneToday ? 'Treino de hoje feito ✦' : st > 1 ? `${st} dias seguidos, continue ✦` : 'Você está indo muito bem ✦';
+  const other = lang === 'zh' ? 'en' : 'zh';
+  let word;
   if (lang === 'zh') {
     const [hz, py, pt] = wordOfDay();
     const chars = [...hz];
-    const size = chars.length === 1 ? 168 : chars.length === 2 ? 116 : 88;
-    hero = `<div class="word-of-day" style="grid-template-columns:auto 1fr">
-      <div style="display:flex;gap:6px">${chars.map((c, i) => `<div class="tzg" style="width:${size}px" data-hz="${esc(c)}" data-size="${size}">${tzgSvg()}<div class="writer" id="wd${i}"></div></div>`).join('')}</div>
-      <div><div class="wd-label">Palavra nova de hoje</div><div class="wd-pinyin">${esc(py)}</div><div class="wd-mean">${esc(pt)}</div></div>
-    </div>`;
+    const size = chars.length === 1 ? 84 : chars.length === 2 ? 66 : 52;
+    word = `<div class="card word-card">
+      <div class="tzgs">${chars.map((c, i) => `<div class="tzg" style="width:${size}px" data-hz="${esc(c)}" data-size="${size}">${tzgSvg()}<div class="writer"></div></div>`).join('')}</div>
+      <div style="min-width:0"><div class="wd-label">Palavra de hoje</div><div class="wd-pinyin">${esc(py)}</div><div class="wd-mean">${esc(pt)}</div></div>
+      <button class="mini-play" id="wsay" aria-label="Ouvir">${ICON.play}</button></div>`;
   } else {
     const [en, pt] = pickLeastSeen(shadowPool(), 'shadowSeen', 1)[0];
-    hero = `<div class="en-hero"><div class="wd-label muted small" style="margin-bottom:8px">Frase de hoje</div><blockquote>${esc(en)}</blockquote><p class="muted">${esc(pt || '')}</p></div>`;
+    word = `<div class="card word-card" style="grid-template-columns:minmax(0,1fr) auto">
+      <div style="min-width:0"><div class="wd-label">Frase de hoje</div><div class="en-quote">${esc(en)}</div><div class="muted small" style="margin-top:4px">${esc(pt || '')}</div></div>
+      <button class="mini-play" id="wsay" aria-label="Ouvir">${ICON.play}</button></div>`;
   }
-  const other = lang === 'zh' ? 'en' : 'zh';
   const week = [];
-  const s = load();
   const start = new Date(today); start.setDate(today.getDate() - ((today.getDay() + 6) % 7));
   for (let i = 0; i < 7; i++) {
     const d = new Date(start); d.setDate(start.getDate() + i);
     const rec = s.days[dayKey(d)];
     const isToday = dayKey(d) === dayKey(today);
-    const cls = rec ? (rec.langs.includes('zh') && !rec.langs.includes('en') ? 'zh' : rec.langs.includes('en') && !rec.langs.includes('zh') ? 'en' : (langOfDay(d))) : '';
+    const cls = rec ? (rec.langs.length === 1 ? rec.langs[0] : langOfDay(d)) : '';
     week.push(`<div class="d ${isToday ? 'today' : ''}"><div class="sq ${cls} ${isToday ? 'today' : ''}"></div>${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][d.getDay()]}</div>`);
   }
-  const doneToday = !!s.days[dayKey()];
+  const cheer = CHEERS[dayNumberLocal(today) % CHEERS.length];
   main.innerHTML = `
-    <div class="date-line">${esc(dateStr)}</div>
-    <h1>Hoje é dia de ${LANG_NAME[lang]}</h1>
-    <div class="today-hero">${hero}</div>
-    <button class="btn lang" id="start">${doneToday ? 'Treinar de novo' : 'Começar treino de 5 minutos'}</button>
-    <div style="text-align:center"><button class="link-btn" id="swap">Hoje prefiro ${LANG_NAME[other]}</button></div>
-    <div class="stat-row">
-      <div class="stat"><b>${due}</b><span>${due === 1 ? 'cartão para revisar' : 'cartões para revisar'}</span></div>
-      <div class="stat"><b>${st}</b><span>${st === 1 ? 'dia seguido' : 'dias seguidos'}</span></div>
+    <div class="hello">
+      <div style="min-width:0"><h1>${hi}</h1><p class="script">${sub}</p></div>
+      <img src="img/panda.svg" alt="">
     </div>
+    <button class="today-card" id="start">
+      <span class="ic">${ICON.sparkle}</span>
+      <span style="min-width:0"><span class="t1" style="display:block">${doneToday ? 'Quer treinar de novo?' : 'Treino de hoje'}</span>
+      <span class="t2" style="display:block">Dia de ${LANG_NAME[lang]}</span>
+      <span class="t3" style="display:block">5 minutos${due ? `, ${due} ${due === 1 ? 'cartão' : 'cartões'} para revisar` : ''}</span></span>
+      <span class="go">${ICON.arrow}</span>
+    </button>
+    <div class="swap"><button class="link-btn" id="swap">Hoje prefiro ${LANG_NAME[other]}</button></div>
+    ${word}
+    <div class="stat-row">
+      <div class="stat"><span class="ic t-peach">${ICON.flame}</span><b>${st}</b><span>${st === 1 ? 'dia seguido' : 'dias seguidos'}</span></div>
+      <div class="stat"><span class="ic t-lav">${ICON.cards}</span><b>${due}</b><span>${due === 1 ? 'cartão hoje' : 'cartões hoje'}</span></div>
+    </div>
+    <div class="note"><p class="script">${cheer}</p>${ICON.flower}</div>
+    <h2 class="section-title">Atalhos</h2>
+    <div class="quick">
+      <button data-go="revisar"><span class="ic t-lav">${ICON.cards}</span>Revisar</button>
+      <button data-go="tons"><span class="ic t-rose">${ICON.wave}</span>Tons</button>
+      <button data-go="escrever"><span class="ic t-mint">${ICON.brush}</span>Escrever</button>
+      <button data-go="conversa"><span class="ic t-butter">${ICON.chat}</span>Conversa</button>
+    </div>
+    <h2 class="section-title">Esta semana</h2>
     <div class="week" aria-label="Esta semana">${week.join('')}</div>`;
   $$('.tzg[data-hz]', main).forEach(t => drawStatic($('.writer', t), t.dataset.hz, +t.dataset.size - 4));
   $('#start', main).onclick = () => startSession('daily');
   $('#swap', main).onclick = () => { update(s => { s.langOverride = { day: dayKey(), lang: other }; }); render(); };
+  $('#wsay', main).onclick = () => lang === 'zh' ? speak(wordOfDay()[0], 'zh', 0.85) : speak(pickLeastSeen(shadowPool(), 'shadowSeen', 1)[0][0], 'en');
+  $$('[data-go]', main).forEach(b => b.onclick = () => {
+    const g = b.dataset.go;
+    if (g === 'revisar') location.hash = '#/revisar';
+    if (g === 'tons') startSession('tones');
+    if (g === 'escrever') { subTab.mandarim = 'caracteres'; location.hash = '#/mandarim'; }
+    if (g === 'conversa') { subTab[lang === 'zh' ? 'mandarim' : 'ingles'] = 'conversa'; location.hash = lang === 'zh' ? '#/mandarim' : '#/ingles'; }
+  });
 }
+function dayNumberLocal(d) { return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); }
 
 function viewReview(main) {
   const due = dueCount();
@@ -134,8 +180,8 @@ function viewReview(main) {
   main.innerHTML = `
     <div class="screen-head"><h1>Revisar</h1><p>O app traz cada cartão pouco antes de você esquecer.</p></div>
     <div class="stat-row" style="margin-top:0">
-      <div class="stat"><b>${due}</b><span>para hoje</span></div>
-      <div class="stat"><b>${st.total}</b><span>cartões no total</span></div>
+      <div class="stat"><span class="ic t-lav">${ICON.cards}</span><b>${due}</b><span>para hoje</span></div>
+      <div class="stat"><span class="ic t-rose">${ICON.sparkle}</span><b>${st.total}</b><span>cartões no total</span></div>
     </div>
     <div style="margin-top:18px">${due
       ? `<button class="btn" id="go">Revisar ${due > 15 ? '15 agora' : due === 1 ? '1 cartão' : due + ' cartões'}</button>`
@@ -285,7 +331,7 @@ function zhTonesTab(sub) {
     <div class="tone-grid" style="margin-bottom:18px">${[1, 2, 3, 4].map(t => `<button class="tone-btn" data-say="${t}"><svg viewBox="0 0 56 30">${`<path d="${TONE_PATH[t]}"/>`}</svg><b>${TONE_INFO[t].name}</b><span>${TONE_INFO[t].hint}</span></button>`).join('')}</div>
     <p class="muted small" style="margin-bottom:16px">Toque num tom para ouvir o exemplo: mā, má, mǎ, mà.</p>
     <button class="btn lang" id="go">Treinar 8 tons</button>
-    <div class="stat-row"><div class="stat"><b>${pct === null ? '–' : pct + '%'}</b><span>de acertos</span></div><div class="stat"><b>${s.toneTotal}</b><span>tons treinados</span></div></div>`;
+    <div class="stat-row"><div class="stat"><span class="ic t-mint">${ICON.check}</span><b>${pct === null ? '–' : pct + '%'}</b><span>de acertos</span></div><div class="stat"><span class="ic t-rose">${ICON.wave}</span><b>${s.toneTotal}</b><span>tons treinados</span></div></div>`;
   const ma = ['妈', '麻', '马', '骂'];
   $$('[data-say]', sub).forEach(b => b.onclick = () => speak(ma[+b.dataset.say - 1], 'zh', 0.8));
   $('#go', sub).onclick = () => startSession('tones');
@@ -333,12 +379,12 @@ function viewProgress(main) {
   main.innerHTML = `
     <div class="screen-head"><h1>Progresso</h1><p>${daysDone ? `${daysDone} ${daysDone === 1 ? 'dia' : 'dias'} de treino, ${mins} min no total.` : 'Seu primeiro treino aparece aqui.'}</p></div>
     <div class="stat-row" style="margin-top:0">
-      <div class="stat"><b>${streak()}</b><span>dias seguidos</span></div>
-      <div class="stat"><b>${s.zhNext}</b><span>palavras de mandarim</span></div>
-      <div class="stat"><b>${s.written}</b><span>caracteres escritos</span></div>
-      <div class="stat"><b>${s.enWords.length}</b><span>palavras de inglês</span></div>
-      <div class="stat"><b>${s.shadowDone}</b><span>frases de shadowing</span></div>
-      <div class="stat"><b>${Object.keys(s.diary).length}</b><span>dias de diário</span></div>
+      <div class="stat"><span class="ic t-peach">${ICON.flame}</span><b>${streak()}</b><span>dias seguidos</span></div>
+      <div class="stat"><span class="ic t-rose" style="font-family:var(--hanzi);font-size:20px">文</span><b>${s.zhNext}</b><span>palavras de mandarim</span></div>
+      <div class="stat"><span class="ic t-mint">${ICON.brush}</span><b>${s.written}</b><span>caracteres escritos</span></div>
+      <div class="stat"><span class="ic t-sky" style="font-weight:900;font-size:16px">Aa</span><b>${s.enWords.length}</b><span>palavras de inglês</span></div>
+      <div class="stat"><span class="ic t-lav">${ICON.mic}</span><b>${s.shadowDone}</b><span>frases de shadowing</span></div>
+      <div class="stat"><span class="ic t-butter">${ICON.chat}</span><b>${Object.keys(s.diary).length}</b><span>dias de diário</span></div>
     </div>
     <h2 class="section-title">${y}, dia a dia</h2>
     <div class="year" aria-label="Dias de treino em ${y}">${cells.join('')}</div>
@@ -356,7 +402,7 @@ function viewProgress(main) {
       <div style="display:grid;gap:10px"><button class="btn ghost" id="exp">Salvar backup</button>
       <label class="btn ghost" for="imp" style="cursor:pointer">Restaurar backup</label><input type="file" id="imp" accept="application/json,.json" hidden></div>
     </div>
-    <p class="muted small" style="text-align:center;margin-top:24px">Traço, versão 1.1</p>`;
+    <p class="muted small" style="text-align:center;margin-top:24px">Traço, versão 1.2</p>`;
   $('#exp', main).onclick = exportBackup;
   const gk = $('#gk', main);
   gk.onsubmit = async e => {
@@ -652,7 +698,7 @@ function writeChar(holder, char, { onDone, animateFirst = true }) {
     width: size, height: size, padding: size * 0.06,
     showOutline: true, showCharacter: false, charDataLoader: charLoader,
     strokeColor: cssVar('--ink'), outlineColor: cssVar('--line'), drawingColor: cssVar('--ink'),
-    highlightColor: cssVar('--jade'), drawingWidth: 22, strokeAnimationSpeed: 1.2, delayBetweenStrokes: 180,
+    highlightColor: cssVar('--lang'), drawingWidth: 22, strokeAnimationSpeed: 1.2, delayBetweenStrokes: 180,
   });
   const quiz = () => {
     $('#wh', holder).textContent = 'Escreva com o dedo, traço por traço.';
@@ -821,18 +867,19 @@ function stepDone(body) {
   const m = Math.max(1, Math.round(secs / 60));
   const st = streak();
   body.innerHTML = `<div class="card-face">
-      <div class="done-grid"><div class="tzg">${tzgSvg()}<div class="writer" id="dw"></div></div></div>
-      <h2>Treino feito</h2>
+      <img class="done-art" src="img/panda.svg" alt=""><div class="done-grid"><div class="tzg">${tzgSvg()}<div class="writer" id="dw"></div></div></div>
+      <h2>Treino feito!</h2><p class="script">Você está indo muito bem ✦</p>
       <p class="muted">${m} ${m === 1 ? 'minuto' : 'minutos'} hoje${S.mode === "daily" ? `, ${st} ${st === 1 ? 'dia seguido' : 'dias seguidos'}` : ''}</p>
     </div>
     <div class="s-actions"><button class="btn" id="fin">Voltar ao início</button></div>`;
-  const dw = $('#dw'); const size = dw.clientWidth || 176;
+  const dw = $('#dw'); const size = dw.clientWidth || 146;
   window.HanziWriter.create(dw, '好', { width: size, height: size, padding: size * 0.08, showOutline: false, showCharacter: false, charDataLoader: charLoader, strokeColor: cssVar('--lang'), strokeAnimationSpeed: 1.4, delayBetweenStrokes: 120 }).animateCharacter();
   $('#fin').onclick = () => { endSession(true); location.hash = '#/hoje'; };
 }
 
 // ---------------------------------------------------------------- início
 window.addEventListener('hashchange', render);
+document.getElementById('fab').onclick = () => startSession('daily');
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !S) render(); });
 render();
 

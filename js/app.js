@@ -2,8 +2,9 @@ import { HSK1, ZH_PHRASES, TONE_SETS, TONE_INFO, EN_SHADOW } from './data.js';
 import {
   load, update, dayKey, langOfDay, addCard, removeCard, dueCards, dueCount, grade, RATING,
   cardStats, markNew, newToday, finishDay, streak, speak, canSpeak, Recorder, charLoader,
-  exportBackup, importBackup, geminiKey, setGeminiKey, geminiChat, geminiModel,
+  exportBackup, importBackup, geminiKey, setGeminiKey, geminiChat, geminiModel, stopSpeaking, prefetchAudio,
 } from './core.js';
+import * as core from './core.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
@@ -160,6 +161,7 @@ function viewToday(main) {
     <h2 class="section-title">Esta semana</h2>
     <div class="week" aria-label="Esta semana">${week.join('')}</div>`;
   $$('.tzg[data-hz]', main).forEach(t => drawStatic($('.writer', t), t.dataset.hz, +t.dataset.size - 4));
+  prefetchAudio(lang === 'zh' ? [[wordOfDay()[0], 'zh']] : [[pickLeastSeen(shadowPool(), 'shadowSeen', 1)[0][0], 'en']]);
   $('#start', main).onclick = () => startSession('daily');
   $('#swap', main).onclick = () => { update(s => { s.langOverride = { day: dayKey(), lang: other }; }); render(); };
   $('#wsay', main).onclick = () => lang === 'zh' ? speak(wordOfDay()[0], 'zh', 0.85) : speak(pickLeastSeen(shadowPool(), 'shadowSeen', 1)[0][0], 'en');
@@ -396,14 +398,23 @@ function viewProgress(main) {
         : `<div class="field"><label for="gkey">Chave da API do Gemini</label><input id="gkey" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Cole aqui"><span class="help">Crie em aistudio.google.com. Fica guardada só neste aparelho, fora do backup.</span></div><button class="btn lang" type="submit">Salvar chave</button>`}
       <div id="gmsg" class="small" style="margin-top:10px" aria-live="polite"></div>
     </form>
+    <h2 class="section-title">Som</h2>
+    <div class="list" style="padding:16px">
+      <p class="muted small" style="margin-bottom:12px">${geminiKey() ? 'Com a chave do Gemini, o app usa a voz do Gemini e guarda cada áudio no iPhone. Toca mesmo no modo silencioso.' : 'Sem a chave do Gemini, o app usa a voz do iPhone. Se não ouvir nada, desligue o modo silencioso e aumente o volume.'}</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button class="btn soft small-btn" id="t-zh" style="width:100%">Testar mandarim</button><button class="btn soft small-btn" id="t-en" style="width:100%">Testar inglês</button></div>
+      <div id="smsg" class="small muted" style="margin-top:10px" aria-live="polite"></div>
+    </div>
     <h2 class="section-title">Backup</h2>
     <div class="list" style="padding:16px">
       <p class="muted small" style="margin-bottom:14px">Seu progresso fica só neste iPhone. Salve um backup de vez em quando, principalmente antes de apagar o app.</p>
       <div style="display:grid;gap:10px"><button class="btn ghost" id="exp">Salvar backup</button>
       <label class="btn ghost" for="imp" style="cursor:pointer">Restaurar backup</label><input type="file" id="imp" accept="application/json,.json" hidden></div>
     </div>
-    <p class="muted small" style="text-align:center;margin-top:24px">Traço, versão 1.2</p>`;
+    <p class="muted small" style="text-align:center;margin-top:24px">Traço, versão 1.3</p>`;
   $('#exp', main).onclick = exportBackup;
+  const tsnd = async (t, l) => { $('#smsg', main).textContent = 'Tocando...'; await speak(t, l); $('#smsg', main).textContent = core.lastVoice === 'gemini' ? 'Tocou com a voz do Gemini.' : 'Tocou com a voz do iPhone. Se não ouviu, confira o modo silencioso.'; };
+  $('#t-zh', main).onclick = () => tsnd('你好，我叫熊猫。', 'zh');
+  $('#t-en', main).onclick = () => tsnd('Hi Bia! Ready for today?', 'en');
   const gk = $('#gk', main);
   gk.onsubmit = async e => {
     e.preventDefault();
@@ -522,7 +533,7 @@ function stepChat(body, step) {
     add(`<div class="m-text">${esc(t)}</div>`, 'me');
     ask();
   };
-  $('#endc').onclick = () => { if (speechSynthesis) speechSynthesis.cancel(); next(); };
+  $('#endc').onclick = () => { stopSpeaking(); next(); };
   if (!history.length) ask();
 }
 
@@ -589,7 +600,7 @@ function paintSteps() {
 
 function next() {
   if (S.rec) { S.rec.release(); S.rec = null; }
-  if (window.speechSynthesis) speechSynthesis.cancel();
+  stopSpeaking();
   S.i++;
   showStep();
 }
@@ -607,7 +618,7 @@ function endSession(completed) {
   const secs = elapsed();
   clearInterval(S.timer);
   if (S.rec) S.rec.release();
-  if (window.speechSynthesis) speechSynthesis.cancel();
+  stopSpeaking();
   if (!completed && secs >= 60) finishDay(S.lang, secs);
   S = null;
   $('#session')?.remove();
@@ -633,6 +644,7 @@ function cardContent(id) {
 }
 
 function stepReview(body, step) {
+  if (!step.pre) { step.pre = 1; prefetchAudio(step.queue.map(cardContent).filter(Boolean).map(c => c.say)); }
   const id = step.queue[0];
   if (!id) return next();
   const c = cardContent(id);
@@ -659,6 +671,7 @@ function stepReview(body, step) {
 function stepTones(body, step) {
   document.getElementById('session').dataset.lang = 'zh';
   const items = shuffle(TONE_SETS.flat()).slice(0, step.n);
+  prefetchAudio(items.map(it => [it[0], 'zh']));
   let k = 0, right = 0;
   const ask = () => {
     if (k >= items.length) {
@@ -718,6 +731,7 @@ function writeChar(holder, char, { onDone, animateFirst = true }) {
 
 function stepLearn(body, step) {
   document.getElementById('session').dataset.lang = 'zh';
+  { const z = load().zhNext; prefetchAudio(HSK1.slice(z, z + step.n).map(w => [w[0], 'zh'])); }
   let learnedNow = 0;
   const intro = () => {
     const s = load();
@@ -805,6 +819,7 @@ function practiceBlock(container, { text, sub, lang, label, onSeen }) {
 
 function stepShadow(body, step) {
   document.getElementById('session').dataset.lang = 'en';
+  prefetchAudio(step.phrases.map(p => [p[0], 'en']));
   let k = 0;
   const show = () => {
     if (k >= step.phrases.length) return next();
@@ -818,6 +833,7 @@ function stepShadow(body, step) {
 
 function stepPhrases(body, step) {
   document.getElementById('session').dataset.lang = 'zh';
+  prefetchAudio(step.phrases.map(p => [p[0], 'zh']));
   let k = 0;
   const show = () => {
     if (k >= step.phrases.length) return next();
@@ -879,6 +895,9 @@ function stepDone(body) {
 
 // ---------------------------------------------------------------- início
 window.addEventListener('hashchange', render);
+document.addEventListener('traco:loading-audio', () => toast('Preparando o áudio...'));
+let warnedTts = false;
+document.addEventListener('traco:tts-fallback', () => { if (!warnedTts) { warnedTts = true; toast('Voz do Gemini indisponível agora. Usando a voz do iPhone: confira o modo silencioso.'); } });
 document.getElementById('fab').onclick = () => startSession('daily');
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !S) render(); });
 render();

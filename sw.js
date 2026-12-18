@@ -1,5 +1,5 @@
 // Guarda o app no aparelho para funcionar sem internet.
-const VERSION = 'traco-v3';
+const VERSION = 'traco-v4';
 const CORE = [
   './', 'index.html', 'css/app.css', 'js/app.js', 'js/core.js', 'js/data.js',
   'vendor/hanzi-writer.min.js', 'vendor/ts-fsrs.umd.js', 'manifest.webmanifest',

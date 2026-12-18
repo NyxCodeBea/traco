@@ -135,30 +135,162 @@ export function streak() {
 }
 
 // ---------- voz ----------
+// 1) Com a chave do Gemini: áudio de verdade (voz do Gemini), guardado no aparelho.
+//    Toca por um elemento <audio>, que funciona mesmo com o iPhone no silencioso.
+// 2) Sem chave ou sem internet: voz do sistema (speechSynthesis), com as correções para o Safari.
 let voices = [];
 function loadVoices() { voices = window.speechSynthesis ? speechSynthesis.getVoices() : []; }
 if (window.speechSynthesis) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
 function pickVoice(lang) {
-  const want = lang === 'zh' ? ['zh-CN', 'zh_CN', 'zh'] : ['en-US', 'en_US', 'en-GB', 'en'];
+  const want = lang === 'zh' ? ['zh-CN', 'zh'] : ['en-US', 'en-GB', 'en'];
   for (const w of want) {
-    const v = voices.find(v => v.lang && v.lang.replace('_', '-').startsWith(w.replace('_', '-')));
+    const v = voices.find(v => v.lang && v.lang.replace('_', '-').startsWith(w));
     if (v) return v;
   }
   return null;
 }
-export function canSpeak() { return 'speechSynthesis' in window; }
-export function speak(text, lang, rate = 1) {
+export function canSpeak() { return 'speechSynthesis' in window || !!geminiKey(); }
+
+const player = new Audio();
+player.preload = 'auto';
+player.setAttribute('playsinline', '');
+const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+let unlocked = false;
+function unlock() {
+  if (unlocked) return;
+  unlocked = true;
+  try { player.src = SILENT; player.play().catch(() => {}); } catch {}
+  try { if (window.speechSynthesis) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch {}
+}
+['pointerdown', 'touchend', 'click'].forEach(ev => window.addEventListener(ev, unlock, { capture: true, passive: true }));
+
+function systemSpeak(text, lang, rate) {
   return new Promise(resolve => {
-    if (!canSpeak()) return resolve();
-    speechSynthesis.cancel();
+    if (!window.speechSynthesis) return resolve(false);
+    if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = lang === 'zh' ? 'zh-CN' : 'en-US';
     const v = pickVoice(lang);
     if (v) u.voice = v;
-    u.rate = rate * (lang === 'zh' ? 0.9 : 1);
-    u.onend = resolve; u.onerror = resolve;
+    u.rate = Math.max(0.5, rate * (lang === 'zh' ? 0.9 : 1));
+    u.volume = 1;
+    let done = false;
+    const end = ok => { if (!done) { done = true; resolve(ok); } };
+    u.onend = () => end(true); u.onerror = () => end(false);
     speechSynthesis.speak(u);
+    if (speechSynthesis.paused) speechSynthesis.resume();
+    setTimeout(() => end(true), 1500 + text.length * 180);
   });
+}
+
+// --- cache de áudio (IndexedDB)
+let dbp = null;
+function db() {
+  if (!dbp) dbp = new Promise((res, rej) => {
+    const r = indexedDB.open('traco-audio', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('a');
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+  return dbp;
+}
+async function cacheGet(k) { try { const d = await db(); return await new Promise(res => { const q = d.transaction('a').objectStore('a').get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch { return null; } }
+async function cachePut(k, v) { try { const d = await db(); d.transaction('a', 'readwrite').objectStore('a').put(v, k); } catch {} }
+
+function pcmToWav(b64, rate = 24000) {
+  const bin = atob(b64); const n = bin.length;
+  const buf = new ArrayBuffer(44 + n); const v = new DataView(buf);
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  w(36, 'data'); v.setUint32(40, n, true);
+  const out = new Uint8Array(buf, 44);
+  for (let i = 0; i < n; i++) out[i] = bin.charCodeAt(i);
+  return new Blob([buf], { type: 'audio/wav' });
+}
+
+const TTS_OFF = 'traco.tts.off';
+function ttsBlocked() { try { return Number(localStorage.getItem(TTS_OFF) || 0) > Date.now(); } catch { return false; } }
+async function ttsModel() {
+  const c = localStorage.getItem(GKEY + '.tts');
+  if (c) return c;
+  const data = await gfetch('/models?pageSize=200');
+  const names = (data.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace('models/', '')).filter(n => /tts/.test(n));
+  const ver = n => (n.match(/gemini-(\d+(?:\.\d+)?)/) || [0, 0])[1] * 1;
+  const pick = names.filter(n => /flash/.test(n)).sort((a, b) => ver(b) - ver(a))[0] || names[0];
+  if (!pick) throw new Error('sem modelo de voz');
+  localStorage.setItem(GKEY + '.tts', pick);
+  return pick;
+}
+const inflight = new Map();
+export async function geminiAudio(text, lang) {
+  const k = lang + '|' + text;
+  const hit = await cacheGet(k);
+  if (hit) return hit;
+  if (!geminiKey() || ttsBlocked() || !navigator.onLine) return null;
+  if (inflight.has(k)) return inflight.get(k);
+  const job = (async () => {
+    try {
+      const model = await ttsModel();
+      const prompt = lang === 'zh'
+        ? `Say clearly and naturally in standard Mandarin Chinese: ${text}`
+        : `Say clearly and naturally in American English: ${text}`;
+      const data = await gfetch(`/models/${model}:generateContent`, {
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: lang === 'zh' ? 'Leda' : 'Kore' } } } },
+      });
+      const part = (data.candidates?.[0]?.content?.parts || []).find(p => p.inlineData?.data);
+      if (!part) return null;
+      const rate = Number((part.inlineData.mimeType || '').match(/rate=(\d+)/)?.[1] || 24000);
+      const blob = pcmToWav(part.inlineData.data, rate);
+      await cachePut(k, blob);
+      return blob;
+    } catch (e) {
+      const hours = /limite gratuito/i.test(e.message) ? 3 : /internet/i.test(e.message) ? 0 : 0.5;
+      if (hours) { try { localStorage.setItem(TTS_OFF, String(Date.now() + hours * 3600e3)); } catch {} }
+      document.dispatchEvent(new CustomEvent('traco:tts-fallback'));
+      return null;
+    } finally { inflight.delete(k); }
+  })();
+  inflight.set(k, job);
+  return job;
+}
+export function prefetchAudio(items) {
+  if (!geminiKey() || ttsBlocked()) return;
+  let chain = Promise.resolve();
+  for (const [text, lang] of items) chain = chain.then(() => geminiAudio(text, lang)).catch(() => {});
+}
+
+let lastUrl = null;
+function playBlob(blob, rate) {
+  return new Promise(resolve => {
+    if (lastUrl) URL.revokeObjectURL(lastUrl);
+    lastUrl = URL.createObjectURL(blob);
+    player.pause();
+    player.src = lastUrl;
+    player.playbackRate = rate;
+    player.preservesPitch = true; player.webkitPreservesPitch = true;
+    player.onended = () => resolve(true);
+    player.onerror = () => resolve(false);
+    player.play().then(() => { player.playbackRate = rate; }).catch(() => resolve(false));
+  });
+}
+export function stopSpeaking() {
+  try { player.pause(); } catch {}
+  try { if (window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel(); } catch {}
+}
+export let lastVoice = '';
+export async function speak(text, lang, rate = 1) {
+  if (!text) return;
+  stopSpeaking();
+  if (geminiKey()) {
+    const slow = setTimeout(() => document.dispatchEvent(new CustomEvent('traco:loading-audio')), 700);
+    const blob = await geminiAudio(text, lang);
+    clearTimeout(slow);
+    if (blob && await playBlob(blob, rate)) { lastVoice = 'gemini'; return; }
+  }
+  lastVoice = 'sistema';
+  await systemSpeak(text, lang, rate);
 }
 
 // ---------- gravação ----------
@@ -166,6 +298,7 @@ export class Recorder {
   constructor() { this.stream = null; this.rec = null; this.chunks = []; this.url = null; }
   static supported() { return !!(navigator.mediaDevices && window.MediaRecorder); }
   async start() {
+    stopSpeaking();
     if (!this.stream) this.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     this.chunks = [];
     this.rec = new MediaRecorder(this.stream);
@@ -176,6 +309,7 @@ export class Recorder {
     return new Promise(resolve => {
       if (!this.rec || this.rec.state === 'inactive') return resolve(this.url);
       this.rec.onstop = () => {
+        this.release();
         if (this.url) URL.revokeObjectURL(this.url);
         this.url = URL.createObjectURL(new Blob(this.chunks, { type: this.rec.mimeType || 'audio/mp4' }));
         resolve(this.url);
@@ -184,12 +318,8 @@ export class Recorder {
     });
   }
   play() {
-    return new Promise(resolve => {
-      if (!this.url) return resolve();
-      const a = new Audio(this.url);
-      a.onended = resolve; a.onerror = resolve;
-      a.play().catch(resolve);
-    });
+    if (!this.url) return Promise.resolve();
+    return fetch(this.url).then(r => r.blob()).then(b => playBlob(b, 1)).catch(() => {});
   }
   release() {
     if (this.stream) this.stream.getTracks().forEach(t => t.stop());

@@ -305,3 +305,17 @@ p { margin: 0; }
 
 .bar { height: 10px; border-radius: 6px; background: #EDE6FA; overflow: hidden; }
 .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--lav), #E28DB6); border-radius: 6px; transition: width .3s ease; }
+
+/* correção da pronúncia */
+.fb { margin: 18px 0 8px; padding: 14px 16px; border-radius: 18px; background: #fff; border: 1.5px solid var(--line, #ece6fb); text-align: left; }
+.fb.wait { color: var(--muted, #7a7095); }
+.fb.good { background: #ecf9f1; border-color: #9fdcb7; }
+.fb.bad { background: #fff3f4; border-color: #f2b8c0; }
+.fb-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.fb-head b { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fb.good .fb-head b { color: #1f8a52; }
+.fb.bad .fb-head b { color: #c23a52; }
+.fb-score { font-weight: 800; font-size: 14px; color: var(--muted, #7a7095); }
+.fb-heard { margin: 8px 0 0; font-size: 14px; }
+.fb ul { margin: 8px 0 0; padding-left: 18px; font-size: 14px; line-height: 1.45; }
+.fb li + li { margin-top: 4px; }

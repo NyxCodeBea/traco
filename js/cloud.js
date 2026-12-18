@@ -108,7 +108,7 @@ export function merge(a, b) {
   for (const k in a.newLog) o.newLog[k] = mergeObjMax(a.newLog[k], o.newLog[k]);
   o.diary = { ...b.diary };
   for (const k in a.diary) { const x = a.diary[k], y = o.diary[k]; o.diary[k] = !y || JSON.stringify(x).length >= JSON.stringify(y).length ? x : y; }
-  for (const k of ['zhNext', 'enShadowNext', 'zhPhraseNext', 'written', 'shadowDone', 'toneRight', 'toneTotal']) o[k] = maxNum(a[k], b[k]);
+  for (const k of ['zhNext', 'enShadowNext', 'zhPhraseNext', 'written', 'shadowDone', 'toneRight', 'toneTotal', 'pronChecks', 'pronOk']) o[k] = maxNum(a[k], b[k]);
   for (const k of ['enWords', 'customShadow']) { const seen = new Set(); o[k] = [...(a[k] || []), ...(b[k] || [])].filter(x => { const key = JSON.stringify(Array.isArray(x) ? x : (x.id || x.word)); if (seen.has(key)) return false; seen.add(key); return true; }); }
   for (const k in o) if (/Seen$/.test(k)) o[k] = mergeObjMax(a[k], b[k]);
   o.langOverride = a.langOverride || b.langOverride || null;

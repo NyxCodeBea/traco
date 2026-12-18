@@ -295,7 +295,16 @@ function pcmToWavB64(b64, rate = 24000) {
 
 const TTS_OFF = 'traco.tts.off';
 const TTS_BLOCK = 'traco.tts.block';
-function ttsBlocked() { try { return Number(localStorage.getItem(TTS_OFF) || 0) > Date.now(); } catch { return false; } }
+// pausa antiga (versões até 1.7.0) travava todas as vozes: apaga
+try { localStorage.removeItem(TTS_OFF); } catch {}
+// só está "sem voz" quando TODOS os modelos de voz estão sem cota
+function ttsBlocked() {
+  try {
+    const list = JSON.parse(localStorage.getItem('traco.gemini.ttslist') || 'null');
+    if (!list || !list.length) return false;
+    const b = blocks(); return list.every(m => (b[m] || 0) > Date.now());
+  } catch { return false; }
+}
 export function resetTts() { try { [TTS_OFF, TTS_BLOCK, GKEY + '.tts', GKEY + '.ttslist'].forEach(k => localStorage.removeItem(k)); } catch {} }
 function blocks() { try { return JSON.parse(localStorage.getItem(TTS_BLOCK) || '{}'); } catch { return {}; } }
 function blockModel(m, ms) { const b = blocks(); b[m] = Date.now() + ms; try { localStorage.setItem(TTS_BLOCK, JSON.stringify(b)); } catch {} }
@@ -369,8 +378,6 @@ export async function geminiAudio(text, lang) {
           slog(`voz do Gemini (${model}): ${e.status === 429 ? 'cota de hoje acabou' : 'erro ' + e.status}, tentando o próximo modelo`);
         }
       }
-      const until = Math.min(...Object.values(blocks()).filter(t => t > Date.now()), Date.now() + 3 * 3600e3);
-      try { localStorage.setItem(TTS_OFF, String(until)); } catch {}
       lastTtsError = 'quota';
       document.dispatchEvent(new CustomEvent('traco:tts-fallback', { detail: 'quota' }));
       slog('voz do Gemini: todas as cotas de hoje acabaram' + (last ? ' (' + (last.raw || last.message).slice(0, 80) + ')' : ''));
@@ -451,7 +458,8 @@ export class Recorder {
       this.rec.onstop = () => {
         this.release();
         if (this.url) URL.revokeObjectURL(this.url);
-        this.url = URL.createObjectURL(new Blob(this.chunks, { type: this.rec.mimeType || 'audio/mp4' }));
+        this.blob = new Blob(this.chunks, { type: this.rec.mimeType || 'audio/mp4' });
+        this.url = URL.createObjectURL(this.blob);
         resolve(this.url);
       };
       this.rec.stop();
@@ -537,6 +545,29 @@ export async function geminiChat(system, history) {
   const parts = data.candidates?.[0]?.content?.parts || [];
   const raw = parts.filter(p => !p.thought).map(p => p.text || '').join('').trim();
   try { return JSON.parse(raw.replace(/^```(json)?|```$/g, '')); } catch { return { reply: raw }; }
+}
+
+// ---------- correção da pronúncia ----------
+// Manda a gravação para o Gemini ouvir e comparar com a frase. Volta {ok, score, heard, tips[]}.
+export async function checkPronunciation(blob, text, lang) {
+  const model = await geminiModel();
+  const buf = new Uint8Array(await blob.arrayBuffer());
+  let str = ''; for (let i = 0; i < buf.length; i += 8192) str += String.fromCharCode.apply(null, buf.subarray(i, i + 8192));
+  const mime = (blob.type || 'audio/mp4').split(';')[0];
+  const target = lang === 'zh'
+    ? `Mandarin Chinese: "${text}". Judge each syllable's initial, final and TONE (1st, 2nd, 3rd, 4th, neutral). Tone errors count as errors.`
+    : `British English: "${text}". Judge words, clarity, stress and rhythm. A Brazilian accent is fine if every word is clear and correct.`;
+  const system = `You are a strict but kind pronunciation teacher for a Brazilian beginner. You will hear a recording of the student trying to say a sentence in ${target}
+Listen carefully to the AUDIO. Do not assume she said it right: if the audio is silent, noise, another sentence, or a word is missing or wrong, it is NOT correct.
+Answer ONLY with JSON: {"ok": boolean (true only if a native teacher would accept it), "score": integer 0-100, "heard": "what you actually heard, written in the target language${lang === 'zh' ? ' with pinyin and tone marks' : ''}", "tips": ["up to 3 short, concrete tips in Brazilian Portuguese, naming the exact word or syllable and what to change; empty if perfect"]}`;
+  const data = await gfetch(`/models/${model}:generateContent`, {
+    systemInstruction: { parts: [{ text: system }] },
+    contents: [{ role: 'user', parts: [{ inlineData: { mimeType: mime, data: btoa(str) } }, { text: 'Evaluate my pronunciation of: ' + text }] }],
+    generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
+  });
+  const raw = (data.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').trim();
+  const j = JSON.parse(raw.replace(/^```(json)?|```$/g, ''));
+  return { ok: !!j.ok, score: Math.max(0, Math.min(100, Math.round(Number(j.score) || 0))), heard: String(j.heard || ''), tips: (Array.isArray(j.tips) ? j.tips : []).map(String).slice(0, 3) };
 }
 
 // Baixa de uma vez os áudios de uma lista [[texto, idioma]]; para no primeiro erro de cota.

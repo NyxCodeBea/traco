@@ -2,7 +2,7 @@ import { HSK1, ZH_PHRASES, TONE_SETS, TONE_INFO, EN_SHADOW } from './data.js';
 import {
   load, update, dayKey, langOfDay, addCard, removeCard, dueCards, dueCount, grade, RATING,
   cardStats, markNew, newToday, finishDay, streak, speak, canSpeak, Recorder, charLoader,
-  exportBackup, importBackup, geminiKey, setGeminiKey, geminiChat, geminiModel, stopSpeaking, prefetchAudio,
+  exportBackup, importBackup, checkPronunciation, geminiKey, setGeminiKey, geminiChat, geminiModel, stopSpeaking, prefetchAudio,
 } from './core.js';
 import * as cloud from './cloud.js';
 import * as core from './core.js';
@@ -11,7 +11,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '1.7.1';
+const APP_VERSION = '1.8.0';
 const NEW_ZH_PER_SESSION = 2;
 const NEW_ZH_PER_DAY = 5;
 const LANG_NAME = { zh: 'mandarim', en: 'inglês' };
@@ -905,6 +905,7 @@ function stepWrite(body, step) {
 }
 
 // --- ouvir, gravar e comparar
+function tally(ok) { update(s => { s.pronChecks = (s.pronChecks || 0) + 1; if (ok) s.pronOk = (s.pronOk || 0) + 1; }); }
 function practiceBlock(container, { text, sub, lang, label, onSeen }) {
   const rec = Recorder.supported() ? (S.rec = S.rec || new Recorder()) : null;
   let rate = 1, recorded = false;
@@ -917,7 +918,8 @@ function practiceBlock(container, { text, sub, lang, label, onSeen }) {
       ${rec ? `<div class="audio-item"><button class="round rec" id="p-rec" aria-label="Gravar">${ICON.mic}</button><div class="round-label" id="p-rec-l">Gravar</div></div>
       <div class="audio-item"><button class="round" id="p-both" aria-label="Comparar" disabled style="opacity:.35">${ICON.both}</button><div class="round-label">Comparar</div></div>` : ''}
     </div>
-    <p class="muted small" style="text-align:center">${rec ? `Ouça, grave repetindo junto e compare com o original.` : 'Ouça e repita em voz alta, junto com o áudio.'}</p>`;
+    <div id="p-fb" class="fb" aria-live="polite" hidden></div>
+    <p class="muted small" id="p-hint" style="text-align:center">${rec ? (geminiKey() ? 'Ouça, grave e o app diz se a sua pronúncia está certa.' : 'Ouça, grave repetindo junto e compare com o original.') : 'Ouça e repita em voz alta, junto com o áudio.'}</p>`;
   $$('[data-r]', container).forEach(b => b.onclick = () => { rate = +b.dataset.r; $$('[data-r]', container).forEach(x => x.setAttribute('aria-pressed', x === b)); stopSpeaking(); $$('.playing').forEach(x => setPlay(x, false)); sayBtn($('#p-say', container), text, lang, rate); });
   $('#p-say', container).onclick = e => sayBtn(e.currentTarget, text, lang, rate);
   if (rec) {
@@ -931,7 +933,21 @@ function practiceBlock(container, { text, sub, lang, label, onSeen }) {
         await rec.stop();
         live = false; recorded = true; btn.classList.remove('live'); btn.innerHTML = ICON.mic; $('#p-rec-l', container).textContent = 'Gravar de novo';
         const both = $('#p-both', container); both.disabled = false; both.style.opacity = 1;
-        await rec.play();
+        if (geminiKey() && rec.blob) evaluate(); else await rec.play();
+      }
+    };
+    const fb = $('#p-fb', container);
+    const evaluate = async () => {
+      fb.hidden = false; fb.className = 'fb wait'; fb.innerHTML = '<b>Ouvindo a sua gravação...</b>';
+      try {
+        const r = await checkPronunciation(rec.blob, text, lang);
+        tally(r.ok);
+        fb.className = 'fb ' + (r.ok ? 'good' : 'bad');
+        fb.innerHTML = `<div class="fb-head"><b>${r.ok ? 'Correto!' : 'Ainda não. Grave de novo'}</b><span class="fb-score">${r.score}/100</span></div>
+          ${r.heard ? `<p class="fb-heard">Eu ouvi: <span${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(r.heard)}</span></p>` : ''}
+          ${r.tips.length ? `<ul>${r.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}`;
+      } catch (err) {
+        fb.className = 'fb bad'; fb.innerHTML = `<b>Não deu para corrigir agora.</b><p class="small">${esc(err.status === 429 ? 'A cota grátis do Gemini acabou por agora. Use o Comparar para ouvir os dois.' : err.message || 'Tente de novo.')}</p>`;
       }
     };
     $('#p-both', container).onclick = async e => {

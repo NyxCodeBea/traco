@@ -262,6 +262,7 @@ export function trimTailNoise(pcm, rate = 24000) {
   slog(`voz do Gemini: chiado no fim cortado (${Math.round((n - cut * fr) / rate * 1000)} ms)`);
   return pcm.subarray(0, cut * fr);
 }
+export function pcmFinishMp3(pcm, rate) { return pcmFinish(pcm, rate); }
 function pcmFinish(pcm0, rate) {
   const n = pcm0.length, pcm = Int16Array.from(pcm0);
   // suaviza 15 ms no começo e 40 ms no fim e acrescenta 250 ms de silêncio: evita estalo ao terminar
@@ -329,6 +330,8 @@ async function ttsModels() {
 }
 // Guarda dos áudios na nuvem (preenchida por cloud.js quando há conta): cada frase é gerada uma vez só.
 export const audioCloud = { get: null, put: null };
+// Voz grátis no aparelho (preenchida por ai.js): devolve MP3 em base64 ou null.
+export const localVoice = { make: null };
 // Instrução separada da fala (formato do Google): sem isso a voz lê a instrução em voz alta.
 export function ttsPrompt(text, lang) {
   const accent = lang === 'zh' ? 'Standard Mandarin Chinese (Putonghua), clear tones.' : 'Standard Southern British English (RP), as a London teacher.';
@@ -348,6 +351,15 @@ export async function geminiAudio(text, lang) {
       if (audioCloud.get) {
         const c = await audioCloud.get(k).catch(() => null);
         if (c) { await cachePut(k, c); slog('áudio veio da nuvem'); return c; }
+      }
+      if (localVoice.make && lang === 'en') {
+        const mp3 = await localVoice.make(text, lang).catch(e => { slog('voz grátis: ' + e.message); return null; });
+        if (mp3) {
+          slog('voz britânica grátis (no aparelho): pronta');
+          await cachePut(k, mp3);
+          if (audioCloud.put) audioCloud.put(k, mp3).catch(() => {});
+          return mp3;
+        }
       }
       if (!geminiKey()) return null;
       if (ttsBlocked()) { slog('voz do Gemini: todas as cotas de hoje acabaram'); return null; }
@@ -393,7 +405,7 @@ export async function geminiAudio(text, lang) {
   return job;
 }
 export function prefetchAudio(items) {
-  if (!geminiKey() || ttsBlocked()) return;
+  items = items.filter(([, lang]) => (lang === 'en' && localVoice.make && localStorage.getItem('traco.localvoice') !== 'off') || (geminiKey() && !ttsBlocked()));
   let chain = Promise.resolve();
   for (const [text, lang] of items) chain = chain.then(() => geminiAudio(text, lang)).catch(() => {});
 }
@@ -425,7 +437,7 @@ export async function speak(text, lang, rate = 1) {
   stopSpeaking();
   setAudioSession('playback');
   const cached = await cacheGet(ak(text, lang));
-  if (cached || geminiKey()) {
+  if (cached || geminiKey() || (lang === 'en' && localVoice.make && localStorage.getItem('traco.localvoice') !== 'off') || (audioCloud.get && localStorage.getItem('traco.cloud'))) {
     const slow = setTimeout(() => document.dispatchEvent(new CustomEvent('traco:loading-audio')), 700);
     const mp3 = await geminiAudio(text, lang);
     clearTimeout(slow);

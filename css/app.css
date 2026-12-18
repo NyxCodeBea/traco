@@ -340,3 +340,29 @@ p { margin: 0; }
 .v-text { margin: 8px 0 4px; }
 .v-text summary { cursor: pointer; font-weight: 700; color: var(--muted, #7a7095); padding: 8px 0; }
 .v-text .chat { padding-top: 8px; }
+
+/* leitura */
+.one-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.read-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+.read-tools .btn { width: auto; display: inline-flex; gap: 6px; align-items: center; padding-inline: 16px; }
+.read-tools .btn svg { width: 16px; height: 16px; }
+.read-en { font-size: 18px; line-height: 1.75; background: var(--sheet); border-radius: 22px; padding: 18px; box-shadow: var(--shadow); }
+.read-zh { display: grid; gap: 14px; background: var(--sheet); border-radius: 22px; padding: 18px; box-shadow: var(--shadow); }
+.rs { border-radius: 8px; transition: background .2s; }
+.rs.now { background: #efe8ff; }
+.gw { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-decoration: underline dotted var(--lang); text-underline-offset: 4px; cursor: pointer; }
+.gw.zh { text-decoration: none; border-bottom: 2px solid transparent; font-family: var(--hanzi); font-size: 26px; padding: 0 1px; }
+.gw.zh:active, .gw.zh:focus-visible { border-bottom-color: var(--lang); }
+.zh-line { font-family: var(--hanzi); font-size: 26px; line-height: 1.5; }
+.read-py { font-size: 15px; margin-top: 2px; }
+.read-pt { font-size: 14px; color: var(--muted); margin-top: 2px; }
+.hide-py .read-py, .hide-pt .read-pt { display: none; }
+.gloss { position: fixed; z-index: 60; max-width: 260px; background: #2d2548; color: #fff; border-radius: 16px; padding: 10px 14px; display: grid; gap: 2px; box-shadow: 0 12px 30px rgba(45,37,72,.3); font-size: 14px; }
+.gloss .py { color: #d9ccff; }
+.quiz { display: grid; gap: 16px; }
+.q-t { font-weight: 800; margin-bottom: 8px; }
+.q-o { display: block; width: 100%; text-align: left; border: 1.5px solid var(--line, #ece6fb); background: var(--sheet); border-radius: 14px; padding: 12px 14px; margin-top: 8px; font: inherit; }
+.q-o.right { background: #ecf9f1; border-color: #9fdcb7; color: #1f8a52; font-weight: 700; }
+.q-o.wrong { background: #fff3f4; border-color: #f2b8c0; color: #c23a52; }
+.seg button { font-size: 13px; white-space: nowrap; letter-spacing: -.1px; }
+.nw { white-space: nowrap; }

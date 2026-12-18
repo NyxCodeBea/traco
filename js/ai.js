@@ -114,6 +114,14 @@ export async function checkPron(blob, text, lang, onProgress) {
   return { ...(await checkLocal(blob, text, lang, onProgress)), by: 'aparelho' };
 }
 
+// Transcreve uma fala longa (monólogo): Groq se houver chave, senão o Whisper do aparelho.
+export async function transcribe(blob, lang, onProgress) {
+  if (groqKey()) { try { return { text: await groqTranscribe(blob, lang), by: 'Groq' }; } catch (e) { /* cai para o aparelho */ } }
+  const audio = await toMono16k(blob);
+  const r = await call({ type: 'asr', audio, lang, long: true }, { timeout: 120000, onProgress: p => { announce(p); onProgress && onProgress(p); }, transfer: [audio.buffer] });
+  return { text: r.text, by: 'aparelho' };
+}
+
 export async function checkLocal(blob, text, lang, onProgress) {
   const audio = await toMono16k(blob);
   if (audio.length < 16000 * 0.3) return { ok: false, score: 0, heard: '', tips: ['A gravação ficou curta demais. Grave a frase inteira.'] };

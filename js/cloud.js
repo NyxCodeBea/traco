@@ -112,6 +112,9 @@ export function merge(a, b) {
   for (const k of ['enWords', 'customShadow']) { const seen = new Set(); o[k] = [...(a[k] || []), ...(b[k] || [])].filter(x => { const key = JSON.stringify(Array.isArray(x) ? x : (x.id || x.word)); if (seen.has(key)) return false; seen.add(key); return true; }); }
   for (const k in o) if (/Seen$/.test(k)) o[k] = mergeObjMax(a[k], b[k]);
   o.langOverride = a.langOverride || b.langOverride || null;
+  const byId = new Map(); [...(b.myReads || []), ...(a.myReads || [])].forEach(r => byId.set(r.id, r)); o.myReads = [...byId.values()].sort((x, y) => y.id.localeCompare(x.id));
+  const zm = new Map(); [...(a.zhMine || []), ...(b.zhMine || [])].forEach(p => { if (!zm.has(p[0])) zm.set(p[0], p); }); o.zhMine = [...zm.values()];
+  o.monoLog = { ...(b.monoLog || {}), ...(a.monoLog || {}) }; o.diaryFix = { ...(b.diaryFix || {}), ...(a.diaryFix || {}) };
   o.hardWords = { ...(b.hardWords || {}) };
   for (const k in (a.hardWords || {})) { const x = a.hardWords[k], y = o.hardWords[k]; o.hardWords[k] = !y || String(x.last || '') >= String(y.last || '') ? x : y; }
   return o;

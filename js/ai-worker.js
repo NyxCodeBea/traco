@@ -34,7 +34,7 @@ self.onmessage = async e => {
   try {
     if (type === 'asr') {
       const m = await getAsr(id);
-      const out = await m(e.data.audio, { language: e.data.lang === 'zh' ? 'chinese' : 'english', task: 'transcribe' });
+      const out = await m(e.data.audio, { language: e.data.lang === 'zh' ? 'chinese' : 'english', task: 'transcribe', ...(e.data.long ? { chunk_length_s: 30, stride_length_s: 5 } : {}) });
       self.postMessage({ id, ok: true, text: String(out.text || '').trim() });
     } else if (type === 'tts') {
       const m = await getTts(id);

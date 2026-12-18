@@ -373,3 +373,15 @@ p { margin: 0; }
 .hard-card .ic svg { width: 22px; height: 22px; }
 .hard-card > span:nth-child(2) { flex: 1; display: grid; }
 .hard-card .go { color: var(--lav); }
+.two-btn { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.two-btn .btn { font-size: 14px; padding-inline: 8px; white-space: nowrap; }
+.quick { grid-template-columns: repeat(3, 1fr); }
+.swap { display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; }
+.row.now { background: #efe8ff; }
+.mono-topic { font-size: 22px; margin-top: 6px; }
+.ctx { margin: 14px 0 6px; background: var(--sheet); border-radius: 18px; padding: 12px 14px; box-shadow: var(--shadow); }
+.ctx p { margin: 4px 0 4px; font-size: 17px; }
+.ctx mark { background: #efe8ff; color: inherit; border-radius: 4px; padding: 0 2px; }
+.fixes .fix s, .muted s { color: #b3a9c9; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; }
+[hidden] { display: none !important; }

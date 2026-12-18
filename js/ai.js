@@ -134,7 +134,8 @@ export async function compare(text, heard, lang) {
     const tips = [];
     if (missing.length) tips.push(`Não reconheci: ${missing.slice(0, 4).map(x => `${x.ch} (${x.mark})`).join(', ')}. Repita essas sílabas devagar.`);
     for (const [i, j] of toneErr.slice(0, 2)) tips.push(`${T[i].ch} é ${T[i].mark}, ${TONE[T[i].tone]}. Soou como ${H[j].mark}, ${TONE[H[j].tone]}.`);
-    return { ok: score >= 85 && !toneErr.length, score: Math.max(0, score), heard: heard + '  ·  ' + H.map(x => x.mark).join(' '), tips };
+    const missed = [...missing.map(x => x.ch), ...toneErr.map(([i]) => T[i].ch)];
+    return { ok: score >= 85 && !toneErr.length, score: Math.max(0, score), heard: heard + '  ·  ' + H.map(x => x.mark).join(' '), tips, missed };
   }
   const T = words(text), H = words(heard);
   const pairs = align(T, H, (x, y) => x === y);
@@ -143,6 +144,8 @@ export async function compare(text, heard, lang) {
   const extra = Math.max(0, H.length - pairs.length);
   const score = Math.max(0, Math.round(100 * (pairs.length - extra * 0.25) / T.length));
   const tips = missing.length ? [`Não reconheci: ${missing.slice(0, 5).map(x => `"${x}"`).join(', ')}. Ouça de novo e repita essa parte com calma.`] : [];
-  return { ok: score >= 85, score, heard, tips };
+  const STOP = new Set(['a', 'an', 'the', 'to', 'of', 'in', 'on', 'at', 'is', 'it', 'and', 'i', 'you', 'be', 'do', 'for', 'my', 'me']);
+  const missed = [...new Set(missing.filter(w => !STOP.has(w) && w.length > 1))];
+  return { ok: score >= 85, score, heard, tips, missed };
 }
 export function warmAsr(onProgress) { return call({ type: 'warm', what: 'asr' }, { timeout: 60000, onProgress: p => { announce(p); onProgress && onProgress(p); } }).catch(() => {}); }

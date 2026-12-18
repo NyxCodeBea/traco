@@ -3,7 +3,7 @@ import { EN_READING, ZH_READING, ZH_EXTRA } from './reading.js';
 import {
   load, update, dayKey, langOfDay, addCard, removeCard, dueCards, dueCount, grade, RATING,
   cardStats, markNew, newToday, finishDay, streak, speak, canSpeak, Recorder, charLoader,
-  exportBackup, importBackup, geminiKey, setGeminiKey, geminiChat, geminiModel, stopSpeaking, prefetchAudio,
+  exportBackup, importBackup, geminiKey, setGeminiKey, geminiChat, geminiModel, gfetchExport, stopSpeaking, prefetchAudio,
 } from './core.js';
 import * as cloud from './cloud.js';
 import { checkPron, localVoiceOn, setLocalVoice, groqKey, setGroqKey, groqTranscribe } from './ai.js';
@@ -14,7 +14,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '2.1.0';
+const APP_VERSION = '2.2.0';
 const NEW_ZH_PER_SESSION = 2;
 const NEW_ZH_PER_DAY = 5;
 const LANG_NAME = { zh: 'mandarim', en: 'inglês' };
@@ -182,6 +182,7 @@ function viewToday(main) {
       <div class="stat"><span class="ic t-lav">${ICON.cards}</span><b>${due}</b><span>${due === 1 ? 'cartão hoje' : 'cartões hoje'}</span></div>
     </div>
     <div class="note"><p class="script">${cheer}</p>${ICON.flower}</div>
+    ${hardDue().length ? `<button class="hard-card" id="hardgo"><span class="ic t-rose">${ICON.mic}</span><span style="min-width:0"><b class="one-line">Palavras difíceis</b><span class="muted small one-line">${hardDue().length} para treinar a pronúncia</span></span><span class="go">${ICON.arrow}</span></button>` : ''}
     <h2 class="section-title">Atalhos</h2>
     <div class="quick">
       <button data-go="revisar"><span class="ic t-lav">${ICON.cards}</span>Revisar</button>
@@ -194,6 +195,7 @@ function viewToday(main) {
   $$('.tzg[data-hz]', main).forEach(t => drawStatic($('.writer', t), t.dataset.hz, +t.dataset.size - 4));
   prefetchAudio(lang === 'zh' ? [[wordOfDay()[0], 'zh']] : [[pickLeastSeen(shadowPool(), 'shadowSeen', 1)[0][0], 'en']]);
   $('#start', main).onclick = () => startSession('daily');
+  const hg = $('#hardgo', main); if (hg) hg.onclick = () => startSession('hard');
   $('#swap', main).onclick = () => { update(s => { s.langOverride = { day: dayKey(), lang: other }; }); render(); };
   $('#wsay', main).onclick = e => lang === 'zh' ? sayBtn(e.currentTarget, wordOfDay()[0], 'zh', 0.85) : sayBtn(e.currentTarget, pickLeastSeen(shadowPool(), 'shadowSeen', 1)[0][0], 'en');
   $$('[data-go]', main).forEach(b => b.onclick = () => {
@@ -720,6 +722,25 @@ function convTab(sub, lang) {
 }
 
 const VSTATE = { idle: 'Toque para começar', connecting: 'Conectando...', listening: 'Pode falar, estou ouvindo', speaking: 'Gemini falando...', thinking: 'Pensando...', recording: 'Gravando... toque para enviar', ended: 'Conversa encerrada' };
+async function hardFromConversation(lang, lines) {
+  if (!geminiKey() || !lines.some(l => l[0] === 'me')) return;
+  try {
+    const model = await geminiModel();
+    const transcript = lines.map(([w, t]) => (w === 'me' ? 'STUDENT: ' : 'TUTOR: ') + t).join('\n');
+    const data = await gfetchExport(`/models/${model}:generateContent`, {
+      contents: [{ role: 'user', parts: [{ text: `This is a speaking practice in ${lang === 'zh' ? 'Mandarin Chinese' : 'British English'}. The STUDENT lines were written by speech recognition, so a badly pronounced word shows up as a wrong or strange word; the TUTOR may also correct her.
+List up to 6 words or very short phrases the student struggled to PRONOUNCE or said wrongly, written correctly in ${lang === 'zh' ? 'simplified Chinese characters' : 'English'} (the form she should practise saying). Only include real problems seen in the transcript. If there were none, return an empty list.
+Return ONLY JSON: {"words": ["..."]}
+
+${transcript}` }] }],
+      generationConfig: { responseMimeType: 'application/json', temperature: 0.1 },
+    });
+    const raw = (data.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').trim();
+    const words = (JSON.parse(raw.replace(/^```(json)?|```$/g, '')).words || []).map(String).filter(w => w && w.length < 40).slice(0, 6);
+    const added = addHard(words, lang, 'conversa');
+    if (added.length) toast(`Guardei ${added.length} ${added.length === 1 ? 'palavra' : 'palavras'} da conversa para treinar: ${added.join(', ')}`, 5000);
+  } catch {}
+}
 function stepVoice(body, step) {
   const lang = step.lang;
   document.getElementById('session').dataset.lang = lang;
@@ -734,9 +755,12 @@ function stepVoice(body, step) {
     <div class="s-actions"><button class="btn ghost" id="endc">Terminar conversa</button></div>`;
   const orb = $('#orb'), vst = $('#vst'), help = $('#vhelp'), log = $('#vlog');
   const setState = st => { orb.dataset.state = st; vst.textContent = VSTATE[st] || ''; };
-  const line = (who, text) => { const d = document.createElement('div'); d.className = 'msg ' + (who === 'me' ? 'me' : 'bot'); d.innerHTML = `<div class="m-text"${lang === 'zh' && who !== 'me' ? '' : ''}>${esc(text)}</div>`; log.appendChild(d); };
+  const said = [];
+  const line = (who, text) => { said.push([who, text]); const d = document.createElement('div'); d.className = 'msg ' + (who === 'me' ? 'me' : 'bot'); d.innerHTML = `<div class="m-text"${lang === 'zh' && who !== 'me' ? '' : ''}>${esc(text)}</div>`; log.appendChild(d); };
   let live = null, mode = 'live', rec = null, history = [], busy = false;
-  const stopAll = () => { if (live) live.stop(); live = null; if (rec) { rec.release(); rec = null; } stopSpeaking(); };
+  let harvested = 0;
+  const harvest = () => { if (said.filter(x => x[0] === 'me').length > harvested) { const part = said.slice(); harvested = said.filter(x => x[0] === 'me').length; hardFromConversation(lang, part); } };
+  const stopAll = () => { if (live) live.stop(); live = null; if (rec) { rec.release(); rec = null; } stopSpeaking(); harvest(); };
   S.cleanup = stopAll;
   const startLive = async () => {
     const me = live = new LiveVoice({ lang, system: sys, onState: setState, onLine: line, onError: m => { toast(m, 4000); setState('ended'); orb.setAttribute('aria-label', 'Começar de novo'); } });
@@ -855,6 +879,7 @@ function startSession(mode, opts = {}) {
     : mode === 'chat' ? opts.lang
     : mode === 'chattext' ? 'en'
     : mode === 'read' ? opts.lang
+    : mode === 'hard' ? ((hardDue()[0] || {}).lang || 'en')
     : ['shadow', 'shadow-one'].includes(mode) ? 'en'
     : ['tones', 'learn', 'write', 'phrases'].includes(mode) ? 'zh' : langOfDay();
   const steps = [];
@@ -862,6 +887,7 @@ function startSession(mode, opts = {}) {
     const due = dueCards(15);
     if (due.length) steps.push({ kind: 'review', queue: due.map(c => c.id) });
   }
+  if (mode === 'daily' && hardDue(lang).length) steps.push({ kind: 'hard', items: hardDue(lang).slice(0, 3) });
   if (mode === 'daily') {
     if (lang === 'zh') {
       steps.push({ kind: 'tones', n: 4 });
@@ -878,6 +904,7 @@ function startSession(mode, opts = {}) {
   if (mode === 'learn') steps.push({ kind: 'learn', n: 1 });
   if (mode === 'write') steps.push({ kind: 'write', word: opts.word });
   if (mode === 'chat') steps.push({ kind: 'chat', lang: opts.lang, topic: opts.topic });
+  if (mode === 'hard') steps.push({ kind: 'hard', items: hardDue().slice(0, 8) });
   if (mode === 'read') steps.push({ kind: 'read', lang: opts.lang, id: opts.id });
   if (mode === 'chattext') steps.push({ kind: 'chattext', lang: 'en', topic: opts.topic || 'Livre' });
   if (mode === 'phrases') steps.push({ kind: 'phrases', phrases: pickLeastSeen(ZH_PHRASES, 'zhPhraseSeen', 3) });
@@ -932,7 +959,7 @@ function showStep() {
   const step = S.steps[S.i];
   const body = $('#s-body');
   body.innerHTML = '';
-  ({ review: stepReview, tones: stepTones, learn: stepLearn, write: stepWrite, shadow: stepShadow, phrases: stepPhrases, diary: stepDiary, checkpoint: stepCheckpoint, done: stepDone, chat: stepVoice, chattext: stepChat, read: stepRead })[step.kind](body, step);
+  ({ review: stepReview, tones: stepTones, learn: stepLearn, write: stepWrite, shadow: stepShadow, phrases: stepPhrases, diary: stepDiary, checkpoint: stepCheckpoint, done: stepDone, chat: stepVoice, chattext: stepChat, read: stepRead, hard: stepHard })[step.kind](body, step);
   body.scrollTop = 0;
 }
 
@@ -1104,8 +1131,41 @@ function stepWrite(body, step) {
 }
 
 // --- ouvir, gravar e comparar
+// ---------------------------------------------------------------- palavras difíceis
+// Palavras que a correção apontou como erradas. Voltam para treino falado até acertar em 2 dias diferentes.
+function zhWordFor(ch, text) {
+  const hz = text.replace(/[^\u4e00-\u9fff]/g, '');
+  const hit = HSK1.map(w => w[0]).filter(w => w.includes(ch) && hz.includes(w)).sort((a, b) => b.length - a.length)[0];
+  return hit || ch;
+}
+function addHard(words, lang, from) {
+  if (!words || !words.length) return [];
+  const added = [];
+  update(s => {
+    s.hardWords = s.hardWords || {};
+    for (const w of words) {
+      const t = String(w).trim(); if (!t) continue;
+      const k = lang + '|' + t.toLowerCase();
+      const h = s.hardWords[k] || { t, lang, miss: 0, ok: 0, okDays: [], from };
+      h.miss++; h.okDays = []; h.mastered = false; h.last = new Date().toISOString();
+      s.hardWords[k] = h; added.push(t);
+    }
+  });
+  return added;
+}
+function hitHard(t, lang, ok) {
+  update(s => {
+    const h = (s.hardWords || {})[lang + '|' + t.toLowerCase()]; if (!h) return;
+    h.last = new Date().toISOString();
+    if (!ok) { h.miss++; h.okDays = []; return; }
+    h.ok++; const d = dayKey(); if (!h.okDays.includes(d)) h.okDays.push(d);
+    if (h.okDays.length >= 2) h.mastered = true;
+  });
+}
+function hardDue(lang) { return Object.values(load().hardWords || {}).filter(h => !h.mastered && (!lang || h.lang === lang)).sort((a, b) => b.miss - a.miss); }
+
 function tally(ok) { update(s => { s.pronChecks = (s.pronChecks || 0) + 1; if (ok) s.pronOk = (s.pronOk || 0) + 1; }); }
-function practiceBlock(container, { text, sub, lang, label, onSeen }) {
+function practiceBlock(container, { text, sub, lang, label, onSeen, onResult, hardMode }) {
   const rec = Recorder.supported() ? (S.rec = S.rec || new Recorder()) : null;
   let rate = 1, recorded = false;
   container.innerHTML = `
@@ -1141,10 +1201,15 @@ function practiceBlock(container, { text, sub, lang, label, onSeen }) {
       try {
         const r = await checkPron(rec.blob, text, lang, p => { fb.innerHTML = `<b>Baixando a IA de correção: ${Math.round(100 * p.loaded / p.total)}%</b><p class="small">Só na primeira vez. Depois a correção é rápida e funciona sem gastar o Gemini.</p>`; });
         tally(r.ok);
+        let saved = [];
+        if (hardMode) hitHard(text, lang, r.ok);
+        else if (!r.ok && r.missed && r.missed.length) saved = addHard(lang === 'zh' ? [...new Set(r.missed.map(ch => zhWordFor(ch, text)))] : r.missed, lang, 'pronúncia');
+        if (onResult) onResult(r);
         fb.className = 'fb ' + (r.ok ? 'good' : 'bad');
         fb.innerHTML = `<div class="fb-head"><b>${r.ok ? 'Correto!' : 'Ainda não. Grave de novo'}</b><span class="fb-score">${r.score}/100</span></div>
           ${r.heard ? `<p class="fb-heard">Eu ouvi: <span${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(r.heard)}</span></p>` : ''}
           ${r.tips.length ? `<ul>${r.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+          ${saved.length ? `<p class="fb-save">Guardei para treinar depois: <b${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(saved.join(', '))}</b></p>` : ''}
           <p class="fb-by">${r.note ? esc(r.note) : 'Corrigido ' + (r.by === 'Groq' ? 'pelo Groq' : 'no aparelho')}</p>`;
       } catch (err) {
         fb.className = 'fb bad'; fb.innerHTML = `<b>Não deu para corrigir agora.</b><p class="small">${esc(err.message || 'Tente de novo.')} Enquanto isso, use o Comparar para ouvir os dois.</p>`;
@@ -1189,6 +1254,23 @@ function stepPhrases(body, step) {
     body.innerHTML = `<div class="s-kicker">Frases: ${k + 1} de ${step.phrases.length}</div><div id="pb"></div><div class="s-actions"><button class="btn lang" id="nx">${k + 1 < step.phrases.length ? 'Próxima frase' : 'Concluir'}</button></div>`;
     practiceBlock($('#pb'), { text: hz, lang: 'zh', sub: `<div style="font-family:var(--pinyin);color:var(--lang);font-size:20px;margin-top:6px">${esc(py)}</div><p class="shadow-pt">${esc(pt)}</p>` });
     $('#nx').onclick = () => { markSeen('zhPhraseSeen', hz); k++; show(); };
+  };
+  show();
+}
+
+function stepHard(body, step) {
+  const items = step.items; let k = 0;
+  const show = () => {
+    if (k >= items.length) return next();
+    const h = items[k], lang = h.lang;
+    document.getElementById('session').dataset.lang = lang;
+    const d = lang === 'zh' ? (ZH_DICT[h.t] || null) : null;
+    body.innerHTML = `<div class="s-kicker">Palavras difíceis: ${k + 1} de ${items.length}</div><div id="pb"></div>
+      <p class="muted small" style="text-align:center">Errou ${h.miss} ${h.miss === 1 ? 'vez' : 'vezes'}. Sai da lista quando você acertar em 2 dias diferentes.</p>
+      <div class="s-actions"><button class="btn lang" id="nx">${k + 1 < items.length ? 'Próxima palavra' : 'Concluir'}</button></div>`;
+    practiceBlock($('#pb'), { text: h.t, lang, hardMode: true,
+      sub: lang === 'zh' && d ? `<div style="font-family:var(--pinyin);color:var(--lang);font-size:20px;margin-top:6px">${esc(d[0])}</div><p class="shadow-pt">${esc(d[1])}</p>` : '' });
+    $('#nx').onclick = () => { k++; show(); };
   };
   show();
 }

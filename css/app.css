@@ -367,3 +367,9 @@ p { margin: 0; }
 .seg button { font-size: 13px; white-space: nowrap; letter-spacing: -.1px; }
 .nw { white-space: nowrap; }
 .fb-by { margin: 8px 0 0; font-size: 12px; color: var(--muted, #7a7095); }
+.fb-save { margin: 8px 0 0; font-size: 13px; }
+.hard-card { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; margin-top: 18px; padding: 14px 16px; border: 0; border-radius: 22px; background: var(--sheet); box-shadow: var(--shadow); font: inherit; color: inherit; }
+.hard-card .ic { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; flex: none; }
+.hard-card .ic svg { width: 22px; height: 22px; }
+.hard-card > span:nth-child(2) { flex: 1; display: grid; }
+.hard-card .go { color: var(--lav); }

@@ -6,7 +6,7 @@ import {
   exportBackup, importBackup, geminiKey, setGeminiKey, geminiChat, geminiModel, gfetchExport, stopSpeaking, prefetchAudio,
 } from './core.js';
 import * as cloud from './cloud.js';
-import { checkPron, transcribe, localVoiceOn, setLocalVoice, groqKey, setGroqKey, groqTranscribe } from './ai.js';
+import { checkPron, transcribe, pinyinText, localVoiceOn, setLocalVoice, groqKey, setGroqKey, groqTranscribe } from './ai.js';
 import { LiveVoice, talkTurn, openingTurn, forgetLiveModel } from './voice.js';
 import * as core from './core.js';
 
@@ -14,7 +14,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '2.3.0';
+const APP_VERSION = '2.3.1';
 const NEW_ZH_PER_SESSION = 2;
 const NEW_ZH_PER_DAY = 5;
 const LANG_NAME = { zh: 'mandarim', en: 'inglês' };
@@ -787,7 +787,7 @@ async function hardFromConversation(lang, lines) {
     const transcript = lines.map(([w, t]) => (w === 'me' ? 'STUDENT: ' : 'TUTOR: ') + t).join('\n');
     const data = await gfetchExport(`/models/${model}:generateContent`, {
       contents: [{ role: 'user', parts: [{ text: `This is a speaking practice in ${lang === 'zh' ? 'Mandarin Chinese' : 'British English'}. The STUDENT lines were written by speech recognition, so a badly pronounced word shows up as a wrong or strange word; the TUTOR may also correct her.
-List up to 6 words or very short phrases the student struggled to PRONOUNCE or said wrongly, written correctly in ${lang === 'zh' ? 'simplified Chinese characters' : 'English'} (the form she should practise saying). For each, give one short correct sentence from (or based on) the conversation that uses it. Only include real problems seen in the transcript. If there were none, return an empty list.
+List up to 6 single WORDS (not sentences${lang === 'zh' ? '; each item 1 to 3 Chinese characters' : '; each item one word or a two-word expression'}) the student struggled to PRONOUNCE or said wrongly, written correctly in ${lang === 'zh' ? 'simplified Chinese characters' : 'English'} (the form she should practise saying). For each, give one short correct sentence from (or based on) the conversation that uses it. Only include real problems seen in the transcript. If there were none, return an empty list.
 Return ONLY JSON: {"words": [{"word": "...", "sentence": "..."}]}
 
 ${transcript}` }] }],
@@ -1212,7 +1212,7 @@ function addHard(words, lang, from, ctx) {
       const k = lang + '|' + t.toLowerCase();
       const h = s.hardWords[k] || { t, lang, miss: 0, ok: 0, okDays: [], from };
       const c = typeof ctx === 'function' ? ctx(t) : ctx; if (c) h.ctx = c;
-      h.miss++; h.okDays = []; h.mastered = false; h.last = new Date().toISOString();
+      if (h.missDay !== dayKey()) { h.miss++; h.missDay = dayKey(); } h.okDays = []; h.mastered = false; h.last = new Date().toISOString();
       s.hardWords[k] = h; added.push(t);
     }
   });
@@ -1222,12 +1222,14 @@ function hitHard(t, lang, ok) {
   update(s => {
     const h = (s.hardWords || {})[lang + '|' + t.toLowerCase()]; if (!h) return;
     h.last = new Date().toISOString();
-    if (!ok) { h.miss++; h.okDays = []; return; }
+    if (!ok) { if (h.missDay !== dayKey()) { h.miss++; h.missDay = dayKey(); } h.okDays = []; return; }
     h.ok++; const d = dayKey(); if (!h.okDays.includes(d)) h.okDays.push(d);
     if (h.okDays.length >= 2) h.mastered = true;
   });
 }
-function hardDue(lang) { return Object.values(load().hardWords || {}).filter(h => !h.mastered && (!lang || h.lang === lang)).sort((a, b) => b.miss - a.miss); }
+function isPhrase(h) { return h.lang === 'zh' ? (h.t.match(/[\u4e00-\u9fff]/g) || []).length > 4 || /[。，！？]/.test(h.t) : h.t.trim().split(/\s+/).length > 3; }
+// palavras primeiro; frases inteiras só depois
+function hardDue(lang) { return Object.values(load().hardWords || {}).filter(h => !h.mastered && (!lang || h.lang === lang)).sort((a, b) => (isPhrase(a) - isPhrase(b)) || b.miss - a.miss); }
 
 function tally(ok) { update(s => { s.pronChecks = (s.pronChecks || 0) + 1; if (ok) s.pronOk = (s.pronOk || 0) + 1; }); }
 function practiceBlock(container, { text, sub, lang, label, onSeen, onResult, hardMode }) {
@@ -1235,7 +1237,7 @@ function practiceBlock(container, { text, sub, lang, label, onSeen, onResult, ha
   let rate = 1, recorded = false;
   container.innerHTML = `
     <div class="${lang === 'zh' ? '' : 'shadow-line'}" style="${lang === 'zh' ? 'font-family:var(--hanzi);font-size:34px;line-height:1.3' : ''}">${esc(text)}</div>
-    ${sub}
+    ${sub || ''}
     <div class="speed" role="group" aria-label="Velocidade">${[[1, 'Normal'], [0.75, 'Devagar'], [0.55, 'Bem devagar']].map(([r, l]) => `<button class="chip" data-r="${r}" aria-pressed="${r === 1}">${l}</button>`).join('')}</div>
     <div class="audio-row" style="margin:26px 0 6px">
       <div class="audio-item"><button class="round" id="p-say" aria-label="Ouvir">${ICON.play}</button><div class="round-label">Ouvir</div></div>
@@ -1323,26 +1325,39 @@ function stepPhrases(body, step) {
   show();
 }
 
+// Primeiro só a palavra. Quando acertar, aparece a frase inteira para treinar.
 function stepHard(body, step) {
   const items = step.items; let k = 0;
+  const pySub = async (el, text, lang, pt) => {
+    if (lang !== 'zh') { if (pt) el.innerHTML = `<p class="shadow-pt">${esc(pt)}</p>`; return; }
+    const d = ZH_DICT[text];
+    const py = d ? d[0] : await pinyinText(text).catch(() => '');
+    el.innerHTML = `${py ? `<div style="font-family:var(--pinyin);color:var(--lang);font-size:20px;margin-top:6px">${esc(py)}</div>` : ''}${(d && d[1]) || pt ? `<p class="shadow-pt">${esc((d && d[1]) || pt)}</p>` : ''}`;
+  };
   const show = () => {
     if (k >= items.length) return next();
-    const h = items[k], lang = h.lang;
+    const h = items[k], lang = h.lang, phrase = isPhrase(h);
     document.getElementById('session').dataset.lang = lang;
-    const d = lang === 'zh' ? (ZH_DICT[h.t] || null) : null;
-    body.innerHTML = `<div class="s-kicker">Palavras difíceis: ${k + 1} de ${items.length}</div><div id="pb"></div>
-      ${h.ctx ? `<div class="ctx"><span class="muted small">Na frase</span><p id="ctxt"${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}></p><div class="two-btn"><button class="btn soft small-btn" id="ctxp">Ouvir a frase</button><button class="btn soft small-btn" id="ctxd">Treinar a frase</button></div></div>` : ''}
-      <p class="muted small" style="text-align:center">Errou ${h.miss} ${h.miss === 1 ? 'vez' : 'vezes'}. Sai da lista quando você acertar em 2 dias diferentes.</p>
-      <div class="s-actions"><button class="btn lang" id="nx">${k + 1 < items.length ? 'Próxima palavra' : 'Concluir'}</button></div>`;
-    practiceBlock($('#pb'), { text: h.t, lang, hardMode: true,
-      sub: lang === 'zh' && d ? `<div style="font-family:var(--pinyin);color:var(--lang);font-size:20px;margin-top:6px">${esc(d[0])}</div><p class="shadow-pt">${esc(d[1])}</p>` : '' });
+    body.innerHTML = `<div class="s-kicker">${phrase ? 'Frase para dizer inteira' : 'Palavra difícil'}: ${k + 1} de ${items.length}</div><div id="pb"></div>
+      <div class="ctx" id="ctx" hidden><b class="small" id="ctxh">Acertou a palavra! Agora a frase inteira:</b><p id="ctxt"${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}></p><button class="btn lang small-btn" id="ctxd" style="width:100%">Treinar a frase inteira</button></div>
+      <p class="muted small" style="text-align:center" id="hmsg">${phrase ? 'Diga a frase inteira.' : 'Primeiro só esta palavra. Quando acertar, a frase inteira aparece.'} Sai da lista quando você acertar em 2 dias diferentes.</p>
+      <div class="s-actions"><button class="btn ${phrase ? 'lang' : 'soft'}" id="nx">${k + 1 < items.length ? 'Pular para a próxima' : 'Concluir'}</button></div>`;
+    const subId = 'hs' + Date.now();
+    practiceBlock($('#pb'), { text: h.t, lang, hardMode: true, sub: `<div id="${subId}"></div>`,
+      onResult: r => {
+        if (!r.ok || phrase || !h.ctx || h.ctx === h.t) { if (r.ok) $('#nx').className = 'btn lang'; return; }
+        const i = h.ctx.toLowerCase().indexOf(h.t.toLowerCase());
+        $('#ctxt').innerHTML = i < 0 ? esc(h.ctx) : esc(h.ctx.slice(0, i)) + '<mark>' + esc(h.ctx.slice(i, i + h.t.length)) + '</mark>' + esc(h.ctx.slice(i + h.t.length));
+        $('#ctx').hidden = false; $('#hmsg').hidden = true;
+        $('#ctxd').onclick = () => {
+          $('#ctx').hidden = true;
+          $('.s-kicker', body).textContent = 'Agora a frase inteira';
+          practiceBlock($('#pb'), { text: h.ctx, lang, sub: `<div id="${subId}f"></div>`, onResult: rr => { if (rr.ok) $('#nx').className = 'btn lang'; } });
+          pySub($('#' + subId + 'f'), h.ctx, lang, '');
+        };
+      } });
+    pySub($('#' + subId), h.t, lang, '');
     $('#nx').onclick = () => { k++; show(); };
-    if (h.ctx) {
-      const i = h.ctx.toLowerCase().indexOf(h.t.toLowerCase());
-      $('#ctxt').innerHTML = i < 0 ? esc(h.ctx) : esc(h.ctx.slice(0, i)) + '<mark>' + esc(h.ctx.slice(i, i + h.t.length)) + '</mark>' + esc(h.ctx.slice(i + h.t.length));
-      $('#ctxp').onclick = e => sayBtn(e.currentTarget, h.ctx, lang, lang === 'zh' ? 0.85 : 1);
-      $('#ctxd').onclick = () => { practiceBlock($('#pb'), { text: h.ctx, lang }); $('.ctx', body).hidden = true; };
-    }
   };
   show();
 }

@@ -67,6 +67,8 @@ function align(a, b, eq) {
   while (i < n && j < m) { if (eq(a[i], b[j])) { pairs.push([i, j]); i++; j++; } else if (dp[i + 1][j] >= dp[i][j + 1]) i++; else j++; }
   return pairs;
 }
+// pinyin com acentos de um texto em chinês (para mostrar embaixo de frases que não estão no dicionário)
+export async function pinyinText(text) { const P = await pinyinOf(text); return P.map(x => x.mark).join(' '); }
 const TONE = { 1: '1º tom (alto e reto)', 2: '2º tom (sobe)', 3: '3º tom (desce e sobe)', 4: '4º tom (cai forte)', 5: 'tom neutro (curto)' };
 const words = t => (t.toLowerCase().replace(/[’`]/g, "'").match(/[a-z0-9']+/g) || []).map(x => x.replace(/^'+|'+$/g, ''));
 

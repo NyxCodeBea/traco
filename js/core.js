@@ -333,13 +333,22 @@ export const audioCloud = { get: null, put: null };
 // Voz grátis no aparelho (preenchida por ai.js): devolve MP3 em base64 ou null.
 export const localVoice = { make: null };
 // Instrução separada da fala (formato do Google): sem isso a voz lê a instrução em voz alta.
+// Palavra curta: 1 ou 2 caracteres chineses, ou uma palavra em inglês
+export function isShort(text, lang) { return lang === 'zh' ? (text.match(/[\u4e00-\u9fff]/g) || []).length <= 2 && !/[，。！？,.!?]/.test(text.replace(/[。.]$/, '')) : text.trim().split(/\s+/).length <= 2; }
+// Quantas sílabas/palavras o áudio deveria ter (para descartar áudio que inventou frase)
+function units(text, lang) { return lang === 'zh' ? Math.max(1, (text.match(/[\u4e00-\u9fff]/g) || []).length) : Math.max(1, text.trim().split(/\s+/).length); }
 export function ttsPrompt(text, lang) {
+  if (isShort(text, lang)) {
+    // sem "professor": só a palavra, uma vez (antes ele inventava frases de exemplo)
+    return `# AUDIO PROFILE: Dictionary pronunciation recording\n### DIRECTOR'S NOTES\nSay ONLY the transcript, exactly once, then stop. It is a single ${lang === 'zh' ? 'Mandarin word' : 'English word'}. Do not add any other word, example, sentence or explanation.\nAccent: ${lang === 'zh' ? 'Standard Mandarin Chinese, clear tone.' : 'Standard Southern British English (RP).'}\n#### TRANSCRIPT\n${text}`;
+  }
   const accent = lang === 'zh' ? 'Standard Mandarin Chinese (Putonghua), clear tones.' : 'Standard Southern British English (RP), as a London teacher.';
   return `# AUDIO PROFILE: Language teacher\n### DIRECTOR'S NOTES\nStyle: Clear, calm and natural, for a student who is learning.\nPace: Natural, unhurried.\nAccent: ${accent}\nOnly read the transcript below. Never read these notes.\n#### TRANSCRIPT\n${text}`;
 }
 const inflight = new Map();
 let lastTtsError = '';
-const ak = (text, lang) => (lang === 'en' ? 'mp3gb3|' : 'mp3v3|') + lang + '|' + text;
+// palavras curtas ganharam chave nova (v5): os áudios antigos podiam ter uma frase inventada
+const ak = (text, lang) => (isShort(text, lang) ? 'mp3w5|' : lang === 'en' ? 'mp3gb3|' : 'mp3v3|') + lang + '|' + text;
 export async function hasAudio(text, lang) { return !!(await cacheGet(ak(text, lang))); }
 export async function geminiAudio(text, lang) {
   const k = ak(text, lang);
@@ -365,8 +374,9 @@ export async function geminiAudio(text, lang) {
       if (ttsBlocked()) { slog('voz do Gemini: todas as cotas de hoje acabaram'); return null; }
       const models = await ttsModels();
       const b = blocks();
-      let last = null;
-      for (const model of models) {
+      let last = null, bad = 0; const queue = [...models];
+      for (let qi = 0; qi < queue.length; qi++) {
+        const model = queue[qi];
         if ((b[model] || 0) > Date.now()) continue;
         try {
           const data = await gfetch(`/models/${model}:generateContent`, {
@@ -376,6 +386,9 @@ export async function geminiAudio(text, lang) {
           const part = (data.candidates?.[0]?.content?.parts || []).find(p => p.inlineData?.data);
           if (!part) { slog('voz do Gemini (' + model + '): resposta sem áudio'); blockModel(model, 15 * 60e3); continue; }
           const rate = Number((part.inlineData.mimeType || '').match(/rate=(\d+)/)?.[1] || 24000);
+          const secs = part.inlineData.data.length * 0.75 / 2 / rate;
+          const maxSecs = 1.6 + units(text, lang) * (lang === 'zh' ? 0.6 : 0.7);
+          if (secs > maxSecs) { slog(`voz do Gemini (${model}): áudio de ${secs.toFixed(1)} s para "${text}", longo demais (inventou palavras), descartado`); bad++; if (bad <= 2) queue.push(model); continue; }
           const mp3 = pcmToMp3B64(part.inlineData.data, rate);
           if (!mp3) { slog('MP3: codificador não carregou'); return null; }
           slog(`voz do Gemini (${model}): MP3 pronto, ${Math.round(mp3.length / 1365)} KB`);

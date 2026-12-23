@@ -6,7 +6,7 @@ import {
   exportBackup, importBackup, geminiKey, setGeminiKey, geminiChat, geminiModel, gfetchExport, stopSpeaking, prefetchAudio,
 } from './core.js';
 import * as cloud from './cloud.js';
-import { checkPron, transcribe, pinyinText, localVoiceOn, setLocalVoice, groqKey, setGroqKey, groqTranscribe } from './ai.js';
+import { checkPron, transcribe, pinyinText, compare, localVoiceOn, setLocalVoice, groqKey, setGroqKey, groqTranscribe } from './ai.js';
 import { LiveVoice, talkTurn, openingTurn, forgetLiveModel } from './voice.js';
 import * as core from './core.js';
 
@@ -14,7 +14,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '2.4.1';
+const APP_VERSION = '2.5.0';
 const NEW_ZH_PER_SESSION = 2;
 const NEW_ZH_PER_DAY = 5;
 const LANG_NAME = { zh: 'mandarim', en: 'inglês' };
@@ -182,6 +182,7 @@ function viewToday(main) {
       <div class="stat"><span class="ic t-lav">${ICON.cards}</span><b>${due}</b><span>${due === 1 ? 'cartão hoje' : 'cartões hoje'}</span></div>
     </div>
     <div class="note"><p class="script">${cheer}</p>${ICON.flower}</div>
+    ${['en', 'zh'].filter(testDue).map(l => `<button class="hard-card" data-test="${l}"><span class="ic t-butter">${ICON.sparkle}</span><span style="min-width:0"><b class="one-line">Teste da semana: ${l === 'zh' ? 'mandarim' : 'inglês'}</b><span class="muted small one-line">5 minutos para ver o seu nível</span></span><span class="go">${ICON.arrow}</span></button>`).join('')}
     ${hardDue().length ? `<button class="hard-card" id="hardgo"><span class="ic t-rose">${ICON.mic}</span><span style="min-width:0"><b class="one-line">Palavras difíceis</b><span class="muted small one-line">${hardDue().length} para treinar a pronúncia</span></span><span class="go">${ICON.arrow}</span></button>` : ''}
     <h2 class="section-title">Atalhos</h2>
     <div class="quick">
@@ -197,6 +198,7 @@ function viewToday(main) {
   $$('.tzg[data-hz]', main).forEach(t => drawStatic($('.writer', t), t.dataset.hz, +t.dataset.size - 4));
   prefetchAudio(lang === 'zh' ? [[wordOfDay()[0], 'zh']] : [[pickLeastSeen(shadowPool(), 'shadowSeen', 1)[0][0], 'en']]);
   $('#start', main).onclick = () => startSession('daily');
+  $$('[data-test]', main).forEach(b => b.onclick = () => startSession('test', { lang: b.dataset.test }));
   const hg = $('#hardgo', main); if (hg) hg.onclick = () => startSession('hard');
   $('#light', main).onclick = () => startSession('light', { lang });
   $('#swap', main).onclick = () => { update(s => { s.langOverride = { day: dayKey(), lang: other }; }); render(); };
@@ -304,8 +306,14 @@ function enDiaryTab(sub) {
   const today = s.diary[dayKey()] || ['', '', ''];
   const past = Object.entries(s.diary).filter(([k]) => k !== dayKey()).sort((a, b) => b[0].localeCompare(a[0]));
   sub.innerHTML = `
+    <h2 class="section-title" style="margin-top:0">Escrever passo a passo</h2>
+    <div class="list">
+      <button class="row" id="wb1"><span class="grow"><span class="title">1. Montar frases</span><div class="sub">Você vê a frase em português e monta em inglês com peças. Para começar.</div></span><span style="color:var(--lang)">›</span></button>
+      <button class="row" id="wb2"><span class="grow"><span class="title">2. Escrever traduzindo</span><div class="sub">Você escreve a frase em inglês, com dica se precisar.</div></span><span style="color:var(--lang)">›</span></button>
+    </div>
+    <h2 class="section-title">3. Diário livre</h2>
     <form id="df" class="list" style="padding:16px">
-      <p class="muted small" style="margin-bottom:14px">Três frases curtas sobre o seu dia, em inglês. Errar faz parte.</p>
+      <p class="muted small" style="margin-bottom:14px">Quando os passos 1 e 2 ficarem fáceis: três frases curtas sobre o seu dia. Errar faz parte.</p>
       ${[0, 1, 2].map(i => `<div class="field"><label for="d${i}">Frase ${i + 1}</label><textarea id="d${i}" rows="2" autocapitalize="sentences">${esc(today[i] || '')}</textarea></div>`).join('')}
       <div style="display:grid;gap:10px"><button class="btn lang" type="submit">Salvar diário</button>
       ${geminiKey() ? '<button class="btn soft" type="button" id="gfix">Corrigir com o Gemini</button>' : ''}
@@ -316,6 +324,8 @@ function enDiaryTab(sub) {
     <h2 class="section-title">Dias anteriores</h2>
     <div class="list">${past.length ? past.map(([k, v]) => `<div class="diary-entry"><div class="when">${new Date(k + 'T12:00').toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })}</div>${v.filter(Boolean).map(l => `<p>${esc(l)}</p>`).join('')}</div>`).join('') : '<div class="empty">Os dias que você escrever aparecem aqui.</div>'}</div>`;
   const read = () => [0, 1, 2].map(i => $('#d' + i, sub).value.trim());
+  $('#wb1', sub).onclick = () => startSession('build', { lang: 'en', mode: 'tiles' });
+  $('#wb2', sub).onclick = () => startSession('build', { lang: 'en', mode: 'type' });
   const wchat = $('#wchat', sub); if (wchat) wchat.onclick = () => startSession('chattext');
   $('#df', sub).onsubmit = e => { e.preventDefault(); update(s => { s.diary[dayKey()] = read(); }); toast('Diário salvo'); };
   const gfix = $('#gfix', sub);
@@ -412,12 +422,14 @@ function zhTonesTab(sub) {
 }
 
 function zhCharsTab(sub) {
+  setTimeout(() => { const b = document.getElementById('zbuild'); if (b) b.onclick = () => startSession('build', { lang: 'zh', mode: 'tiles' }); }, 0);
   const s = load();
   const learned = HSK1.slice(0, s.zhNext);
   const left = NEW_ZH_PER_DAY - newToday('zh');
   sub.innerHTML = `
     <button class="btn lang" id="learn" ${s.zhNext >= HSK1.length ? 'disabled' : ''}>${left > 0 ? 'Aprender a próxima palavra' : 'Limite de hoje atingido'}</button>
     <p class="muted small" style="margin-top:8px;text-align:center">${s.zhNext} de ${HSK1.length} palavras do HSK 1</p>
+    <button class="btn soft" id="zbuild" style="margin-top:12px">Montar frases com as peças</button>
     <h2 class="section-title">Para escrever de novo</h2>
     <div class="list">${learned.length ? learned.map(([hz, py, pt], i) => `<button class="row" data-w="${i}"><span class="hz">${esc(hz)}</span><span class="grow"><span class="py">${esc(py)}</span><div class="sub">${esc(pt)}</div></span><span class="chev">${ICON.chev}</span></button>`).reverse().join('') : '<div class="empty"><b>Nenhuma palavra ainda</b>Comece pela primeira: 你, você.</div>'}</div>`;
   $('#learn', sub).onclick = () => {
@@ -505,6 +517,14 @@ function viewProgress(main) {
       <div class="stat"><span class="ic t-lav">${ICON.mic}</span><b>${s.shadowDone}</b><span>frases de shadowing</span></div>
       <div class="stat"><span class="ic t-butter">${ICON.chat}</span><b>${Object.keys(s.diary).length}</b><span>dias de diário</span></div>
     </div>
+    <h2 class="section-title">Seu nível</h2>
+    ${['en', 'zh'].map(l => { const ts = (s.tests || []).filter(t => t.lang === l); const t = ts[0]; const ra = (s.readAloud || []).filter(r => r.lang === l).slice(0, 5); const raAvg = ra.length ? Math.round(ra.reduce((a, r) => a + r.score, 0) / ra.length) : null;
+      return `<div class="list lvl-card" data-lang="${l}" style="margin-bottom:12px"><h3>${l === 'zh' ? 'Mandarim' : 'Inglês'}${t ? `: ${t.total}/100` : ''}</h3>
+      <p class="muted small" style="margin-bottom:8px">${t ? `${esc(t.level)} · teste de ${new Date(t.date).toLocaleDateString('pt-BR')}` : 'Faça o primeiro teste para ver o seu nível.'}</p>
+      ${t ? Object.entries(t.skills).map(([k, v]) => `<div class="sk"><span>${SKILL_PT[k]}</span><div class="bar"><i style="width:${v}%"></i></div><b>${v}</b></div>`).join('') : ''}
+      ${raAvg !== null ? `<p class="small" style="margin-top:6px">Leitura em voz alta (últimas ${ra.length}): <b>${raAvg}/100</b></p>` : ''}
+      ${ts.length > 1 ? `<p class="small muted" style="margin-top:6px">Evolução: ${ts.slice(0, 6).reverse().map(x => x.total).join(' → ')}</p>` : ''}
+      <button class="btn soft" data-test="${l}" style="margin-top:10px;width:100%">Fazer o teste agora</button></div>`; }).join('')}
     <h2 class="section-title">${y}, dia a dia</h2>
     <div class="year" aria-label="Dias de treino em ${y}">${cells.join('')}</div>
     <div class="legend"><span style="--c:var(--jade)">Mandarim</span><span style="--c:var(--indigo)">Inglês</span></div>
@@ -552,6 +572,7 @@ function viewProgress(main) {
       <label class="btn ghost" for="imp" style="cursor:pointer">Restaurar backup</label><input type="file" id="imp" accept="application/json,.json" hidden></div>
     </div>
     <p class="muted small" style="text-align:center;margin-top:24px">Traço, versão ${APP_VERSION}</p>`;
+  $$('[data-test]', main).forEach(b => b.onclick = () => startSession('test', { lang: b.dataset.test }));
   $('#exp', main).onclick = exportBackup;
   const gq = $('#gq', main), qmsg = $('#qmsg', main);
   const qtest = async key => {
@@ -761,9 +782,11 @@ function stepRead(body, step) {
       ${lang === 'zh' ? '<button class="chip" id="rpy" aria-pressed="true">Pinyin</button><button class="chip" id="rpt" aria-pressed="false">Tradução</button>' : ''}
     </div>
     ${textHtml}
+    <div id="ralo" style="margin-top:16px"></div>
     <h2 class="section-title">Entendeu?</h2>
     <div class="quiz">${t.questions.map(([q, opts], qi) => `<div class="q" data-q="${qi}"><p class="q-t">${esc(q)}</p>${opts.map((o, oi) => `<button class="q-o" data-o="${oi}">${esc(o)}</button>`).join('')}</div>`).join('')}</div>
     <div class="s-actions"><button class="btn lang" id="rdone">Concluir leitura</button></div>`;
+  readAloud($('#ralo'), t, lang, sentences);
   const box = body.querySelector(lang === 'en' ? '.read-en' : '.read-zh');
   if (lang === 'zh') {
     box.classList.add('hide-pt');
@@ -1023,7 +1046,7 @@ function stepChat(body, step) {
 let S = null;
 
 function startSession(mode, opts = {}) {
-  const lang = mode === 'vocab' ? 'en' : ['light', 'mono', 'drill', 'fillers'].includes(mode) ? (opts.lang || langOfDay())
+  const lang = ['build', 'test'].includes(mode) ? opts.lang : mode === 'vocab' ? 'en' : ['light', 'mono', 'drill', 'fillers'].includes(mode) ? (opts.lang || langOfDay())
     : mode === 'daily' ? langOfDay()
     : mode === 'chat' ? opts.lang
     : mode === 'chattext' ? 'en'
@@ -1053,6 +1076,8 @@ function startSession(mode, opts = {}) {
   if (mode === 'learn') steps.push({ kind: 'learn', n: 1 });
   if (mode === 'write') steps.push({ kind: 'write', word: opts.word });
   if (mode === 'chat') steps.push({ kind: 'chat', lang: opts.lang, topic: opts.topic });
+  if (mode === 'build') steps.push({ kind: 'build', lang: opts.lang, mode: opts.mode, items: pickSentences(opts.lang, 5) });
+  if (mode === 'test') steps.push({ kind: 'test', lang: opts.lang });
   if (mode === 'vocab') steps.push({ kind: 'vocab', items: opts.items, level: opts.level });
   if (mode === 'light') steps.push({ kind: 'listen', lang, items: lightItems(lang) });
   if (mode === 'mono') steps.push({ kind: 'mono', lang });
@@ -1113,7 +1138,7 @@ function showStep() {
   const step = S.steps[S.i];
   const body = $('#s-body');
   body.innerHTML = '';
-  ({ review: stepReview, tones: stepTones, learn: stepLearn, write: stepWrite, shadow: stepShadow, phrases: stepPhrases, diary: stepDiary, checkpoint: stepCheckpoint, done: stepDone, chat: stepVoice, chattext: stepChat, read: stepRead, hard: stepHard, listen: stepListen, mono: stepMono, drill: stepDrill, vocab: stepVocab })[step.kind](body, step);
+  ({ review: stepReview, tones: stepTones, learn: stepLearn, write: stepWrite, shadow: stepShadow, phrases: stepPhrases, diary: stepDiary, checkpoint: stepCheckpoint, done: stepDone, chat: stepVoice, chattext: stepChat, read: stepRead, hard: stepHard, listen: stepListen, mono: stepMono, drill: stepDrill, vocab: stepVocab, build: stepBuild, test: stepTest })[step.kind](body, step);
   body.scrollTop = 0;
 }
 
@@ -1486,6 +1511,218 @@ function stepListen(body, step) {
   };
   $('#nx').onclick = () => { playing = false; stopSpeaking(); step.items.forEach(x => markSeen(lang === 'zh' ? (ZH_PHRASES.some(p => p[0] === x.text) ? 'zhPhraseSeen' : 'fillerSeen') : (FILLERS_EN.some(p => p[0] === x.text) ? 'fillerSeen' : 'shadowSeen'), x.text)); next(); };
 }
+// ================================================================ escrever passo a passo, leitura em voz alta, teste semanal
+// segmentação simples do chinês: maior palavra conhecida primeiro
+function segZh(text) {
+  const dict = new Set([...HSK1.map(w => w[0]), ...Object.keys(ZH_EXTRA)]);
+  const t = [...text], out = []; let i = 0;
+  while (i < t.length) {
+    if (!/[\u4e00-\u9fff]/.test(t[i])) { i++; continue; }
+    let L = Math.min(4, t.length - i);
+    for (; L > 1; L--) if (dict.has(t.slice(i, i + L).join(''))) break;
+    out.push(t.slice(i, i + L).join('')); i += L;
+  }
+  return out;
+}
+function sentencePool(lang) {
+  if (lang === 'zh') return [...(load().zhMine || []), ...ZH_PHRASES, ...FILLERS_ZH].filter(p => p[0] && p[2]).map(p => ({ text: p[0], py: p[1], pt: p[2], tokens: segZh(p[0]) })).filter(x => x.tokens.length >= 2 && x.tokens.length <= 8);
+  return shadowPool().filter(p => p[1]).map(p => ({ text: p[0], pt: p[1], tokens: p[0].replace(/[.,!?;:]/g, '').split(/\s+/).filter(Boolean) })).filter(x => x.tokens.length >= 3 && x.tokens.length <= 9);
+}
+function pickSentences(lang, n) {
+  const pool = sentencePool(lang); const seen = load().buildSeen || {};
+  return pool.sort((a, b) => String(seen[a.text] || '').localeCompare(String(seen[b.text] || '')) || Math.random() - .5).slice(0, n);
+}
+const normEn = t => t.toLowerCase().replace(/[’`]/g, "'").replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim();
+const shuffled = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
+
+// Montar a frase com peças (para quem ainda não sabe escrever sozinha)
+function buildWidget(holder, item, lang, onDone) {
+  const extra = shuffled(sentencePool(lang).filter(x => x.text !== item.text).flatMap(x => x.tokens).filter(t => !item.tokens.includes(t))).slice(0, 2);
+  const tiles = shuffled([...item.tokens, ...extra].map((t, i) => ({ t, i })));
+  const built = [];
+  const zh = lang === 'zh';
+  const draw = () => {
+    holder.innerHTML = `<p class="build-pt">${esc(item.pt)}</p>
+      <div class="build-line${zh ? ' zh' : ''}" id="bl">${built.length ? built.map((x, k) => `<button class="tile on" data-b="${k}">${esc(x.t)}</button>`).join('') : '<span class="muted small">Toque nas peças na ordem certa</span>'}</div>
+      <div class="build-bank${zh ? ' zh' : ''}">${tiles.map(x => `<button class="tile" data-t="${x.i}" ${built.includes(x) ? 'disabled' : ''}>${esc(x.t)}</button>`).join('')}</div>
+      <div id="bfb" aria-live="polite"></div>
+      <button class="btn lang" id="bok" ${built.length ? '' : 'disabled'}>Conferir</button>`;
+    $$('[data-t]', holder).forEach(b => b.onclick = () => { built.push(tiles.find(x => x.i === +b.dataset.t)); draw(); });
+    $$('[data-b]', holder).forEach(b => b.onclick = () => { built.splice(+b.dataset.b, 1); draw(); });
+    $('#bok', holder).onclick = () => {
+      const got = built.map(x => x.t).join(zh ? '' : ' '), want = item.tokens.join(zh ? '' : ' ');
+      const ok = zh ? got === want : normEn(got) === normEn(want);
+      $('#bfb', holder).innerHTML = `<div class="fb ${ok ? 'good' : 'bad'}"><b>${ok ? 'Certo!' : 'Quase. A frase certa é:'}</b><p class="fx-c"${zh ? ' style="font-family:var(--hanzi)"' : ''}>${esc(item.text)}</p>${item.py ? `<p class="py small">${esc(item.py)}</p>` : ''}<button class="btn soft small-btn" id="bsay" style="width:100%;margin-top:8px">Ouvir a frase</button></div>`;
+      $('#bsay', holder).onclick = e => sayBtn(e.currentTarget, item.text, lang, zh ? 0.85 : 1);
+      sayBtn($('#bsay', holder), item.text, lang, zh ? 0.85 : 1);
+      $('#bok', holder).textContent = 'Continuar'; $('#bok', holder).onclick = () => onDone(ok);
+      $$('.tile', holder).forEach(t => t.disabled = true);
+    };
+  };
+  draw();
+}
+// Traduzir escrevendo (nível intermediário): português -> idioma, com dica
+function typeWidget(holder, item, lang, onDone) {
+  holder.innerHTML = `<p class="build-pt">${esc(item.pt)}</p>
+    <div class="field"><label for="ti">Escreva em ${lang === 'zh' ? 'pinyin ou caracteres' : 'inglês'}</label><input id="ti" autocomplete="off" autocapitalize="sentences" spellcheck="false"></div>
+    <p class="muted small" id="thint"></p>
+    <div class="two-btn"><button class="btn soft small-btn" id="th">Dica</button><button class="btn lang small-btn" id="tok">Conferir</button></div><div id="tfb" aria-live="polite"></div>`;
+  let hints = 0;
+  $('#th', holder).onclick = () => { hints++; const w = item.tokens; $('#thint', holder).textContent = 'Dica: ' + w.map((t, i) => i < hints * 2 ? t : t[0] + '…').join(' '); };
+  $('#tok', holder).onclick = async () => {
+    const v = $('#ti', holder).value.trim(); if (!v) return;
+    let ok = lang === 'zh' ? v.replace(/\s/g, '') === item.text.replace(/[。！？，\s]/g, '') : normEn(v) === normEn(item.text), note = '';
+    if (!ok && geminiKey()) {
+      $('#tfb', holder).innerHTML = '<p class="muted small">Conferindo...</p>';
+      try { const j = await geminiChat(`You check a Brazilian learner's ${lang === 'zh' ? 'Mandarin' : 'British English'} translation. Accept it if it is correct and natural, even if different from the model answer. Return ONLY JSON: {"ok": boolean, "correct": "the best correct version (close to her words)", "note": "explicação curtíssima em português do erro, ou vazio"}`, [{ role: 'user', text: `Portuguese: ${item.pt}\nModel answer: ${item.text}\nHer answer: ${v}` }]); ok = !!j.ok; note = j.note || ''; if (j.correct) item = { ...item, shown: j.correct }; } catch {}
+    }
+    $('#tfb', holder).innerHTML = `<div class="fb ${ok ? 'good' : 'bad'}"><b>${ok ? 'Certo!' : 'Ainda não. O certo é:'}</b>${ok ? '' : `<p class="fx-c">${esc(item.shown || item.text)}</p>`}${note ? `<p class="small">${esc(note)}</p>` : ''}</div>`;
+    sayBtn($('#tok', holder), item.text, lang);
+    $('#tok', holder).textContent = 'Continuar'; $('#tok', holder).onclick = () => onDone(ok && hints === 0 ? 1 : ok ? 0.5 : 0);
+  };
+}
+function stepBuild(body, step) {
+  let k = 0, right = 0; const lang = step.lang; document.getElementById('session').dataset.lang = lang;
+  const show = () => {
+    if (k >= step.items.length) { toast(`${right} de ${step.items.length} certas`); return next(); }
+    const it = step.items[k];
+    body.innerHTML = `<div class="s-kicker">${step.mode === 'type' ? 'Escrever traduzindo' : 'Montar a frase'}: ${k + 1} de ${step.items.length}</div><div id="bw"></div>`;
+    const done = ok => { if (ok) right++; update(s => { s.buildSeen = s.buildSeen || {}; s.buildSeen[it.text] = new Date().toISOString(); }); k++; show(); };
+    (step.mode === 'type' ? typeWidget : buildWidget)($('#bw'), it, lang, done);
+  };
+  show();
+}
+
+// Gravar com nota (usado na leitura em voz alta e no teste)
+function recScore(holder, { label = 'Gravar', target, lang, onScore, long = false }) {
+  holder.innerHTML = `<button class="btn lang rs-btn" id="rs-b">${ICON.mic} ${esc(label)}</button><div id="rs-fb" aria-live="polite"></div>`;
+  let rec = null;
+  const b = $('#rs-b', holder), fb = $('#rs-fb', holder);
+  b.onclick = async () => {
+    if (!rec) {
+      rec = new Recorder(); S.rec = rec;
+      try { await rec.start(); } catch { rec = null; return toast('Permita o microfone para gravar.'); }
+      b.classList.add('live'); b.innerHTML = `${ICON.stop} Parar e receber a nota`; return;
+    }
+    b.disabled = true; b.classList.remove('live'); b.innerHTML = 'Ouvindo...';
+    await rec.stop(); const blob = rec.blob; rec = null; S.rec = null;
+    try {
+      let r;
+      if (long) {
+        const tr = await transcribe(blob, lang);
+        // corrige só o trecho que ela leu (se parou antes do fim, não conta o resto como erro)
+        let tgt = target, part = 1;
+        if (lang === 'zh') { const hz = [...target]; const n = (tr.text.match(/[\u4e00-\u9fff]/g) || []).length; let c = 0, cut = hz.length; for (let i = 0; i < hz.length; i++) { if (/[\u4e00-\u9fff]/.test(hz[i])) c++; if (c >= n + 1) { cut = i + 1; break; } } tgt = hz.slice(0, cut).join(''); part = cut / hz.length; }
+        else { const ws = target.split(/\s+/); const n = tr.text.split(/\s+/).filter(Boolean).length; const cut = Math.min(ws.length, n + 1); tgt = ws.slice(0, cut).join(' '); part = cut / ws.length; }
+        r = await compare(tgt, tr.text, lang); r.heard = tr.text; r.secs = blob && blob.recSecs; r.part = part; r.readTarget = tgt;
+      } else r = await checkPron(blob, target, lang);
+      if (r.silent) { fb.innerHTML = `<div class="fb bad"><b>Não ouvi a sua voz</b><p class="small">${esc(r.tips[0])}</p></div>`; b.disabled = false; b.innerHTML = `${ICON.mic} ${esc(label)}`; return; }
+      onScore(r, fb);
+    } catch (e) { fb.innerHTML = `<div class="fb bad"><b>Não deu para corrigir</b><p class="small">${esc(e.message)}</p></div>`; }
+    b.disabled = false; b.innerHTML = `${ICON.mic} Gravar de novo`;
+  };
+}
+// Leitura em voz alta com nota (o "revisor" da leitura)
+function readAloud(holder, t, lang, sentences) {
+  const full = lang === 'zh' ? sentences.join('') : sentences.join(' ');
+  recScore(holder, { label: 'Ler em voz alta e receber nota', target: full, lang, long: true, onScore: (r, fb) => {
+    const read = r.readTarget || full;
+    const words = lang === 'zh' ? (read.match(/[\u4e00-\u9fff]/g) || []).length : read.split(/\s+/).length;
+    const pace = r.secs ? Math.round(words / r.secs * 60) : 0;
+    const paceTxt = !pace ? '' : lang === 'zh' ? (pace < 60 ? 'Ritmo bem devagar, ótimo para começar.' : pace < 140 ? 'Ritmo bom.' : 'Ritmo rápido.') : (pace < 70 ? 'Ritmo devagar: tente ler a frase inteira sem parar.' : pace < 150 ? 'Ritmo natural.' : 'Ritmo rápido: cuidado para não engolir palavras.');
+    const saved = r.missed && r.missed.length ? addHard(lang === 'zh' ? [...new Set(r.missed.map(ch => zhWordFor(ch, full)))] : r.missed, lang, 'leitura', w => sentences.find(x => x.toLowerCase().includes(w.toLowerCase())) || '') : [];
+    update(s => { s.readAloud = [{ date: new Date().toISOString(), lang, id: t.id, score: r.score, pace }, ...(s.readAloud || [])].slice(0, 60); });
+    fb.innerHTML = `<div class="fb ${r.score >= 85 ? 'good' : 'bad'}"><div class="fb-head"><b>Sua leitura: ${r.score}/100</b>${pace ? `<span class="fb-score">${pace} ${lang === 'zh' ? 'caracteres' : 'palavras'}/min</span>` : ''}</div>
+      ${r.part && r.part < 0.95 ? `<p class="small muted">Corrigi o trecho que você leu (${Math.round(r.part * 100)}% do texto).</p>` : ''}
+      <p class="small">${r.score >= 85 ? 'Leitura clara! Quase tudo foi entendido.' : r.score >= 60 ? 'Boa parte foi entendida. Treine as palavras abaixo e leia de novo.' : 'Muita coisa não foi entendida. Ouça o texto, leia devagar junto e tente de novo.'} ${paceTxt}</p>
+      ${r.tips.length ? `<ul>${r.tips.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      ${saved.length ? `<p class="fb-save">Guardei para treinar: <b>${esc(saved.join(', '))}</b></p>` : ''}</div>`;
+  } });
+}
+
+// ---------------------------------------------------------------- teste da semana e nível
+const SKILL_PT = { escuta: 'Escuta', leitura: 'Leitura', fala: 'Fala', escrita: 'Escrita' };
+function testItems(lang) {
+  const items = [];
+  if (lang === 'zh') {
+    const learned = HSK1.slice(0, Math.max(load().zhNext, 8));
+    const pool = shuffled(learned).slice(0, 10);
+    const opts = (ans, all) => shuffled([ans, ...shuffled(all.filter(x => x !== ans)).slice(0, 2)]);
+    pool.slice(0, 4).forEach(w => items.push({ type: 'listen', skill: 'escuta', say: w[0], q: 'O que você ouviu?', answer: w[2], options: opts(w[2], learned.map(x => x[2])) }));
+    pool.slice(4, 7).forEach(w => items.push({ type: 'choose', skill: 'leitura', show: w[0], q: 'O que significa?', answer: w[2], options: opts(w[2], learned.map(x => x[2])) }));
+    pool.slice(7, 10).forEach(w => items.push({ type: 'speak', skill: 'fala', show: w[0], sub: w[1], target: w[0] }));
+    pickSentences('zh', 2).forEach(x => items.push({ type: 'build', skill: 'escrita', item: x }));
+    shuffled(TONE_SETS.flat()).slice(0, 2).forEach(([hz, py, tone]) => items.push({ type: 'choose', skill: 'escuta', say: hz, q: 'Qual tom?', answer: TONE_INFO[tone].name, options: [1, 2, 3, 4].map(t => TONE_INFO[t].name) }));
+  } else {
+    const words = load().enWords.filter(w => w.meaning).slice(0, 30);
+    const ws = shuffled(words).slice(0, 7);
+    const meanings = [...words.map(w => w.meaning), ...EN_SHADOW.map(p => p[1])];
+    const opts = (ans, all) => shuffled([ans, ...shuffled([...new Set(all)].filter(x => x !== ans)).slice(0, 2)]);
+    const phr = pickSentences('en', 7);
+    (ws.length >= 4 ? ws.slice(0, 4).map(w => [w.word, w.meaning]) : phr.slice(0, 4).map(x => [x.text, x.pt])).forEach(([say, pt]) => items.push({ type: 'listen', skill: 'escuta', say, q: 'O que você ouviu?', answer: pt, options: opts(pt, meanings) }));
+    (ws.length >= 7 ? ws.slice(4, 7).map(w => ({ text: w.word, pt: w.meaning, tokens: w.word.split(/\s+/) })) : phr.slice(4, 7)).forEach(x => items.push({ type: 'type', skill: 'escrita', item: x }));
+    phr.slice(0, 3).forEach(x => items.push({ type: 'speak', skill: 'fala', pt: x.pt, target: x.text }));
+    const t = shuffled(EN_READING)[0];
+    items.push({ type: 'read', skill: 'leitura', text: t.text.slice(0, 2).join(' ') });
+  }
+  return items;
+}
+function levelOf(lang, total) {
+  if (lang === 'zh') { const pct = Math.round(100 * load().zhNext / HSK1.length); return `HSK 1 · ${pct}% das palavras · ${total >= 85 ? 'firme' : total >= 60 ? 'em progresso' : 'reforçar'}`; }
+  const lv = load().enLevel || 'A1';
+  return `${lv} · ${total >= 85 ? 'dominado, pode subir de nível' : total >= 60 ? 'em progresso' : 'reforçar este nível'}`;
+}
+function stepTest(body, step) {
+  const lang = step.lang; document.getElementById('session').dataset.lang = lang;
+  step.items = step.items || testItems(lang); step.k = step.k || 0; step.got = step.got || [];
+  prefetchAudio(step.items.filter(x => x.say || x.target).map(x => [x.say || x.target, lang]));
+  const it = step.items[step.k];
+  if (!it) return testResult(body, step);
+  const done = sc => { step.got.push([it.skill, sc]); step.k++; stepTest(body, step); };
+  body.innerHTML = `<div class="s-kicker">Teste da semana: ${step.k + 1} de ${step.items.length} · ${SKILL_PT[it.skill]}</div><div id="tq"></div>`;
+  const q = $('#tq'); const zh = lang === 'zh';
+  if (it.type === 'listen' || it.type === 'choose') {
+    q.innerHTML = `${it.show ? `<div class="big-hz" style="text-align:center">${esc(it.show)}</div>` : ''}${it.say ? `<div class="audio-row" style="margin:18px 0"><button class="round" id="tsay" aria-label="Ouvir">${ICON.play}</button></div>` : ''}<h2>${esc(it.q)}</h2><div class="quiz" style="margin-top:12px">${it.options.map((o, i) => `<button class="q-o" data-o="${i}">${esc(o)}</button>`).join('')}</div>`;
+    if (it.say) { const b = $('#tsay'); b.onclick = () => sayBtn(b, it.say, lang, zh ? 0.85 : 1); sayBtn(b, it.say, lang, zh ? 0.85 : 1); }
+    $$('.q-o', q).forEach(o => o.onclick = () => { const ok = it.options[+o.dataset.o] === it.answer; o.classList.add(ok ? 'right' : 'wrong'); if (!ok) $$('.q-o', q).find(x => it.options[+x.dataset.o] === it.answer).classList.add('right'); $$('.q-o', q).forEach(x => x.disabled = true); setTimeout(() => done(ok ? 1 : 0), 900); });
+  } else if (it.type === 'build') buildWidget(q, it.item, lang, ok => done(ok ? 1 : 0));
+  else if (it.type === 'type') typeWidget(q, it.item, lang, sc => done(sc));
+  else if (it.type === 'speak' || it.type === 'read') {
+    q.innerHTML = it.type === 'read' ? `<h2>Leia em voz alta</h2><p class="read-en" style="margin:12px 0">${esc(it.text)}</p><div id="rs"></div>`
+      : it.pt ? `<h2>Diga em inglês</h2><p class="build-pt">${esc(it.pt)}</p><button class="link-btn" id="hint">Ver a frase (vale meio ponto)</button><p class="fx-c" id="hintt" hidden>${esc(it.target)}</p><div id="rs"></div>`
+      : `<h2>Fale esta palavra</h2><div class="big-hz" style="text-align:center">${esc(it.show)}</div><p class="py" style="text-align:center">${esc(it.sub || '')}</p><div id="rs"></div>`;
+    let hinted = false; const h = $('#hint'); if (h) h.onclick = () => { hinted = true; $('#hintt').hidden = false; h.hidden = true; };
+    recScore($('#rs'), { label: 'Gravar', target: it.type === 'read' ? it.text : it.target, lang, long: it.type === 'read', onScore: (r, fb) => {
+      fb.innerHTML = `<div class="fb ${r.score >= 85 ? 'good' : 'bad'}"><b>${r.score}/100</b>${r.heard ? `<p class="fb-heard">Eu ouvi: ${esc(r.heard)}</p>` : ''}</div><button class="btn lang" id="tnext" style="margin-top:10px">Continuar</button>`;
+      $('#tnext').onclick = () => done(Math.min(1, r.score / 100) * (hinted ? 0.5 : 1));
+    } });
+    body.insertAdjacentHTML('beforeend', '<div class="s-actions"><button class="btn ghost" id="tskip">Não sei, pular</button></div>');
+    $('#tskip').onclick = () => done(0);
+  }
+}
+function testResult(body, step) {
+  const lang = step.lang, by = {};
+  for (const [sk, sc] of step.got) { by[sk] = by[sk] || [0, 0]; by[sk][0] += sc; by[sk][1]++; }
+  const skills = Object.fromEntries(Object.entries(by).map(([k, [a, n]]) => [k, Math.round(100 * a / n)]));
+  const total = Math.round(Object.values(skills).reduce((a, b) => a + b, 0) / Math.max(1, Object.keys(skills).length));
+  const level = levelOf(lang, total);
+  const prev = (load().tests || []).filter(t => t.lang === lang)[0];
+  update(s => { s.tests = [{ date: new Date().toISOString(), lang, skills, total, level }, ...(s.tests || [])].slice(0, 52); });
+  const weak = Object.entries(skills).sort((a, b) => a[1] - b[1])[0];
+  const tip = { escuta: 'Faça o Dia corrido e o Shadowing ouvindo mais vezes.', leitura: lang === 'zh' ? 'Revise os Flashcards e leia os textos com pinyin escondido.' : 'Faça uma leitura por dia e use Ler em voz alta.', fala: 'Treine as Palavras difíceis e o Monólogo de 1 minuto.', escrita: 'Use Montar frases todos os dias antes do diário.' }[weak && weak[0]] || '';
+  body.innerHTML = `<div class="s-kicker">Resultado do teste</div><h2 class="one-line">${lang === 'zh' ? 'Mandarim' : 'Inglês'}: ${total}/100</h2>
+    <p style="margin:6px 0 14px"><b>Seu nível:</b> ${esc(level)}${prev ? ` <span class="muted small">(semana passada: ${prev.total})</span>` : ''}</p>
+    <div class="list" style="padding:16px">${Object.entries(skills).map(([k, v]) => `<div class="sk"><span>${SKILL_PT[k]}</span><div class="bar"><i style="width:${v}%"></i></div><b>${v}</b></div>`).join('')}</div>
+    ${tip ? `<div class="fb" style="margin-top:14px"><b>Para esta semana</b><p class="small">${esc(tip)}</p></div>` : ''}
+    <div class="s-actions"><button class="btn lang" id="nx">Concluir</button></div>`;
+  $('#nx').onclick = () => next();
+}
+function testDue(lang) {
+  const s = load(), last = (s.tests || []).find(t => t.lang === lang);
+  if (Object.keys(s.days).length < 3) return false;
+  return !last || (Date.now() - new Date(last.date)) > 7 * 864e5;
+}
+
 // Treino falado de uma lista de frases (curingas, frases corrigidas do diário e do monólogo)
 // Aprender palavras novas: ver, ouvir e falar. Depois ela vira flashcard (português -> inglês).
 function stepVocab(body, step) {
@@ -1608,7 +1845,7 @@ function stepCheckpoint(body) {
 function stepDone(body) {
   clearInterval(S.timer);
   const secs = elapsed();
-  if (S.mode === 'daily' || S.mode === 'light' || secs >= 60 || S.saved) saveTime(true);
+  if (S.mode === 'daily' || S.mode === 'light' || S.mode === 'test' || secs >= 60 || S.saved) saveTime(true);
   const m = Math.max(1, Math.round(secs / 60));
   const st = streak();
   body.innerHTML = `<div class="card-face">

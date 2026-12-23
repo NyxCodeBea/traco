@@ -389,3 +389,20 @@ p { margin: 0; }
 .gw.w:active, .gw.w:focus-visible { background: #efe8ff; border-radius: 4px; }
 .gl-save { margin-top: 6px; border: 0; border-radius: 10px; background: rgba(255,255,255,.16); color: #fff; padding: 6px 10px; font: inherit; font-weight: 700; text-align: left; }
 .muted-l { color: #cfc6ea; }
+/* montar frase, teste, nível */
+.build-pt{font-size:1.15rem;font-weight:600;margin:6px 0 14px;color:var(--ink)}
+.build-line{min-height:64px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px;border-radius:18px;background:#fff;border:2px dashed color-mix(in srgb,var(--lang) 35%,transparent);margin-bottom:14px}
+.build-bank{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.tile{font:inherit;font-size:1.05rem;padding:10px 14px;border-radius:14px;border:1px solid color-mix(in srgb,var(--lang) 25%,transparent);background:#fff;color:var(--ink);box-shadow:0 2px 0 color-mix(in srgb,var(--lang) 20%,transparent)}
+.tile.on{background:color-mix(in srgb,var(--lang) 12%,#fff)}
+.tile:disabled{opacity:.35}
+.zh .tile{font-family:var(--hanzi);font-size:1.35rem}
+.sk{display:grid;grid-template-columns:76px 1fr 34px;gap:10px;align-items:center;margin:8px 0}
+.sk .bar{height:10px;border-radius:9px;background:color-mix(in srgb,var(--lang) 12%,#fff);overflow:hidden}
+.sk .bar i{display:block;height:100%;background:var(--lang);border-radius:9px}
+.sk b{text-align:right}
+.lvl-card{padding:16px}
+.lvl-card h3{margin:0 0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rs-btn{width:100%;display:flex;align-items:center;justify-content:center;gap:8px}
+.rs-btn svg{width:20px;height:20px;flex:none}
+.rs-btn.live{background:var(--rose,#e06c8f)}

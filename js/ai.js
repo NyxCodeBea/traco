@@ -81,7 +81,7 @@ function align(a, b, eq) {
 // pinyin com acentos de um texto em chinês (para mostrar embaixo de frases que não estão no dicionário)
 export async function pinyinText(text) { const P = await pinyinOf(text); return P.map(x => x.mark).join(' '); }
 const TONE = { 1: '1º tom (alto e reto)', 2: '2º tom (sobe)', 3: '3º tom (desce e sobe)', 4: '4º tom (cai forte)', 5: 'tom neutro (curto)' };
-const words = t => (t.toLowerCase().replace(/[’`]/g, "'").match(/[a-z0-9']+/g) || []).map(x => x.replace(/^'+|'+$/g, ''));
+const words = t => (t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’`]/g, "'").match(/[a-z0-9']+/g) || []).map(x => x.replace(/^'+|'+$/g, ''));
 
 // ---------- Groq (Whisper grande, grátis, na nuvem) ----------
 // A chave fica só neste aparelho (como a do Gemini): fora do código, do backup e da nuvem.

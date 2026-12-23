@@ -6,6 +6,7 @@ import {
   exportBackup, importBackup, geminiKey, setGeminiKey, geminiChat, geminiSearchJson, geminiVideoJson, ytId, ytExists, geminiModel, gfetchExport, stopSpeaking, prefetchAudio,
 } from './core.js';
 import * as cloud from './cloud.js';
+import { explainStrokes, STROKE_RULES, WHY_ORDER } from './strokes.js';
 import { ZH_SOUNDS, mouthSvg, soundsOf, soundById } from './mouth.js';
 import { checkPron, transcribe, pinyinText, compare, localVoiceOn, setLocalVoice, groqKey, setGroqKey, groqTranscribe } from './ai.js';
 import { LiveVoice, talkTurn, openingTurn, forgetLiveModel } from './voice.js';
@@ -15,7 +16,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '2.8.0';
+const APP_VERSION = '2.9.0';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -1272,34 +1273,66 @@ function stepTones(body, step) {
 }
 
 // --- escrever um caractere (quiz do Hanzi Writer)
+function openStrokeRules() {
+  const el = document.createElement('div'); el.className = 'soundsheet';
+  el.innerHTML = `<div class="soundsheet-in"><div class="snd-top"><b class="one-line">Por que essa ordem?</b><button class="close-x" aria-label="Fechar">×</button></div>
+    <ul class="why-list">${WHY_ORDER.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+    <h3 class="snd-ex-title">As regras</h3>
+    <div class="rules">${STROKE_RULES.map(([t, d], i) => `<div class="rule"><span class="rule-n">${i + 1}</span><span><b>${esc(t)}</b><span class="muted small" style="display:block">${esc(d)}</span></span></div>`).join('')}</div>
+    <p class="muted small" style="margin-top:12px">Quando duas regras brigam, quem manda é o caminho mais natural da mão. Com o tempo, você nem pensa mais nelas.</p></div>`;
+  document.body.appendChild(el);
+  const close = () => el.remove();
+  $('.close-x', el).onclick = close; el.addEventListener('click', e => { if (e.target === el) close(); });
+}
 function writeChar(holder, char, { onDone, animateFirst = true }) {
-  holder.innerHTML = `<div class="write-wrap"><div class="tzg">${tzgSvg()}<div class="writer" id="wr"></div></div></div><div class="write-hint" id="wh" aria-live="polite"></div>
-    <div class="two-btn"><button class="btn soft small-btn" id="wagain">Ver os traços de novo</button><button class="btn soft small-btn" id="wskip">Pular este</button></div>`;
+  holder.innerHTML = `<div class="write-wrap"><div class="tzg">${tzgSvg()}<div class="writer" id="wr"></div></div></div>
+    <div class="stroke-exp" id="wexp" aria-live="polite"></div><div class="write-hint" id="wh" aria-live="polite"></div>
+    <div class="two-btn"><button class="btn soft small-btn" id="wagain">Ver os traços de novo</button><button class="btn soft small-btn" id="wskip">Pular este</button></div>
+    <button class="link-btn" id="wwhy" style="margin-top:10px">Por que essa ordem?</button>`;
   const box = $('#wr', holder);
   const size = box.clientWidth || 300;
   const w = window.HanziWriter.create(box, char, {
     width: size, height: size, padding: size * 0.06,
     showOutline: true, showCharacter: false, charDataLoader: charLoader,
     strokeColor: cssVar('--ink'), outlineColor: cssVar('--line'), drawingColor: cssVar('--ink'),
-    highlightColor: cssVar('--lang'), drawingWidth: 22, strokeAnimationSpeed: 1.2, delayBetweenStrokes: 180,
+    highlightColor: cssVar('--lang'), drawingWidth: 22, strokeAnimationSpeed: 1, delayBetweenStrokes: 180,
   });
+  let exp = [];
+  const expP = fetch(`hanzi/${char.codePointAt(0).toString(16)}.json`).then(r => r.json()).then(d => { exp = explainStrokes(d.medians); return exp; }).catch(() => []);
+  const say = (i, pre = '') => { const e = exp[i]; const el = $('#wexp', holder); if (!el) return; el.innerHTML = e ? `<b>${pre}${pre ? "traço" : "Traço"} ${i + 1} de ${exp.length}: ${esc(e.name)}</b><span>${esc(e.why)}</span>` : ''; };
   const quiz = () => {
-    $('#wh', holder).textContent = 'Escreva com o dedo, traço por traço.';
+    $('#wh', holder).textContent = 'Agora você: escreva com o dedo, traço por traço.';
+    say(0, 'Comece pelo ');
     w.quiz({
       showHintAfterMisses: 2,
-      onMistake: () => { $('#wh', holder).textContent = 'Quase. Siga a ordem dos traços.'; },
-      onCorrectStroke: () => { $('#wh', holder).textContent = ''; },
-      onComplete: () => { $('#wh', holder).textContent = 'Muito bem.'; update(s => { s.written++; }); setTimeout(finish, 700); },
+      onMistake: d => { $('#wh', holder).textContent = 'Quase. Veja qual traço vem agora:'; say(d.strokeNum); },
+      onCorrectStroke: d => { $('#wh', holder).textContent = ''; if (d.strokeNum + 1 < exp.length) say(d.strokeNum + 1, 'Próximo: '); },
+      onComplete: () => { $('#wh', holder).textContent = 'Muito bem.'; $('#wexp', holder).innerHTML = ''; update(s => { s.written++; }); setTimeout(finish, 700); },
     });
   };
+  // mostra a ordem traço por traço, explicando cada um
+  let cancelled = false;
+  const animate = async () => {
+    cancelled = false;
+    $('#wh', holder).textContent = 'Veja a ordem dos traços e o porquê.';
+    await expP;
+    try { w.hideCharacter(); } catch {}
+    const n = exp.length || 0;
+    if (!n) return w.animateCharacter({ onComplete: quiz });
+    for (let i = 0; i < n; i++) {
+      if (cancelled) return;
+      say(i);
+      await new Promise(res => w.animateStroke(i, { onComplete: res }));
+      await new Promise(res => setTimeout(res, 1100));
+    }
+    if (!cancelled) { try { w.hideCharacter(); } catch {} quiz(); }
+  };
   let done = false;
-  const finish = () => { if (done) return; done = true; onDone(); };
-  $('#wskip', holder).onclick = () => { try { w.cancelQuiz(); } catch {} finish(); };
-  $('#wagain', holder).onclick = () => { try { w.cancelQuiz(); } catch {} $('#wh', holder).textContent = 'Veja a ordem dos traços.'; w.animateCharacter({ onComplete: quiz }); };
-  if (animateFirst) {
-    $('#wh', holder).textContent = 'Veja a ordem dos traços.';
-    w.animateCharacter({ onComplete: quiz });
-  } else quiz();
+  const finish = () => { if (done) return; done = true; cancelled = true; onDone(); };
+  $('#wskip', holder).onclick = () => { cancelled = true; try { w.cancelQuiz(); } catch {} finish(); };
+  $('#wagain', holder).onclick = () => { cancelled = true; try { w.cancelQuiz(); } catch {} setTimeout(animate, 50); };
+  $('#wwhy', holder).onclick = openStrokeRules;
+  if (animateFirst) animate(); else expP.then(quiz);
   return w;
 }
 
@@ -1605,10 +1638,51 @@ function soundDetail(snd) {
     <ol class="snd-steps">${snd.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
     <div class="snd-box"><b>Em português</b><p>${esc(snd.br)}</p></div>
     <div class="snd-box warn"><b>Erro comum</b><p>${esc(snd.err)}</p></div>
-    <h3 class="snd-ex-title">Ouça e repita</h3>
+    <h3 class="snd-ex-title">1. Ouvir a diferença</h3>
+    <p class="muted small">Primeiro o ouvido: se você ouve a diferença, a boca aprende mais rápido.</p>
+    <div id="spair" class="snd-pair"><button class="btn soft" id="spgo">Começar: ${esc(snd.pair[0][0])} ou ${esc(snd.pair[1][0])}?</button></div>
+    <h3 class="snd-ex-title">2. Do português até o som</h3>
+    <p class="muted small">Faça cada passo algumas vezes, devagar, antes de ir para o próximo.</p>
+    <ol class="snd-bridge">${snd.bridge.map((x, i) => `<li><span>${esc(x)}</span><button class="snd-ok" data-bok="${i}" aria-pressed="false">Consegui</button></li>`).join('')}</ol>
+    <div class="snd-mirror"><button class="btn soft" id="smir">Espelho: ver meus lábios</button><div id="smirv" hidden><video id="smv" playsinline muted autoplay></video>${mouthSvg(snd.fig)}</div></div>
+    <h3 class="snd-ex-title">3. Ouça e repita</h3>
     ${snd.ex.map((e, i) => `<div class="snd-ex"><button class="round small" data-sx="${i}" aria-label="Ouvir ${esc(e[0])}">${ICON.play}</button><span class="grow"><b style="font-family:var(--hanzi);font-size:1.3rem">${esc(e[0])}</b> <span class="py">${esc(e[1])}</span><div class="sub">${esc(e[2])}</div></span></div><div id="sr${i}" class="snd-rec"></div>`).join('')}`;
 }
+function pairQuiz(holder, snd) {
+  const [a, b] = snd.pair; let k = 0, right = 0; const total = 6;
+  prefetchAudio([[a[0], 'zh'], [b[0], 'zh']]);
+  const round = () => {
+    if (k >= total) {
+      holder.innerHTML = `<div class="fb ${right >= 5 ? 'good' : 'bad'}"><b>Você acertou ${right} de ${total}</b><p class="small">${right >= 5 ? 'Seu ouvido já separa os dois. Agora vá para a boca, no passo 2.' : 'Normal no começo. Repita o treino de ouvido mais umas vezes: ouvir vem antes de falar.'}</p><button class="btn soft small-btn" id="spgo" style="margin-top:8px;width:100%">Treinar o ouvido de novo</button></div>`;
+      $('#spgo', holder).onclick = () => { k = 0; right = 0; round(); };
+      update(s => { s.soundEar = s.soundEar || {}; s.soundEar[snd.id] = right; });
+      return;
+    }
+    const pick = Math.random() < 0.5 ? a : b;
+    holder.innerHTML = `<p class="small" style="margin-bottom:8px">${k + 1} de ${total}: ouça e escolha.</p><div class="audio-row" style="margin-bottom:10px"><button class="round" id="spplay" aria-label="Ouvir">${ICON.play}</button><button class="btn ghost small-btn" id="spslow">Devagar</button></div>
+      <div class="quiz">${[a, b].map((x, i) => `<button class="q-o" data-po="${i}"><span style="font-family:var(--hanzi);font-size:1.3rem">${esc(x[0])}</span> <span class="py">${esc(x[1])}</span></button>`).join('')}</div>`;
+    const play = (rate) => sayBtn($('#spplay', holder), pick[0], 'zh', rate);
+    $('#spplay', holder).onclick = () => play(0.9); $('#spslow', holder).onclick = () => play(0.6);
+    play(0.9);
+    $$('[data-po]', holder).forEach(o => o.onclick = () => {
+      const ok = [a, b][+o.dataset.po] === pick; if (ok) right++;
+      o.classList.add(ok ? 'right' : 'wrong'); if (!ok) $(`[data-po="${[a, b].indexOf(pick)}"]`, holder).classList.add('right');
+      $$('[data-po]', holder).forEach(x => x.disabled = true); setTimeout(() => { k++; round(); }, 1100);
+    });
+  };
+  round();
+}
 function wireSound(box, snd) {
+  $('#spgo', box).onclick = () => pairQuiz($('#spair', box), snd);
+  $$('[data-bok]', box).forEach(b => b.onclick = () => { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); b.textContent = on ? 'Consegui ✓' : 'Consegui'; });
+  let stream = null;
+  $('#smir', box).onclick = async () => {
+    const v = $('#smirv', box);
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; v.hidden = true; $('#smir', box).textContent = 'Espelho: ver meus lábios'; return; }
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false }); $('#smv', box).srcObject = stream; v.hidden = false; $('#smir', box).textContent = 'Fechar o espelho'; }
+    catch { toast('Permita a câmera para usar o espelho.'); }
+  };
+  box._stopMirror = () => { if (stream) stream.getTracks().forEach(t => t.stop()); };
   snd.ex.forEach((e, i) => {
     const b = $(`[data-sx="${i}"]`, box); b.onclick = () => sayBtn(b, e[0], 'zh', 0.8);
     recScore($(`#sr${i}`, box), { label: 'Gravar ' + e[0], target: e[0], lang: 'zh', onScore: (r, fb) => {
@@ -1624,8 +1698,9 @@ function openSound(id) {
   const el = document.createElement('div'); el.className = 'soundsheet';
   el.innerHTML = `<div class="soundsheet-in"><div class="snd-top"><b class="one-line">Como a boca faz</b><button class="close-x" aria-label="Fechar">×</button></div><div class="snd-body">${soundDetail(snd)}</div></div>`;
   document.body.appendChild(el);
-  $('.close-x', el).onclick = () => { stopSpeaking(); el.remove(); };
-  el.addEventListener('click', e => { if (e.target === el) { stopSpeaking(); el.remove(); } });
+  const close = () => { stopSpeaking(); if (el._stopMirror) el._stopMirror(); el.remove(); };
+  $('.close-x', el).onclick = close;
+  el.addEventListener('click', e => { if (e.target === el) close(); });
   wireSound(el, snd);
 }
 function soundBtns(r, lang) {

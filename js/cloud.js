@@ -117,6 +117,8 @@ export function merge(a, b) {
   o.monoLog = { ...(b.monoLog || {}), ...(a.monoLog || {}) }; o.diaryFix = { ...(b.diaryFix || {}), ...(a.diaryFix || {}) };
   // listas e mapas novos: juntar os dois lados sem perder nada
   o.enKnown = [...new Set([...(a.enKnown || []), ...(b.enKnown || [])])];
+  o.piecesSeen = [...new Set([...(a.piecesSeen || []), ...(b.piecesSeen || [])])];
+  o.earLvl = Math.max(a.earLvl || 0, b.earLvl || 0);
   o.writeLvl = { ...(b.writeLvl || {}) };
   for (const k in (a.writeLvl || {})) { const x = a.writeLvl[k], y = o.writeLvl[k]; o.writeLvl[k] = !y || String(x.day || '') >= String(y.day || '') ? x : y; }
   for (const k of ['mistakes', 'tests', 'readAloud']) { const m = new Map(); [...(b[k] || []), ...(a[k] || [])].forEach(x => m.set(x.id || x.date, x)); o[k] = [...m.values()].sort((x, y) => String(y.date || y.id).localeCompare(String(x.date || x.id))).slice(0, 300); }

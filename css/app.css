@@ -506,3 +506,8 @@ a.btn,a.chip{text-decoration:none;display:flex;align-items:center;justify-conten
 .pitch-svg .p-mine{fill:none;stroke:var(--lang);stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
 .tone-grid.two{grid-template-columns:1fr 1fr}
 .hz-o{text-align:center;justify-content:center}
+.tone-mean{font-weight:700;color:var(--ink);margin-top:6px}
+.lesson-card{background:#fff;border-radius:18px;padding:16px;margin-top:12px;display:grid;gap:8px;line-height:1.5}
+.lesson-piece{display:flex;justify-content:center;align-items:center;gap:18px;margin:18px 0 6px}
+.lp-hz{font-family:var(--hanzi);font-size:4.5rem;line-height:1;color:var(--ink)}
+.lp-emoji{font-size:3.2rem}

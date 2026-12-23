@@ -300,7 +300,7 @@ const TTS_BLOCK = 'traco.tts.block';
 // pausa antiga (versões até 1.7.0) travava todas as vozes: apaga
 try { localStorage.removeItem(TTS_OFF); } catch {}
 // só está "sem voz" quando TODOS os modelos de voz estão sem cota
-function ttsBlocked() {
+export function ttsBlocked() {
   try {
     const list = JSON.parse(localStorage.getItem('traco.gemini.ttslist') || 'null');
     if (!list || !list.length) return false;
@@ -487,20 +487,25 @@ export class Recorder {
     this.t0 = Date.now();
   }
   finish() {
+    if (this.blob && !recActive) { this.release(); return; }
     recActive = false;
     this.release();
     if (this.chunks.length) {
       this.blob = new Blob(this.chunks, { type: (this.rec && this.rec.mimeType) || 'audio/mp4' });
       this.blob.recSecs = (Date.now() - (this.t0 || Date.now())) / 1000;
+      this.blob.recType = (this.rec && this.rec.mimeType) || '?';
       this.url = URL.createObjectURL(this.blob);
     }
   }
   stop() {
     return new Promise(resolve => {
       if (!this.rec || this.rec.state === 'inactive') { if (recActive || !this.blob) this.finish(); return resolve(this.url); }
-      this.rec.onstop = () => { this.finish(); resolve(this.url); };
-      try { this.rec.requestData && this.rec.requestData(); } catch {}
-      this.rec.stop();
+      // o iPhone às vezes entrega o último pedaço do áudio só depois do "stop": espera até 1,5 s por ele
+      let stopped = false;
+      const done = () => { this.finish(); resolve(this.url); };
+      this.rec.ondataavailable = e => { if (e.data && e.data.size) this.chunks.push(e.data); if (stopped) done(); };
+      this.rec.onstop = () => { stopped = true; if (this.chunks.length) done(); else setTimeout(() => { if (!this.blob) done(); }, 1500); };
+      try { this.rec.stop(); } catch { done(); }
     });
   }
   play() {

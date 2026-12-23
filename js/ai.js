@@ -51,6 +51,13 @@ async function toMono16k(blob) {
   return out.getChannelData(0);
 }
 // segundos com voz de verdade (para não "ouvir" algo numa gravação muda)
+// detalhe técnico da gravação, mostrado em letra pequena quando algo dá errado (para diagnóstico)
+async function recInfo(blob) {
+  if (!blob) return 'gravação vazia (nenhum dado)';
+  let dec = '?', pk = '?';
+  try { const a = await toMono16k(blob); dec = (a.length / 16000).toFixed(1); let p = 0; for (let i = 0; i < a.length; i++) { const v = Math.abs(a[i]); if (v > p) p = v; } pk = p.toFixed(3); } catch (e) { dec = 'não abriu'; }
+  return `${(blob.size / 1024).toFixed(0)} KB, ${blob.recSecs ? blob.recSecs.toFixed(1) : '?'} s gravados, ${dec} s lidos, volume ${pk}, ${blob.recType || blob.type || '?'}`;
+}
 function voicedSeconds(f32, recSecs) {
   // se o áudio decodificado for bem mais curto que a gravação, a leitura falhou: não dá para afirmar silêncio
   if (recSecs && f32.length / 16000 < recSecs * 0.6) return 99;
@@ -113,29 +120,33 @@ export async function groqTranscribe(blob, lang, key = groqKey()) {
 
 // Corrige a pronúncia: Groq (mais preciso) quando há chave; senão, ou se ele falhar, o Whisper do aparelho.
 export async function checkPron(blob, text, lang, onProgress) {
-  if (!blob || !blob.size) return { ...SILENT_TIP, by: '' };
-  try { if (voicedSeconds(await toMono16k(blob), blob.recSecs) < 0.08) return { ...SILENT_TIP, by: '' }; } catch {}
+  if (!blob || !blob.size) return { ...SILENT_TIP, by: '', diag: await recInfo(null) };
+  const silentOut = async () => ({ ...SILENT_TIP, by: '', diag: await recInfo(blob) });
   if (groqKey()) {
     try {
       const heard = await groqTranscribe(blob, lang);
       const r = await compare(text, heard, lang);
-      if (!heard.replace(/[\s.,!?。，！？]/g, '')) return { ok: false, score: 0, heard: '', tips: ['Não ouvi nada. Fale mais perto do microfone.'], by: 'Groq' };
+      if (!heard.replace(/[\s.,!?。，！？]/g, '')) return silentOut();
       return { ...r, by: 'Groq' };
     } catch (e) {
       const r = await checkLocal(blob, text, lang, onProgress);
+      if (!r.heard) return silentOut();
       return { ...r, by: 'aparelho', note: e.message + ' Corrigi pelo aparelho.' };
     }
   }
-  return { ...(await checkLocal(blob, text, lang, onProgress)), by: 'aparelho' };
+  const r = await checkLocal(blob, text, lang, onProgress);
+  if (!r.heard) return silentOut();
+  return { ...r, by: 'aparelho' };
 }
 
 // Transcreve uma fala longa (monólogo): Groq se houver chave, senão o Whisper do aparelho.
 export async function transcribe(blob, lang, onProgress) {
   if (!blob || !blob.size) throw new Error('A gravação não chegou. Grave de novo.');
-  try { if (voicedSeconds(await toMono16k(blob), blob.recSecs) < 0.3) throw Object.assign(new Error('Não ouvi a sua voz. Grave de novo, falando perto do microfone.'), { silent: true }); } catch (e) { if (e.silent) throw e; }
-  if (groqKey()) { try { return { text: await groqTranscribe(blob, lang), by: 'Groq' }; } catch (e) { /* cai para o aparelho */ } }
+  const silent = async () => Object.assign(new Error('Não ouvi a sua voz. Grave de novo, falando perto do microfone.'), { silent: true, diag: await recInfo(blob) });
+  if (groqKey()) { try { const t = await groqTranscribe(blob, lang); if (t.replace(/[\s.,!?。，！？]/g, '')) return { text: t, by: 'Groq' }; } catch (e) { /* cai para o aparelho */ } }
   const audio = await toMono16k(blob);
   const r = await call({ type: 'asr', audio, lang, long: true }, { timeout: 120000, onProgress: p => { announce(p); onProgress && onProgress(p); }, transfer: [audio.buffer] });
+  if (!String(r.text || '').replace(/[\s.,!?。，！？]/g, '')) throw await silent();
   return { text: r.text, by: 'aparelho' };
 }
 

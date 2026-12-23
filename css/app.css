@@ -415,3 +415,6 @@ p { margin: 0; }
 .phase .muted{display:block}
 a.hard-card{text-decoration:none;color:inherit}
 a.btn,a.chip{text-decoration:none;display:flex;align-items:center;justify-content:center}
+.diag{font-size:.72rem;color:var(--muted,#8a80a8);margin-top:8px;font-family:ui-monospace,monospace;opacity:.8}
+.audio-badge{position:relative;overflow:hidden;margin:12px 0 0;padding:10px 14px;border-radius:14px;background:#fff;font-size:.85rem;display:grid;gap:4px}
+.audio-badge i{position:absolute;left:0;bottom:0;height:3px;background:var(--lang);border-radius:3px}

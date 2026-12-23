@@ -14,7 +14,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '2.6.1';
+const APP_VERSION = '2.6.2';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -182,6 +182,7 @@ function viewToday(main) {
       <div class="stat"><span class="ic t-peach">${ICON.flame}</span><b>${st}</b><span>${st === 1 ? 'dia seguido' : 'dias seguidos'}</span></div>
       <div class="stat"><span class="ic t-lav">${ICON.cards}</span><b>${due}</b><span>${due === 1 ? 'cartão hoje' : 'cartões hoje'}</span></div>
     </div>
+    ${audioBadgeHtml() || '<div id="abadge"></div>'}
     <div class="note"><p class="script">${cheer}</p>${ICON.flower}</div>
     ${zhTodayCard()}
     ${immersionCard()}
@@ -466,7 +467,9 @@ function allAudioItems() {
     ['妈', 'zh'], ['麻', 'zh'], ['马', 'zh'], ['骂', 'zh'],
     ...ZH_PHRASES.map(p => [p[0], 'zh']),
     ...shadowPool().map(p => [p[0], 'en']),
-    ...s.enWords.map(w => [w.example || w.word, 'en']),
+    ...s.enWords.flatMap(w => [[w.word, 'en'], ...(w.example ? [[w.example, 'en']] : [])]),
+    ...FILLERS_EN.map(p => [p[0], 'en']), ...FILLERS_ZH.map(p => [p[0], 'zh']),
+    ...(s.zhMine || []).map(p => [p[0], 'zh']),
     ['你好，我叫熊猫。', 'zh'], ['Hi Bia! Ready for today?', 'en'],
   ].filter((x, i, a) => a.findIndex(y => y[0] === x[0] && y[1] === x[1]) === i);
 }
@@ -1422,7 +1425,7 @@ function practiceBlock(container, { text, sub, lang, label, onSeen, onResult, ha
       fb.hidden = false; fb.className = 'fb wait'; fb.innerHTML = '<b>Ouvindo a sua gravação...</b>';
       try {
         const r = await checkPron(rec.blob, text, lang, p => { fb.innerHTML = `<b>Baixando a IA de correção: ${Math.round(100 * p.loaded / p.total)}%</b><p class="small">Só na primeira vez. Depois a correção é rápida e funciona sem gastar o Gemini.</p>`; });
-        if (r.silent) { fb.className = 'fb bad'; fb.innerHTML = `<b>Não ouvi a sua voz</b><p class="small">${esc(r.tips[0])}</p>`; return; }
+        if (r.silent) { fb.className = 'fb bad'; fb.innerHTML = `<b>Não ouvi a sua voz</b><p class="small">${esc(r.tips[0])}</p>${r.diag ? `<p class="diag">${esc(r.diag)}</p>` : ''}`; return; }
         tally(r.ok);
         let saved = [];
         if (hardMode) hitHard(text, lang, r.ok);
@@ -1547,6 +1550,49 @@ function stepListen(body, step) {
   $('#nx').onclick = () => { playing = false; stopSpeaking(); step.items.forEach(x => markSeen(lang === 'zh' ? (ZH_PHRASES.some(p => p[0] === x.text) ? 'zhPhraseSeen' : 'fillerSeen') : (FILLERS_EN.some(p => p[0] === x.text) ? 'fillerSeen' : 'shadowSeen'), x.text)); next(); };
 }
 
+
+// ---------- áudios baixados sozinhos ao abrir o app ----------
+// Primeiro o que vai ser usado hoje, depois todo o resto. Roda em segundo plano, um por vez.
+function todayAudioItems() {
+  const s = load(), z = s.zhNext;
+  const items = [
+    ...HSK1.slice(z, z + MIN_ZH_PER_DAY + 2).map(w => [w[0], 'zh']),
+    ...hardDue().map(h => [h.t, h.lang]),
+    ...['en', 'zh'].flatMap(l => sentencePool(l).slice(0, 12).flatMap(x => [[x.text, l], ...x.tokens.map(t => [t, l])])),
+    ...pickLeastSeen(shadowPool(), 'shadowSeen', 4).map(p => [p[0], 'en']),
+    ...pickLeastSeen([...(s.zhMine || []), ...ZH_PHRASES], 'zhPhraseSeen', 4).map(p => [p[0], 'zh']),
+    ...s.enWords.slice(0, 10).flatMap(w => [[w.word, 'en'], ...(w.example ? [[w.example, 'en']] : [])]),
+    ...HSK1.slice(Math.max(0, z - 15), z).map(w => [w[0], 'zh']),
+  ];
+  return items.filter(([t]) => t).filter((x, i, a) => a.findIndex(y => y[0] === x[0] && y[1] === x[1]) === i);
+}
+const autoDl = { running: false, done: 0, total: 0, missing: 0 };
+async function autoDownload() {
+  if (autoDl.running || !navigator.onLine) return;
+  const first = todayAudioItems();
+  const all = [...first, ...allAudioItems()].filter((x, i, a) => a.findIndex(y => y[0] === x[0] && y[1] === x[1]) === i);
+  autoDl.running = true; autoDl.total = all.length; autoDl.done = 0; autoDl.missing = 0;
+  for (const [text, lang] of all) {
+    if (await core.hasAudio(text, lang)) { autoDl.done++; continue; }
+    // espera enquanto ela grava ou está ouvindo algo, para não disputar o aparelho
+    while (core.recActive || document.hidden) await new Promise(r => setTimeout(r, 1500));
+    if (lang === 'zh' && (!geminiKey() || core.ttsBlocked())) { autoDl.missing++; continue; }
+    if (lang === 'en' && !geminiKey() && localStorage.getItem('traco.localvoice') === 'off') { autoDl.missing++; continue; }
+    const r = await core.geminiAudio(text, lang).catch(() => null);
+    if (r) autoDl.done++; else autoDl.missing++;
+    updateAudioBadge();
+    await new Promise(r => setTimeout(r, 200));
+  }
+  autoDl.running = false; updateAudioBadge();
+}
+function audioBadgeHtml() {
+  if (!autoDl.total) return '';
+  const pct = Math.round(100 * autoDl.done / autoDl.total);
+  if (autoDl.done >= autoDl.total) return '';
+  return `<div class="audio-badge" id="abadge"><span>${autoDl.running ? 'Baixando áudios' : 'Áudios no iPhone'}: <b>${autoDl.done} de ${autoDl.total}</b></span><i style="width:${pct}%"></i>${!autoDl.running && autoDl.missing ? `<span class="muted small">A cota grátis de voz de hoje acabou. O resto baixa amanhã.</span>` : ''}</div>`;
+}
+let badgeT = 0;
+function updateAudioBadge() { if (Date.now() - badgeT < 1500 && autoDl.running) return; badgeT = Date.now(); const b = document.getElementById('abadge'); if (b) b.outerHTML = audioBadgeHtml() || '<div id="abadge"></div>'; }
 // ================================================================ imersão em fases (como uma criança: primeiro o app, depois vídeos curtos)
 const PHASES = [
   { n: 1, days: 0, name: 'Só o app', what: 'Palavras, frases e leituras do seu nível, todo dia.' },
@@ -1813,7 +1859,7 @@ function recScore(holder, { label = 'Gravar', target, lang, onScore, long = fals
         else { const ws = target.split(/\s+/); const n = tr.text.split(/\s+/).filter(Boolean).length; const cut = Math.min(ws.length, n + 1); tgt = ws.slice(0, cut).join(' '); part = cut / ws.length; }
         r = await compare(tgt, tr.text, lang); r.heard = tr.text; r.secs = blob && blob.recSecs; r.part = part; r.readTarget = tgt;
       } else r = await checkPron(blob, target, lang);
-      if (r.silent) { fb.innerHTML = `<div class="fb bad"><b>Não ouvi a sua voz</b><p class="small">${esc(r.tips[0])}</p></div>`; b.disabled = false; b.innerHTML = `${ICON.mic} ${esc(label)}`; return; }
+      if (r.silent) { fb.innerHTML = `<div class="fb bad"><b>Não ouvi a sua voz</b><p class="small">${esc(r.tips[0])}</p>${r.diag ? `<p class="diag">${esc(r.diag)}</p>` : ''}</div>`; b.disabled = false; b.innerHTML = `${ICON.mic} ${esc(label)}`; return; }
       onScore(r, fb);
     } catch (e) { fb.innerHTML = `<div class="fb bad"><b>Não deu para corrigir</b><p class="small">${esc(e.message)}</p></div>`; }
     b.disabled = false; b.innerHTML = `${ICON.mic} Gravar de novo`;
@@ -1995,7 +2041,7 @@ function stepMono(body, step) {
         <div class="fixes">${items.map(x => `<div class="fix">${x.said && x.said.trim() !== x.correct.trim() ? `<p class="muted small"><s>${esc(x.said)}</s></p>` : ''}<p class="fx-c"${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(x.correct)}</p>${x.pinyin ? `<p class="py small">${esc(x.pinyin)}</p>` : ''}${x.pt ? `<p class="muted small">${esc(x.pt)}</p>` : ''}${x.note ? `<p class="muted small">${esc(x.note)}</p>` : ''}</div>`).join('')}</div>`;
       $('#nx').textContent = 'Treinar falando a versão certa'; $('#nx').className = 'btn lang';
       $('#nx').onclick = () => { S.steps.splice(S.i + 1, 0, { kind: 'drill', lang, title: 'Versão certa', items: items.map(x => ({ text: x.correct, py: x.pinyin, pt: x.pt, wrong: x.said && x.said.trim() !== x.correct.trim() ? x.said : '' })) }); next(); };
-    } catch (e) { st.textContent = e.silent ? 'Não ouvi a sua voz' : 'Não deu certo agora'; orb.closest('.voice').hidden = false; out.innerHTML = `<p style="color:var(--rose);text-align:center">${esc(e.status === 429 ? 'A cota grátis do Gemini acabou por agora.' : e.message)}</p>`; orb.disabled = false; orb.dataset.state = 'idle'; }
+    } catch (e) { st.textContent = e.silent ? 'Não ouvi a sua voz' : 'Não deu certo agora'; orb.closest('.voice').hidden = false; out.innerHTML = `<p style="color:var(--rose);text-align:center">${esc(e.status === 429 ? 'A cota grátis do Gemini acabou por agora.' : e.message)}</p>${e.diag ? `<p class="diag" style="text-align:center">${esc(e.diag)}</p>` : ''}`; orb.disabled = false; orb.dataset.state = 'idle'; }
   };
   orb.onclick = async () => {
     if (rec) return finish();
@@ -2093,6 +2139,9 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && S &
 window.addEventListener('pagehide', () => { if (S && elapsed() >= 60) saveTime(true); });
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
 render();
+setTimeout(autoDownload, 2500);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(autoDownload, 1500); });
+window.addEventListener('online', () => setTimeout(autoDownload, 1500));
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});

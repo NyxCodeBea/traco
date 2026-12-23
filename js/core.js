@@ -624,3 +624,21 @@ export async function downloadAll(items, onProgress, shouldStop) {
 }
 export async function audioCount(items) { let n = 0; for (const [t, l] of items) if (await hasAudio(t, l)) n++; return n; }
 export { gfetch as gfetchExport };
+
+// ---------- imersão: busca de vídeos e quiz a partir do vídeo ----------
+function geminiText(data) { return (data.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').trim(); }
+function parseJsonLoose(raw) { const m = raw.match(/\{[\s\S]*\}/); if (!m) throw new Error('resposta sem dados'); return JSON.parse(m[0]); }
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('o Gemini demorou demais')), ms))]);
+export async function geminiSearchJson(prompt, ms = 45000) {
+  const model = await geminiModel();
+  const data = await withTimeout(gfetch(`/models/${model}:generateContent`, { contents: [{ role: 'user', parts: [{ text: prompt }] }], tools: [{ google_search: {} }] }), ms);
+  return parseJsonLoose(geminiText(data));
+}
+export async function geminiVideoJson(url, prompt, ms = 90000) {
+  const model = await geminiModel();
+  const data = await withTimeout(gfetch(`/models/${model}:generateContent`, { contents: [{ role: 'user', parts: [{ fileData: { fileUri: url } }, { text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } }), ms);
+  return parseJsonLoose(geminiText(data));
+}
+// confere se o vídeo existe pela miniatura (vídeo inexistente devolve uma imagem 120x90)
+export function ytId(url) { const m = String(url).match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([\w-]{11})/); return m ? m[1] : ''; }
+export function ytExists(id) { return new Promise(res => { if (!id) return res(false); const i = new Image(); i.onload = () => res(i.naturalWidth > 120); i.onerror = () => res(false); i.src = `https://i.ytimg.com/vi/${id}/mqdefault.jpg`; setTimeout(() => res(false), 8000); }); }

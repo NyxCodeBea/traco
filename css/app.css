@@ -512,3 +512,27 @@ a.btn,a.chip{text-decoration:none;display:flex;align-items:center;justify-conten
 .lp-hz{font-family:var(--hanzi);font-size:4.5rem;line-height:1;color:var(--ink)}
 .lp-emoji{font-size:3.2rem}
 .tile.loading{animation:tilePulse 1s ease-in-out infinite}@keyframes tilePulse{50%{background:color-mix(in srgb,var(--lang) 25%,#fff)}}@media (prefers-reduced-motion:reduce){.tile.loading{animation:none;outline:2px dashed var(--lang)}}
+/* jogo da memória */
+.mem-stats{display:flex;justify-content:space-between;font-weight:700;color:var(--muted);font-size:.9rem;margin:12px 0 8px}
+.mem-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.mem-grid.six{grid-template-columns:repeat(4,1fr)}
+.mem{aspect-ratio:3/4;border:0;padding:0;background:transparent;perspective:600px;font:inherit;color:inherit}
+.mem-in{position:relative;display:block;width:100%;height:100%;transition:transform .35s;transform-style:preserve-3d}
+.mem.up .mem-in{transform:rotateY(180deg)}
+.mem-back,.mem-front{position:absolute;inset:0;border-radius:14px;display:grid;place-items:center;align-content:center;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 2px 8px rgba(140,111,224,.15)}
+.mem-back{background:linear-gradient(135deg,#B9A3F0,#F2A7C3);color:#fff;font-family:var(--hanzi);font-size:1.6rem;opacity:.95}
+.mem-front{background:#fff;transform:rotateY(180deg);padding:4px;gap:2px;text-align:center}
+.mem-hz{font-family:var(--hanzi);font-size:1.7rem;line-height:1.1}
+.mem-e{font-size:1.6rem;line-height:1}
+.mem-front small{font-size:.68rem;line-height:1.15;color:var(--muted)}
+.mem.match .mem-front{background:color-mix(in srgb,var(--lang) 14%,#fff);box-shadow:0 0 0 2px var(--lang)}
+.mem-msg{min-height:48px;margin-top:12px;text-align:center}
+.mem-hz-s{font-family:var(--hanzi);font-size:1.3rem}
+.game-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.game-btn{border:0;border-radius:18px;padding:14px 10px;background:#fff;display:grid;justify-items:center;gap:4px;font:inherit;color:var(--ink);box-shadow:0 2px 10px rgba(140,111,224,.12)}
+.game-btn span{font-size:1.8rem}
+.game-btn b{font-size:.9rem}
+.confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:50}
+.confetti i{position:absolute;top:-30px;font-style:normal;font-size:1.4rem;animation:fall 2.2s ease-in forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(260deg);opacity:.8}}
+@media (prefers-reduced-motion:reduce){.mem-in{transition:none}.confetti{display:none}}

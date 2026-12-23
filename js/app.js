@@ -20,7 +20,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '3.1.2';
+const APP_VERSION = '3.2.0';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -456,14 +456,14 @@ function zhTonesTab(sub) {
 }
 
 function zhCharsTab(sub) {
-  setTimeout(() => { const b = document.getElementById('zbuild'); if (b) b.onclick = () => startSession('build', { lang: 'zh', mode: 'tiles' }); const p = document.getElementById('zpieces'); if (p) p.onclick = () => startSession('pieces'); }, 0);
+  setTimeout(() => { const b = document.getElementById('zbuild'); if (b) b.onclick = () => startSession('build', { lang: 'zh', mode: 'tiles' }); const p = document.getElementById('zpieces'); if (p) p.onclick = () => startSession('pieces'); const m = document.getElementById('zmem'); if (m) m.onclick = () => startSession('memory'); }, 0);
   const s = load();
   const learned = HSK1.slice(0, s.zhNext);
   const left = NEW_ZH_PER_DAY - newToday('zh');
   sub.innerHTML = `
     <button class="btn lang" id="learn" ${s.zhNext >= HSK1.length ? 'disabled' : ''}>${left > 0 ? 'Aprender a próxima palavra' : 'Limite de hoje atingido'}</button>
     <p class="muted small" style="margin-top:8px;text-align:center">${s.zhNext} de ${HSK1.length} palavras do HSK 1</p>
-    <button class="btn soft" id="zpieces" style="margin-top:12px">Jogo das peças dos caracteres</button>
+    <div class="game-row"><button class="game-btn" id="zmem"><span>🃏</span><b>Jogo da memória</b></button><button class="game-btn" id="zpieces"><span>🧩</span><b>Aula e jogo das peças</b></button></div>
     <button class="btn soft" id="zbuild" style="margin-top:10px">Montar frases com os cartões</button>
     <h2 class="section-title">Para escrever de novo</h2>
     <div class="list">${learned.length ? learned.map(([hz, py, pt], i) => `<button class="row" data-w="${i}"><span class="hz">${esc(hz)}</span><span class="grow"><span class="py">${esc(py)}</span><div class="sub">${esc(pt)}</div></span><span class="chev">${ICON.chev}</span></button>`).reverse().join('') : '<div class="empty"><b>Nenhuma palavra ainda</b>Comece pela primeira: 你, você.</div>'}</div>`;
@@ -1145,7 +1145,7 @@ function startSession(mode, opts = {}) {
     : mode === 'read' ? opts.lang
     : mode === 'hard' ? ((hardDue()[0] || {}).lang || 'en')
     : ['shadow', 'shadow-one'].includes(mode) ? 'en'
-    : ['tones', 'learn', 'write', 'phrases', 'ear', 'toneSpeak', 'pieces'].includes(mode) ? 'zh' : langOfDay();
+    : ['tones', 'learn', 'write', 'phrases', 'ear', 'toneSpeak', 'pieces', 'memory'].includes(mode) ? 'zh' : langOfDay();
   const steps = [];
   if (mode === 'daily' || mode === 'review') {
     const due = dueCards(15);
@@ -1168,6 +1168,7 @@ function startSession(mode, opts = {}) {
   if (mode === 'ear') steps.push({ kind: 'ear', lvl: opts.lvl != null ? opts.lvl : earLevel() });
   if (mode === 'toneSpeak') steps.push({ kind: 'toneSpeak' });
   if (mode === 'pieces') steps.push({ kind: 'pieces' });
+  if (mode === 'memory') steps.push({ kind: 'memory' });
   if (mode === 'learn') steps.push({ kind: 'learn', n: Math.max(1, Math.min(opts.n || 1, HSK1.length - load().zhNext)) });
   if (mode === 'write') (opts.words || [opts.word]).forEach(word => steps.push({ kind: 'write', word }));
   if (mode === 'chat') steps.push({ kind: 'chat', lang: opts.lang, topic: opts.topic, scenario: opts.scenario });
@@ -1237,7 +1238,7 @@ function showStep() {
   const step = S.steps[S.i];
   const body = $('#s-body');
   body.innerHTML = '';
-  ({ review: stepReview, tones: stepTones, learn: stepLearn, write: stepWrite, shadow: stepShadow, phrases: stepPhrases, diary: stepDiary, checkpoint: stepCheckpoint, done: stepDone, chat: stepVoice, chattext: stepChat, read: stepRead, hard: stepHard, listen: stepListen, mono: stepMono, drill: stepDrill, vocab: stepVocab, build: stepBuild, test: stepTest, themeListen: stepThemeListen, themeMark: stepThemeMark, quick: stepQuick, mistakes: stepMistakes, ear: stepEar, toneSpeak: stepToneSpeak, pieces: stepPieces })[step.kind](body, step);
+  ({ review: stepReview, tones: stepTones, learn: stepLearn, write: stepWrite, shadow: stepShadow, phrases: stepPhrases, diary: stepDiary, checkpoint: stepCheckpoint, done: stepDone, chat: stepVoice, chattext: stepChat, read: stepRead, hard: stepHard, listen: stepListen, mono: stepMono, drill: stepDrill, vocab: stepVocab, build: stepBuild, test: stepTest, themeListen: stepThemeListen, themeMark: stepThemeMark, quick: stepQuick, mistakes: stepMistakes, ear: stepEar, toneSpeak: stepToneSpeak, pieces: stepPieces, memory: stepMemory })[step.kind](body, step);
   body.scrollTop = 0;
 }
 
@@ -2125,6 +2126,64 @@ const TONE_TIP = {
   3: 'No 3º tom a voz desce bem baixo e depois sobe um pouquinho, como um "ah, é?" desconfiado.',
   4: 'No 4º tom a voz cai forte e rápido, como dar uma ordem: "Já!".',
 };
+
+// ================================================================ jogo da memória (mandarim)
+// Pares: caractere de um lado, desenho + significado do outro. Só com o que ela já aprendeu.
+const WORD_EMOJI = { '你': '👉', '好': '👍', '我': '🙋', '是': '✅', '不': '🚫', '很': '💯', '谢谢': '🙏', '再见': '👋', '吗': '❓', '他': '👨', '她': '👩', '我们': '👫', '人': '🧍', '叫': '📣', '什么': '🤷', '名字': '🏷️', '一': '1️⃣', '二': '2️⃣', '三': '3️⃣', '四': '4️⃣', '五': '5️⃣', '六': '6️⃣', '七': '7️⃣', '八': '8️⃣', '九': '9️⃣', '十': '🔟', '对不起': '🙇', '没关系': '👌', '不客气': '😊', '喜欢': '😍', '爱': '❤️', '有': '🤲', '没有': '🙅', '这': '👇', '那': '👉', '哪': '🤔', '哪儿': '📍', '谁': '🕵️', '在': '📍', '家': '🏠', '妈妈': '👩', '爸爸': '👨', '朋友': '🤝', '老师': '👩‍🏫', '学生': '🧑‍🎓', '中国': '🇨🇳', '汉语': '🀄', '说': '🗣️', '听': '👂', '看': '👀', '读': '📖', '写': '✍️', '字': '🔤', '学习': '📚', '吃': '🍽️', '喝': '🥤', '茶': '🍵', '水': '💧', '米饭': '🍚', '菜': '🥬', '水果': '🍎', '苹果': '🍏', '想': '💭', '去': '🚶‍♀️', '来': '🏃‍♀️', '回': '🔙', '做': '🛠️', '工作': '💼', '会': '🧠', '能': '💪' };
+function memoryPool() {
+  const s = load();
+  const words = HSK1.slice(0, s.zhNext).map(w => ({ hz: w[0], py: w[1], m: w[2], e: WORD_EMOJI[w[0]] || '' }));
+  const pcs = piecesTaught().filter(p => PIECES[p] && !words.some(w => w.hz === p)).map(p => ({ hz: p, py: '', m: PIECES[p].m, e: PIECES[p].e, piece: true }));
+  return [...words, ...pcs];
+}
+function stepMemory(body, step) {
+  document.getElementById('session').dataset.lang = 'zh';
+  const pool = memoryPool();
+  const pairsN = Math.min(pool.length, step.pairs || (load().memWins >= 3 ? 6 : 4));
+  if (pairsN < 3) { body.innerHTML = `<div class="empty" style="margin-top:30px"><b>Falta um pouquinho</b>O jogo da memória usa o que você já aprendeu. Aprenda 3 palavras ou faça a aula das peças, e volte aqui.</div><div class="s-actions"><button class="btn lang" id="nx">Voltar</button></div>`; $('#nx').onclick = () => next(); return; }
+  // as que ela mais precisa primeiro: palavras recentes e peças, misturadas
+  const pick = shuffle([...pool.slice(-Math.max(pairsN, 8))]).slice(0, pairsN);
+  prefetchAudio(pick.map(x => [x.hz, 'zh']));
+  const cards = shuffle(pick.flatMap((x, i) => [{ id: i, side: 'hz', x }, { id: i, side: 'pic', x }]));
+  let open = [], found = new Set(), moves = 0, lock = false;
+  const t0 = Date.now();
+  body.innerHTML = `<div class="s-kicker">Jogo da memória</div><h2 class="one-line">Ache os pares</h2>
+    <p class="muted small">Caractere de um lado, desenho do outro. Quando achar o par, ouça a palavra.</p>
+    <div class="mem-stats"><span id="mm">0 jogadas</span><span id="mf">0 de ${pairsN} pares</span></div>
+    <div class="mem-grid${pairsN > 4 ? ' six' : ''}">${cards.map((c, i) => `<button class="mem" data-c="${i}" aria-label="Carta ${i + 1}"><span class="mem-in"><span class="mem-back">字</span><span class="mem-front">${c.side === 'hz' ? `<b class="mem-hz">${esc(c.x.hz)}</b>` : `<span class="mem-e">${c.x.e || '•'}</span><small>${esc(c.x.m)}</small>`}</span></span></button>`).join('')}</div>
+    <div id="mmsg" class="mem-msg" aria-live="polite"></div>`;
+  const el = i => body.querySelector(`[data-c="${i}"]`);
+  $$('[data-c]', body).forEach(b => b.onclick = () => {
+    const i = +b.dataset.c, c = cards[i];
+    if (lock || found.has(c.id) || open.includes(i)) return;
+    b.classList.add('up'); open.push(i);
+    if (c.side === 'hz') speak(c.x.hz, 'zh');
+    if (open.length < 2) return;
+    moves++; $('#mm').textContent = `${moves} ${moves === 1 ? 'jogada' : 'jogadas'}`;
+    const [a, bb] = open.map(k => cards[k]);
+    if (a.id === bb.id) {
+      found.add(a.id); open.forEach(k => el(k).classList.add('match')); open = [];
+      $('#mf').textContent = `${found.size} de ${pairsN} pares`;
+      $('#mmsg').innerHTML = `<b class="mem-hz-s">${esc(a.x.hz)}</b> ${a.x.py ? `<span class="py">${esc(a.x.py)}</span>` : ''} = ${a.x.e} ${esc(a.x.m)}`;
+      speak(a.x.hz, 'zh');
+      if (found.size === pairsN) setTimeout(win, 900);
+    } else {
+      lock = true;
+      setTimeout(() => { open.forEach(k => el(k).classList.remove('up')); open = []; lock = false; }, 1100);
+    }
+  });
+  const win = () => {
+    const secs = Math.round((Date.now() - t0) / 1000);
+    const stars = moves <= pairsN + 2 ? 3 : moves <= pairsN * 2 ? 2 : 1;
+    update(s => { s.memWins = (s.memWins || 0) + 1; s.memBest = s.memBest || {}; const k = String(pairsN); if (!s.memBest[k] || moves < s.memBest[k]) s.memBest[k] = moves; });
+    const best = load().memBest[String(pairsN)];
+    body.insertAdjacentHTML('beforeend', `<div class="confetti" aria-hidden="true">${'🌸✨💜🎀⭐'.repeat(6).match(/./gu).map((c, i) => `<i style="left:${(i * 37) % 100}%;animation-delay:${(i % 10) * 0.08}s">${c}</i>`).join('')}</div>`);
+    $('#mmsg').innerHTML = `<div class="fb good"><b class="one-line">Você achou todos! ${'⭐'.repeat(stars)}</b><p class="small">${moves} jogadas em ${secs} segundos. Seu recorde com ${pairsN} pares: ${best} jogadas.</p></div>
+      <div class="two-btn" style="margin-top:10px"><button class="btn soft" id="again">Jogar de novo</button><button class="btn lang" id="nx">Concluir</button></div>`;
+    $('#again').onclick = () => stepMemory(body, step);
+    $('#nx').onclick = () => next();
+  };
+}
 // ================================================================ tema da semana
 const daysBetween = (a, b) => Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5);
 function themeNow() {

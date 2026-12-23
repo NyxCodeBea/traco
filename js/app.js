@@ -14,7 +14,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '2.5.0';
+const APP_VERSION = '2.5.1';
 const NEW_ZH_PER_SESSION = 2;
 const NEW_ZH_PER_DAY = 5;
 const LANG_NAME = { zh: 'mandarim', en: 'inglês' };
@@ -308,7 +308,7 @@ function enDiaryTab(sub) {
   sub.innerHTML = `
     <h2 class="section-title" style="margin-top:0">Escrever passo a passo</h2>
     <div class="list">
-      <button class="row" id="wb1"><span class="grow"><span class="title">1. Montar frases</span><div class="sub">Você vê a frase em português e monta em inglês com peças. Para começar.</div></span><span style="color:var(--lang)">›</span></button>
+      <button class="row" id="wb1"><span class="grow"><span class="title">1. Montar frases</span><div class="sub">Você vê a frase em português e arrasta as palavras dela para a ordem certa. Só com o que você já estudou.</div></span><span style="color:var(--lang)">›</span></button>
       <button class="row" id="wb2"><span class="grow"><span class="title">2. Escrever traduzindo</span><div class="sub">Você escreve a frase em inglês, com dica se precisar.</div></span><span style="color:var(--lang)">›</span></button>
     </div>
     <h2 class="section-title">3. Diário livre</h2>
@@ -670,10 +670,10 @@ Responda só com JSON com estas chaves:
 
 // ---------------------------------------------------------------- leitura
 const ZH_DICT = (() => { const d = {}; HSK1.forEach(([h, p, m]) => { d[h] = [p, m]; }); return { ...d, ...ZH_EXTRA }; })();
-function saveEnWord(word, meaning, example, level) {
+function saveEnWord(word, meaning, example, level, examplePt) {
   const exists = load().enWords.find(w => w.word.toLowerCase() === word.toLowerCase());
   if (exists) return exists.id;
-  const w = { id: 'en-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), word, meaning, example: example || '', level: level || '' };
+  const w = { id: 'en-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), word, meaning, example: example || '', examplePt: examplePt || '', level: level || '', learned: new Date().toISOString() };
   update(s => { s.enWords.unshift(w); });
   addCard(w.id, 'en', w.id);
   return w.id;
@@ -1524,30 +1524,73 @@ function segZh(text) {
   }
   return out;
 }
+// Só frases com o que ela já estudou: palavras aprendidas, frases praticadas, curingas treinados
 function sentencePool(lang) {
-  if (lang === 'zh') return [...(load().zhMine || []), ...ZH_PHRASES, ...FILLERS_ZH].filter(p => p[0] && p[2]).map(p => ({ text: p[0], py: p[1], pt: p[2], tokens: segZh(p[0]) })).filter(x => x.tokens.length >= 2 && x.tokens.length <= 8);
-  return shadowPool().filter(p => p[1]).map(p => ({ text: p[0], pt: p[1], tokens: p[0].replace(/[.,!?;:]/g, '').split(/\s+/).filter(Boolean) })).filter(x => x.tokens.length >= 3 && x.tokens.length <= 9);
+  const s = load();
+  const seenAt = (key, t) => (s[key] || {})[t] || '';
+  const out = [];
+  if (lang === 'zh') {
+    const known = new Set(HSK1.slice(0, s.zhNext).map(w => w[0]));
+    const add = (p, when) => { const tokens = segZh(p[0]); if (tokens.length >= 2 && tokens.length <= 8) out.push({ text: p[0], py: p[1], pt: p[2], tokens, when }); };
+    (s.zhMine || []).forEach(p => add(p, '1'));
+    ZH_PHRASES.forEach(p => { const w = seenAt('zhPhraseSeen', p[0]); const allKnown = segZh(p[0]).every(t => known.has(t)); if (w || allKnown) add(p, w || '0'); });
+    FILLERS_ZH.forEach(p => { const w = seenAt('fillerSeen', p[0]); if (w) add(p, w); });
+  } else {
+    const tok = t => t.replace(/[.,!?;:"]/g, '').split(/\s+/).filter(Boolean);
+    const add = (text, pt, when) => { const tokens = tok(text); if (pt && tokens.length >= 2 && tokens.length <= 10) out.push({ text, pt, tokens, when }); };
+    s.enWords.forEach(w => { if (w.example && w.examplePt) add(w.example, w.examplePt, w.learned || '0'); });
+    s.customShadow.forEach(p => add(p[0], p[1], '1'));
+    EN_SHADOW.forEach(p => { const w = seenAt('shadowSeen', p[0]); if (w) add(p[0], p[1], w); });
+    FILLERS_EN.forEach(p => { const w = seenAt('fillerSeen', p[0]); if (w) add(p[0], p[1], w); });
+  }
+  const uniq = [...new Map(out.map(x => [x.text, x])).values()];
+  return uniq;
 }
 function pickSentences(lang, n) {
-  const pool = sentencePool(lang); const seen = load().buildSeen || {};
-  return pool.sort((a, b) => String(seen[a.text] || '').localeCompare(String(seen[b.text] || '')) || Math.random() - .5).slice(0, n);
+  const s = load(); const today = dayKey();
+  // frases ficam maiores conforme ela acerta: começa com até 4 peças e cresce 1 a cada 5 acertos
+  const maxLen = 4 + Math.floor(((s.buildRight || {})[lang] || 0) / 5);
+  const pool = sentencePool(lang);
+  const fits = pool.filter(x => x.tokens.length <= maxLen);
+  const use = fits.length >= Math.min(n, pool.length) ? fits : pool.sort((a, b) => a.tokens.length - b.tokens.length).slice(0, n);
+  const seen = s.buildSeen || {};
+  return use.sort((a, b) => (String(b.when).startsWith(today) - String(a.when).startsWith(today)) || String(seen[a.text] || '').localeCompare(String(seen[b.text] || '')) || a.tokens.length - b.tokens.length).slice(0, n);
 }
 const normEn = t => t.toLowerCase().replace(/[’`]/g, "'").replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim();
 const shuffled = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
 
 // Montar a frase com peças (para quem ainda não sabe escrever sozinha)
 function buildWidget(holder, item, lang, onDone) {
-  const extra = shuffled(sentencePool(lang).filter(x => x.text !== item.text).flatMap(x => x.tokens).filter(t => !item.tokens.includes(t))).slice(0, 2);
-  const tiles = shuffled([...item.tokens, ...extra].map((t, i) => ({ t, i })));
+  const tiles = shuffled(item.tokens.map((t, i) => ({ t, i })));
+  if (tiles.length > 1 && tiles.every((x, k) => x.i === k)) tiles.push(tiles.shift());
   const built = [];
   const zh = lang === 'zh';
+  prefetchAudio([[item.text, lang], ...item.tokens.map(t => [t, lang])]);
+  const say = t => { try { speak(t, lang, zh ? 0.85 : 1); } catch {} };
   const draw = () => {
     holder.innerHTML = `<p class="build-pt">${esc(item.pt)}</p>
-      <div class="build-line${zh ? ' zh' : ''}" id="bl">${built.length ? built.map((x, k) => `<button class="tile on" data-b="${k}">${esc(x.t)}</button>`).join('') : '<span class="muted small">Toque nas peças na ordem certa</span>'}</div>
+      <div class="build-line${zh ? ' zh' : ''}" id="bl">${built.length ? built.map((x, k) => `<button class="tile on" data-b="${k}">${esc(x.t)}</button>`).join('') : '<span class="muted small">Arraste ou toque nas palavras na ordem certa</span>'}</div>
       <div class="build-bank${zh ? ' zh' : ''}">${tiles.map(x => `<button class="tile" data-t="${x.i}" ${built.includes(x) ? 'disabled' : ''}>${esc(x.t)}</button>`).join('')}</div>
+      <p class="muted small" style="margin:-4px 0 12px">Toque para ouvir e colocar. Toque na frase de cima para tirar.</p>
       <div id="bfb" aria-live="polite"></div>
-      <button class="btn lang" id="bok" ${built.length ? '' : 'disabled'}>Conferir</button>`;
-    $$('[data-t]', holder).forEach(b => b.onclick = () => { built.push(tiles.find(x => x.i === +b.dataset.t)); draw(); });
+      <button class="btn lang" id="bok" ${built.length === tiles.length ? '' : 'disabled'}>Conferir</button>`;
+    const line = $('#bl', holder);
+    $$('[data-t]', holder).forEach(el => {
+      const x = tiles.find(y => y.i === +el.dataset.t);
+      let start = null, ghost = null;
+      el.addEventListener('pointerdown', e => { if (el.disabled) return; start = [e.clientX, e.clientY]; el.setPointerCapture(e.pointerId); });
+      el.addEventListener('pointermove', e => {
+        if (!start) return;
+        if (!ghost && Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 8) { ghost = el.cloneNode(true); ghost.className = 'tile ghost'; document.body.appendChild(ghost); el.style.opacity = '.3'; }
+        if (ghost) { ghost.style.left = (e.clientX - ghost.offsetWidth / 2) + 'px'; ghost.style.top = (e.clientY - ghost.offsetHeight / 2) + 'px'; }
+      });
+      el.addEventListener('pointerup', e => {
+        if (!start) return; start = null;
+        if (ghost) { ghost.remove(); ghost = null; el.style.opacity = ''; const r = line.getBoundingClientRect(); if (e.clientY < r.bottom + 30 && e.clientY > r.top - 30) { built.push(x); say(x.t); draw(); } return; }
+        built.push(x); say(x.t); draw();
+      });
+      el.addEventListener('pointercancel', () => { start = null; if (ghost) { ghost.remove(); ghost = null; el.style.opacity = ''; } });
+    });
     $$('[data-b]', holder).forEach(b => b.onclick = () => { built.splice(+b.dataset.b, 1); draw(); });
     $('#bok', holder).onclick = () => {
       const got = built.map(x => x.t).join(zh ? '' : ' '), want = item.tokens.join(zh ? '' : ' ');
@@ -1555,11 +1598,16 @@ function buildWidget(holder, item, lang, onDone) {
       $('#bfb', holder).innerHTML = `<div class="fb ${ok ? 'good' : 'bad'}"><b>${ok ? 'Certo!' : 'Quase. A frase certa é:'}</b><p class="fx-c"${zh ? ' style="font-family:var(--hanzi)"' : ''}>${esc(item.text)}</p>${item.py ? `<p class="py small">${esc(item.py)}</p>` : ''}<button class="btn soft small-btn" id="bsay" style="width:100%;margin-top:8px">Ouvir a frase</button></div>`;
       $('#bsay', holder).onclick = e => sayBtn(e.currentTarget, item.text, lang, zh ? 0.85 : 1);
       sayBtn($('#bsay', holder), item.text, lang, zh ? 0.85 : 1);
+      if (ok) update(s => { s.buildRight = s.buildRight || {}; s.buildRight[lang] = (s.buildRight[lang] || 0) + 1; });
       $('#bok', holder).textContent = 'Continuar'; $('#bok', holder).onclick = () => onDone(ok);
       $$('.tile', holder).forEach(t => t.disabled = true);
     };
   };
   draw();
+}
+function emptyBuild(body, lang) {
+  body.innerHTML = `<div class="empty" style="margin-top:30px"><b>Ainda não tem frases suas para montar</b>${lang === 'zh' ? 'Aprenda palavras em Escrever ou treine Frases. As frases para montar usam só o que você já estudou.' : 'Aprenda palavras em Palavras → Vocabulário por nível ou faça um Shadowing. As frases para montar usam só o que você já estudou.'}</div><div class="s-actions"><button class="btn lang" id="nx">Voltar</button></div>`;
+  $('#nx').onclick = () => next();
 }
 // Traduzir escrevendo (nível intermediário): português -> idioma, com dica
 function typeWidget(holder, item, lang, onDone) {
@@ -1574,7 +1622,7 @@ function typeWidget(holder, item, lang, onDone) {
     let ok = lang === 'zh' ? v.replace(/\s/g, '') === item.text.replace(/[。！？，\s]/g, '') : normEn(v) === normEn(item.text), note = '';
     if (!ok && geminiKey()) {
       $('#tfb', holder).innerHTML = '<p class="muted small">Conferindo...</p>';
-      try { const j = await geminiChat(`You check a Brazilian learner's ${lang === 'zh' ? 'Mandarin' : 'British English'} translation. Accept it if it is correct and natural, even if different from the model answer. Return ONLY JSON: {"ok": boolean, "correct": "the best correct version (close to her words)", "note": "explicação curtíssima em português do erro, ou vazio"}`, [{ role: 'user', text: `Portuguese: ${item.pt}\nModel answer: ${item.text}\nHer answer: ${v}` }]); ok = !!j.ok; note = j.note || ''; if (j.correct) item = { ...item, shown: j.correct }; } catch {}
+      try { const j = await Promise.race([new Promise((_, rej) => setTimeout(() => rej(new Error('demorou')), 8000)), geminiChat(`You check a Brazilian learner's ${lang === 'zh' ? 'Mandarin' : 'British English'} translation. Accept it if it is correct and natural, even if different from the model answer. Return ONLY JSON: {"ok": boolean, "correct": "the best correct version (close to her words)", "note": "explicação curtíssima em português do erro, ou vazio"}`, [{ role: 'user', text: `Portuguese: ${item.pt}\nModel answer: ${item.text}\nHer answer: ${v}` }])]); ok = !!j.ok; note = j.note || ''; if (j.correct) item = { ...item, shown: j.correct }; } catch {}
     }
     $('#tfb', holder).innerHTML = `<div class="fb ${ok ? 'good' : 'bad'}"><b>${ok ? 'Certo!' : 'Ainda não. O certo é:'}</b>${ok ? '' : `<p class="fx-c">${esc(item.shown || item.text)}</p>`}${note ? `<p class="small">${esc(note)}</p>` : ''}</div>`;
     sayBtn($('#tok', holder), item.text, lang);
@@ -1583,6 +1631,7 @@ function typeWidget(holder, item, lang, onDone) {
 }
 function stepBuild(body, step) {
   let k = 0, right = 0; const lang = step.lang; document.getElementById('session').dataset.lang = lang;
+  if (!step.items.length) return emptyBuild(body, lang);
   const show = () => {
     if (k >= step.items.length) { toast(`${right} de ${step.items.length} certas`); return next(); }
     const it = step.items[k];
@@ -1651,7 +1700,7 @@ function testItems(lang) {
     pool.slice(0, 4).forEach(w => items.push({ type: 'listen', skill: 'escuta', say: w[0], q: 'O que você ouviu?', answer: w[2], options: opts(w[2], learned.map(x => x[2])) }));
     pool.slice(4, 7).forEach(w => items.push({ type: 'choose', skill: 'leitura', show: w[0], q: 'O que significa?', answer: w[2], options: opts(w[2], learned.map(x => x[2])) }));
     pool.slice(7, 10).forEach(w => items.push({ type: 'speak', skill: 'fala', show: w[0], sub: w[1], target: w[0] }));
-    pickSentences('zh', 2).forEach(x => items.push({ type: 'build', skill: 'escrita', item: x }));
+    pickSentences('zh', 3).forEach(x => items.push({ type: 'build', skill: 'escrita', item: x }));
     shuffled(TONE_SETS.flat()).slice(0, 2).forEach(([hz, py, tone]) => items.push({ type: 'choose', skill: 'escuta', say: hz, q: 'Qual tom?', answer: TONE_INFO[tone].name, options: [1, 2, 3, 4].map(t => TONE_INFO[t].name) }));
   } else {
     const words = load().enWords.filter(w => w.meaning).slice(0, 30);
@@ -1660,7 +1709,7 @@ function testItems(lang) {
     const opts = (ans, all) => shuffled([ans, ...shuffled([...new Set(all)].filter(x => x !== ans)).slice(0, 2)]);
     const phr = pickSentences('en', 7);
     (ws.length >= 4 ? ws.slice(0, 4).map(w => [w.word, w.meaning]) : phr.slice(0, 4).map(x => [x.text, x.pt])).forEach(([say, pt]) => items.push({ type: 'listen', skill: 'escuta', say, q: 'O que você ouviu?', answer: pt, options: opts(pt, meanings) }));
-    (ws.length >= 7 ? ws.slice(4, 7).map(w => ({ text: w.word, pt: w.meaning, tokens: w.word.split(/\s+/) })) : phr.slice(4, 7)).forEach(x => items.push({ type: 'type', skill: 'escrita', item: x }));
+    pickSentences('en', 3).forEach(x => items.push({ type: 'build', skill: 'escrita', item: x }));
     phr.slice(0, 3).forEach(x => items.push({ type: 'speak', skill: 'fala', pt: x.pt, target: x.text }));
     const t = shuffled(EN_READING)[0];
     items.push({ type: 'read', skill: 'leitura', text: t.text.slice(0, 2).join(' ') });
@@ -1737,7 +1786,7 @@ function stepVocab(body, step) {
     practiceBlock($('#pb'), { text: x.word, lang: 'en', sub: `<p class="shadow-pt" style="font-size:20px;color:var(--ink);font-weight:700">${esc(x.pt)}</p>` });
     sayBtn($('#p-say'), x.word, 'en');
     const ex = $('#exp'); if (ex) ex.onclick = e => sayBtn(e.currentTarget, x.example, 'en');
-    $('#nx').onclick = () => { saveEnWord(x.word, x.pt, x.example, step.level); k++; show(); };
+    $('#nx').onclick = () => { saveEnWord(x.word, x.pt, x.example, step.level, x.example_pt); k++; show(); };
   };
   show();
 }

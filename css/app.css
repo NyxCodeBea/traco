@@ -406,3 +406,5 @@ p { margin: 0; }
 .rs-btn{width:100%;display:flex;align-items:center;justify-content:center;gap:8px}
 .rs-btn svg{width:20px;height:20px;flex:none}
 .rs-btn.live{background:var(--rose,#e06c8f)}
+.tile{touch-action:none;user-select:none;-webkit-user-select:none}
+.tile.ghost{position:fixed;z-index:999;pointer-events:none;box-shadow:0 8px 20px rgba(60,40,120,.25);transform:scale(1.08)}

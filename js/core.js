@@ -482,7 +482,7 @@ export class Recorder {
     this.rec.ondataavailable = e => e.data && e.data.size && this.chunks.push(e.data);
     // se o iPhone parar a gravação sozinho, guarda o que já foi gravado
     this.rec.onstop = () => { if (recActive) { this.cut = true; this.finish(); } };
-    this.rec.start(250);
+    this.rec.start();
     recActive = true;
     this.t0 = Date.now();
   }
@@ -491,6 +491,7 @@ export class Recorder {
     this.release();
     if (this.chunks.length) {
       this.blob = new Blob(this.chunks, { type: (this.rec && this.rec.mimeType) || 'audio/mp4' });
+      this.blob.recSecs = (Date.now() - (this.t0 || Date.now())) / 1000;
       this.url = URL.createObjectURL(this.blob);
     }
   }

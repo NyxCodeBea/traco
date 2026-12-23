@@ -1,8 +1,10 @@
 // Busca sempre a versão nova quando há internet; sem internet, usa a cópia guardada.
-const VERSION = 'traco-v27';
+const VERSION = 'traco-v28';
 self.addEventListener('install', e => { self.skipWaiting(); });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  // Apaga só as versões antigas do próprio Traço (nomes 'traco-v...').
+  // Outros apps no mesmo endereço (nyxcodebea.github.io) guardam caches com outros nomes e ficam intactos.
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => /^traco-v\d+$/.test(k) && k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
   const req = e.request;
@@ -13,6 +15,6 @@ self.addEventListener('fetch', e => {
     fetch(req, { cache: 'no-cache' }).then(res => {
       if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
       return res;
-    }).catch(() => caches.match(req).then(hit => hit || caches.match('index.html')))
+    }).catch(() => caches.open(VERSION).then(c => c.match(req).then(hit => hit || c.match('index.html'))))
   );
 });

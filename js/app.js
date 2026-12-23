@@ -14,7 +14,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '2.6.3';
+const APP_VERSION = '2.7.0';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -607,7 +607,7 @@ function viewProgress(main) {
   const tsnd = async (t, l, b) => { const m = $('#smsg', main); m.textContent = 'Tocando...'; await sayBtn(b, t, l); m.textContent = core.lastVoice === 'gemini' ? 'Tocou com a voz do Gemini.' : 'Tocou com a voz do iPhone. Se não ouviu, confira o modo silencioso.'; };
   const adl = $('#adl', main);
   if (adl) {
-    const items = allAudioItems();
+    const items = audioItemsAll();
     const show = (n, t) => { if (!$('#acount', main)) return; $('#acount', main).textContent = `${n} de ${t} áudios no iPhone`; $('#abar', main).style.width = Math.round(100 * n / t) + '%'; };
     core.audioCount(items).then(n => { show(n, items.length); if (n >= items.length) { adl.textContent = 'Todos os áudios baixados'; adl.disabled = true; } });
     let running = false, stop = false;
@@ -1566,11 +1566,11 @@ function todayAudioItems() {
   ];
   return items.filter(([t]) => t).filter((x, i, a) => a.findIndex(y => y[0] === x[0] && y[1] === x[1]) === i);
 }
+function audioItemsAll() { return [...todayAudioItems(), ...allAudioItems()].filter((x, i, a) => a.findIndex(y => y[0] === x[0] && y[1] === x[1]) === i); }
 const autoDl = { running: false, done: 0, total: 0, missing: 0, manual: false };
 async function autoDownload() {
   if (autoDl.running || !navigator.onLine) return;
-  const first = todayAudioItems();
-  const all = [...first, ...allAudioItems()].filter((x, i, a) => a.findIndex(y => y[0] === x[0] && y[1] === x[1]) === i);
+  const all = audioItemsAll();
   autoDl.running = true; autoDl.total = all.length; autoDl.done = 0; autoDl.missing = 0;
   for (const [text, lang] of all) {
     if (await core.hasAudio(text, lang)) { autoDl.done++; continue; }

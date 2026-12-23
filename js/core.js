@@ -350,6 +350,21 @@ const inflight = new Map();
 let lastTtsError = '';
 // palavras curtas ganharam chave nova (v5): os áudios antigos podiam ter uma frase inventada
 const ak = (text, lang) => (isShort(text, lang) ? 'mp3w5|' : lang === 'en' ? 'mp3gb3|' : 'mp3v3|') + lang + '|' + text;
+// pacote de áudios pronto, publicado junto com o app (pasta audio/): baixa direto, sem gerar nada
+let packIdx = null;
+async function packGet(k) {
+  try {
+    if (!packIdx) packIdx = fetch(new URL('../audio/index.json', import.meta.url)).then(r => r.ok ? r.json() : []).then(a => new Set(a)).catch(() => new Set());
+    const set = await packIdx;
+    const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(k));
+    const name = [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('');
+    if (!set.has(name)) return null;
+    const r = await fetch(new URL(`../audio/${name}.mp3`, import.meta.url)); if (!r.ok) return null;
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    let str = ''; for (let i = 0; i < bytes.length; i += 8192) str += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+    return btoa(str);
+  } catch { return null; }
+}
 export async function hasAudio(text, lang) { return !!(await cacheGet(ak(text, lang))); }
 export async function geminiAudio(text, lang) {
   const k = ak(text, lang);
@@ -358,6 +373,8 @@ export async function geminiAudio(text, lang) {
   if (inflight.has(k)) return inflight.get(k);
   const job = (async () => {
     try {
+      const pk = await packGet(k);
+      if (pk) { await cachePut(k, pk); slog('áudio veio do pacote do app'); return pk; }
       if (audioCloud.get) {
         const c = await audioCloud.get(k).catch(() => null);
         if (c) { await cachePut(k, c); slog('áudio veio da nuvem'); return c; }

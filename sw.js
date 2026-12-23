@@ -1,5 +1,5 @@
 // Busca sempre a versão nova quando há internet; sem internet, usa a cópia guardada.
-const VERSION = 'traco-v30';
+const VERSION = 'traco-v31';
 self.addEventListener('install', e => { self.skipWaiting(); });
 self.addEventListener('activate', e => {
   // Apaga só as versões antigas do próprio Traço (nomes 'traco-v...').
@@ -11,6 +11,8 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   // modelos de IA (pasta hf/) já ficam guardados pela própria biblioteca: não duplicar aqui
   if (new URL(req.url).pathname.includes('/hf/')) return;
+  // o pacote de áudios já fica guardado pelo próprio app: não duplicar aqui
+  if (/\/audio\/[0-9a-f]{64}\.mp3$/.test(new URL(req.url).pathname)) return;
   e.respondWith(
     fetch(req, { cache: 'no-cache' }).then(res => {
       if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }

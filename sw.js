@@ -1,5 +1,5 @@
 // Busca sempre a versão nova quando há internet; sem internet, usa a cópia guardada.
-const VERSION = 'traco-v31';
+const VERSION = 'traco-v32';
 self.addEventListener('install', e => { self.skipWaiting(); });
 self.addEventListener('activate', e => {
   // Apaga só as versões antigas do próprio Traço (nomes 'traco-v...').

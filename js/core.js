@@ -98,7 +98,19 @@ export function dueCards(limit = 15, now = new Date()) {
 export function dueCount(now = new Date()) {
   return Object.values(load().cards).filter(c => new Date(c.fsrs.due) <= now).length;
 }
+// acertos recentes (últimos 40), para deixar a dificuldade na medida: nem fácil demais, nem difícil demais
+export function trackAcc(ok) { update(s => { s.acc = [...(s.acc || []), ok ? 1 : 0].slice(-40); }); }
+export function pace() {
+  const a = load().acc || [];
+  const rate = a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+  // começo: devagar. Só acelera com bastante treino e muito acerto.
+  if (rate == null || a.length < 15) return { rate, n: a.length, mode: 'começo', label: 'Começando devagar', zhNew: 3, enVocab: 3, tip: 'No começo, poucas coisas novas por dia.' };
+  if (rate < 0.6) return { rate, n: a.length, mode: 'devagar', label: 'Mais devagar', zhNew: 3, enVocab: 3, tip: 'Você está errando bastante: o app segura as coisas novas e revisa mais.' };
+  if (rate > 0.8 && a.length >= 30) return { rate, n: a.length, mode: 'acelerar', label: 'Pode acelerar um pouco', zhNew: 4, enVocab: 5, tip: 'Está fácil: entra um pouco mais de coisa nova.' };
+  return { rate, n: a.length, mode: 'medida', label: 'Na medida', zhNew: 3, enVocab: 4, tip: 'Você acerta entre 60% e 80%: é o ponto em que mais se aprende.' };
+}
 export function grade(id, rating) {
+  trackAcc(rating !== RATING.again);
   update(s => {
     const item = s.cards[id];
     if (!item) return;

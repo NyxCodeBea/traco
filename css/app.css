@@ -470,3 +470,14 @@ a.btn,a.chip{text-decoration:none;display:flex;align-items:center;justify-conten
 .rule{display:grid;grid-template-columns:28px 1fr;gap:10px;align-items:start}
 .rule-n{width:28px;height:28px;border-radius:50%;background:#EAE2F9;color:var(--lav);font-weight:800;display:grid;place-items:center;font-size:.85rem}
 .rule b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.write-level{text-align:center;font-size:.88rem;margin:10px 0 0;color:var(--muted)} .write-level b{color:var(--lav)}
+.theme-row.today{background:color-mix(in srgb,var(--lang) 7%,#fff)}
+.t-day{width:30px;height:30px;flex:none;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:.85rem;background:#EAE2F9;color:var(--lav)}
+.t-day.ok{background:var(--lav);color:#fff}
+.listen-big{text-align:center;font-size:1.6rem;margin-top:18px;line-height:1.3}
+.listen-pt{text-align:center;color:var(--muted);font-size:1.05rem;margin-top:6px}
+.quick-timer{position:relative;height:30px;border-radius:15px;background:#EAE2F9;overflow:hidden;margin:6px 0 12px}
+.quick-timer i{position:absolute;inset:0 auto 0 0;background:color-mix(in srgb,var(--lang) 45%,#fff);transition:width 1s linear}
+.quick-timer span{position:relative;display:block;text-align:center;line-height:30px;font-weight:800;color:var(--ink)}
+.row.mist s{display:block}
+.row .round.small{width:42px;height:42px;flex:none}

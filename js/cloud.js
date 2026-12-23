@@ -115,6 +115,11 @@ export function merge(a, b) {
   const byId = new Map(); [...(b.myReads || []), ...(a.myReads || [])].forEach(r => byId.set(r.id, r)); o.myReads = [...byId.values()].sort((x, y) => y.id.localeCompare(x.id));
   const zm = new Map(); [...(a.zhMine || []), ...(b.zhMine || [])].forEach(p => { if (!zm.has(p[0])) zm.set(p[0], p); }); o.zhMine = [...zm.values()];
   o.monoLog = { ...(b.monoLog || {}), ...(a.monoLog || {}) }; o.diaryFix = { ...(b.diaryFix || {}), ...(a.diaryFix || {}) };
+  // listas e mapas novos: juntar os dois lados sem perder nada
+  o.enKnown = [...new Set([...(a.enKnown || []), ...(b.enKnown || [])])];
+  o.writeLvl = { ...(b.writeLvl || {}) };
+  for (const k in (a.writeLvl || {})) { const x = a.writeLvl[k], y = o.writeLvl[k]; o.writeLvl[k] = !y || String(x.day || '') >= String(y.day || '') ? x : y; }
+  for (const k of ['mistakes', 'tests', 'readAloud']) { const m = new Map(); [...(b[k] || []), ...(a[k] || [])].forEach(x => m.set(x.id || x.date, x)); o[k] = [...m.values()].sort((x, y) => String(y.date || y.id).localeCompare(String(x.date || x.id))).slice(0, 300); }
   o.hardWords = { ...(b.hardWords || {}) };
   for (const k in (a.hardWords || {})) { const x = a.hardWords[k], y = o.hardWords[k]; o.hardWords[k] = !y || String(x.last || '') >= String(y.last || '') ? x : y; }
   return o;

@@ -511,3 +511,4 @@ a.btn,a.chip{text-decoration:none;display:flex;align-items:center;justify-conten
 .lesson-piece{display:flex;justify-content:center;align-items:center;gap:18px;margin:18px 0 6px}
 .lp-hz{font-family:var(--hanzi);font-size:4.5rem;line-height:1;color:var(--ink)}
 .lp-emoji{font-size:3.2rem}
+.tile.loading{animation:tilePulse 1s ease-in-out infinite}@keyframes tilePulse{50%{background:color-mix(in srgb,var(--lang) 25%,#fff)}}@media (prefers-reduced-motion:reduce){.tile.loading{animation:none;outline:2px dashed var(--lang)}}

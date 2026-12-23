@@ -20,7 +20,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '3.1.1';
+const APP_VERSION = '3.1.2';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -2370,7 +2370,8 @@ function buildWidget(holder, item, lang, onDone) {
   const built = [];
   const zh = lang === 'zh';
   prefetchAudio([[item.text, lang], ...item.tokens.map(t => [t, lang])]);
-  const say = t => { try { speak(t, lang, zh ? 0.85 : 1); } catch {} };
+  // o cartão pisca enquanto o som carrega e toca (assim ela sabe que o toque pegou)
+  const say = t => { setTimeout(() => { const el = holder.querySelector(`[data-b="${built.length - 1}"]`); if (el) el.classList.add('loading'); Promise.resolve(speak(t, lang, 1)).catch(() => {}).finally(() => { if (el) el.classList.remove('loading'); }); }, 0); };
   const draw = () => {
     holder.innerHTML = `<p class="build-pt">${esc(item.pt)}</p>
       <div class="build-line${zh ? ' zh' : ''}" id="bl">${built.length ? built.map((x, k) => `<button class="tile on" data-b="${k}">${esc(x.t)}</button>`).join('') : '<span class="muted small">Arraste ou toque nas palavras na ordem certa</span>'}</div>
@@ -2390,8 +2391,8 @@ function buildWidget(holder, item, lang, onDone) {
       });
       el.addEventListener('pointerup', e => {
         if (!start) return; start = null;
-        if (ghost) { ghost.remove(); ghost = null; el.style.opacity = ''; const r = line.getBoundingClientRect(); if (e.clientY < r.bottom + 30 && e.clientY > r.top - 30) { built.push(x); say(x.t); draw(); } return; }
-        built.push(x); say(x.t); draw();
+        if (ghost) { ghost.remove(); ghost = null; el.style.opacity = ''; const r = line.getBoundingClientRect(); if (e.clientY < r.bottom + 30 && e.clientY > r.top - 30) { built.push(x); draw(); say(x.t); } return; }
+        built.push(x); draw(); say(x.t);
       });
       el.addEventListener('pointercancel', () => { start = null; if (ghost) { ghost.remove(); ghost = null; el.style.opacity = ''; } });
     });

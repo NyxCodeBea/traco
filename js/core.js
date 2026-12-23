@@ -360,7 +360,8 @@ export function ttsPrompt(text, lang) {
     return `# AUDIO PROFILE: Dictionary pronunciation recording\n### DIRECTOR'S NOTES\nSay ONLY the transcript, exactly once, then stop. It is a single ${lang === 'zh' ? 'Mandarin word' : 'English word'}. Do not add any other word, example, sentence or explanation.\nAccent: ${lang === 'zh' ? 'Standard Mandarin Chinese, clear tone.' : 'Standard Southern British English (RP).'}\n#### TRANSCRIPT\n${text}`;
   }
   const accent = lang === 'zh' ? 'Standard Mandarin Chinese (Putonghua), clear tones.' : 'Standard Southern British English (RP), as a London teacher.';
-  return `# AUDIO PROFILE: Language teacher\n### DIRECTOR'S NOTES\nStyle: Clear, calm and natural, for a student who is learning.\nPace: Natural, unhurried.\nAccent: ${accent}\nOnly read the transcript below. Never read these notes.\n#### TRANSCRIPT\n${text}`;
+  const pace = lang === 'zh' ? 'Slow and very clear, for an absolute beginner: a tiny pause between words, every tone clearly pronounced.' : 'Natural, unhurried.';
+  return `# AUDIO PROFILE: Language teacher\n### DIRECTOR'S NOTES\nStyle: Clear, calm and natural, for a student who is learning.\nPace: ${pace}\nAccent: ${accent}\nOnly read the transcript below. Never read these notes.\n#### TRANSCRIPT\n${text}`;
 }
 const inflight = new Map();
 let lastTtsError = '';
@@ -473,7 +474,9 @@ function playSrc(src, rate) {
     setTimeout(() => done(true), 30000);
   });
 }
+let speakSeq = 0;
 export function stopSpeaking() {
+  speakSeq++;
   if (current) { const c = current; current = null; c(false); }
   try { if (!player.paused) { player.pause(); player.currentTime = 0; } } catch {}
   try { if (window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel(); } catch {}
@@ -481,16 +484,20 @@ export function stopSpeaking() {
 export let lastVoice = '';
 export async function speak(text, lang, rate = 1) {
   if (!text || recActive) return;
-  if (lang === 'zh') rate = Math.max(0.5, rate * 0.85);
+  // mandarim mais lento: frase bem mais devagar, palavra solta um pouco
+  if (lang === 'zh') rate = Math.max(0.5, rate * (isShort(text, lang) ? 0.85 : 0.75));
   stopSpeaking();
+  const my = speakSeq;
   setAudioSession('playback');
   const cached = await cacheGet(ak(text, lang));
   if (cached || geminiKey() || (lang === 'en' && localVoice.make && localStorage.getItem('traco.localvoice') !== 'off') || (audioCloud.get && localStorage.getItem('traco.cloud'))) {
     const slow = setTimeout(() => document.dispatchEvent(new CustomEvent('traco:loading-audio')), 700);
     const mp3 = await geminiAudio(text, lang);
     clearTimeout(slow);
+    if (my !== speakSeq) return; // ela já tocou em outra coisa: não tocar este por cima
     if (mp3 && await playSrc('data:audio/mpeg;base64,' + mp3, rate)) { lastVoice = 'gemini'; return; }
   }
+  if (my !== speakSeq) return;
   lastVoice = 'sistema';
   await systemSpeak(text, lang, rate);
 }

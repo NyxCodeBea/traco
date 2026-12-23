@@ -14,7 +14,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '2.6.2';
+const APP_VERSION = '2.6.3';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -613,10 +613,10 @@ function viewProgress(main) {
     let running = false, stop = false;
     adl.onclick = async () => {
       if (running) { stop = true; adl.textContent = 'Parando...'; return; }
-      running = true; stop = false; adl.textContent = 'Parar download';
+      running = true; stop = false; adl.textContent = 'Parar download'; autoDl.manual = true;
       core.resetTts();
       const r = await core.downloadAll(items, show, () => stop);
-      running = false;
+      running = false; autoDl.manual = false;
       if (r.error) { adl.textContent = 'Continuar download'; $('#smsg', main).textContent = 'Parou em ' + r.done + ': ' + r.error; }
       else if (r.stopped) adl.textContent = 'Continuar download';
       else { adl.textContent = 'Todos os áudios baixados'; adl.disabled = true; toast('Pronto! Todos os áudios estão no iPhone.'); }
@@ -1566,7 +1566,7 @@ function todayAudioItems() {
   ];
   return items.filter(([t]) => t).filter((x, i, a) => a.findIndex(y => y[0] === x[0] && y[1] === x[1]) === i);
 }
-const autoDl = { running: false, done: 0, total: 0, missing: 0 };
+const autoDl = { running: false, done: 0, total: 0, missing: 0, manual: false };
 async function autoDownload() {
   if (autoDl.running || !navigator.onLine) return;
   const first = todayAudioItems();
@@ -1575,7 +1575,7 @@ async function autoDownload() {
   for (const [text, lang] of all) {
     if (await core.hasAudio(text, lang)) { autoDl.done++; continue; }
     // espera enquanto ela grava ou está ouvindo algo, para não disputar o aparelho
-    while (core.recActive || document.hidden) await new Promise(r => setTimeout(r, 1500));
+    while (core.recActive || document.hidden || autoDl.manual) await new Promise(r => setTimeout(r, 1500));
     if (lang === 'zh' && (!geminiKey() || core.ttsBlocked())) { autoDl.missing++; continue; }
     if (lang === 'en' && !geminiKey() && localStorage.getItem('traco.localvoice') === 'off') { autoDl.missing++; continue; }
     const r = await core.geminiAudio(text, lang).catch(() => null);

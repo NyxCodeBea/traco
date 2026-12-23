@@ -171,7 +171,7 @@ export async function compare(text, heard, lang) {
     if (missing.length) tips.push(`Não reconheci: ${missing.slice(0, 4).map(x => `${x.ch} (${x.mark})`).join(', ')}. Repita essas sílabas devagar.`);
     for (const [i, j] of toneErr.slice(0, 2)) tips.push(`${T[i].ch} é ${T[i].mark}, ${TONE[T[i].tone]}. Soou como ${H[j].mark}, ${TONE[H[j].tone]}.`);
     const missed = [...missing.map(x => x.ch), ...toneErr.map(([i]) => T[i].ch)];
-    return { ok: score >= 85 && !toneErr.length, score: Math.max(0, score), heard: heard + '  ·  ' + H.map(x => x.mark).join(' '), tips, missed };
+    return { ok: score >= 85 && !toneErr.length, score: Math.max(0, score), heard: heard + '  ·  ' + H.map(x => x.mark).join(' '), tips, missed, bases: missing.map(x => x.base) };
   }
   const T = words(text), H = words(heard);
   const pairs = align(T, H, (x, y) => x === y);

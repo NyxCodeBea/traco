@@ -6,6 +6,7 @@ import {
   exportBackup, importBackup, geminiKey, setGeminiKey, geminiChat, geminiSearchJson, geminiVideoJson, ytId, ytExists, geminiModel, gfetchExport, stopSpeaking, prefetchAudio,
 } from './core.js';
 import * as cloud from './cloud.js';
+import { ZH_SOUNDS, mouthSvg, soundsOf, soundById } from './mouth.js';
 import { checkPron, transcribe, pinyinText, compare, localVoiceOn, setLocalVoice, groqKey, setGroqKey, groqTranscribe } from './ai.js';
 import { LiveVoice, talkTurn, openingTurn, forgetLiveModel } from './voice.js';
 import * as core from './core.js';
@@ -14,7 +15,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '2.7.1';
+const APP_VERSION = '2.8.0';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -403,10 +404,11 @@ function enWordsTab(sub) {
 function viewMandarin(main) {
   const tab = subTab.mandarim;
   main.innerHTML = `<div class="screen-head"><h1>Mandarim</h1><p>Som primeiro, depois os caracteres.</p></div>
-    ${segHtml('mandarim', [['tons', 'Tons'], ['caracteres', 'Escrever'], ['frases', 'Frases'], ['leitura', 'Leitura'], ['conversa', 'Conversa']])}<div id="sub"></div>`;
+    ${segHtml('mandarim', [['tons', 'Tons'], ['sons', 'Sons'], ['caracteres', 'Escrever'], ['frases', 'Frases'], ['leitura', 'Leitura'], ['conversa', 'Conversa']])}<div id="sub"></div>`;
   bindSeg(main, 'mandarim');
   const sub = $('#sub', main);
   if (tab === 'tons') zhTonesTab(sub);
+  if (tab === 'sons') zhSoundsTab(sub);
   if (tab === 'caracteres') zhCharsTab(sub);
   if (tab === 'frases') zhPhrasesTab(sub);
   if (tab === 'conversa') convTab(sub, 'zh');
@@ -1432,10 +1434,12 @@ function practiceBlock(container, { text, sub, lang, label, onSeen, onResult, ha
         else if (!r.ok && r.missed && r.missed.length) saved = addHard(lang === 'zh' ? [...new Set(r.missed.map(ch => zhWordFor(ch, text)))] : r.missed, lang, 'pronúncia', text);
         if (onResult) onResult(r);
         fb.className = 'fb ' + (r.ok ? 'good' : 'bad');
+        setTimeout(() => $$('[data-osnd]', fb).forEach(b => b.onclick = () => openSound(b.dataset.osnd)), 0);
         fb.innerHTML = `<div class="fb-head"><b>${r.ok ? 'Correto!' : 'Ainda não. Grave de novo'}</b><span class="fb-score">${r.score}/100</span></div>
           ${r.heard ? `<p class="fb-heard">Eu ouvi: <span${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(r.heard)}</span></p>` : ''}
           ${r.tips.length ? `<ul>${r.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
           ${saved.length ? `<p class="fb-save">Guardei para treinar depois: <b${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(saved.join(', '))}</b></p>` : ''}
+          ${soundBtns(r, lang)}
           <p class="fb-by">${r.note ? esc(r.note) : 'Corrigido ' + (r.by === 'Groq' ? 'pelo Groq' : 'no aparelho')}</p>`;
       } catch (err) {
         fb.className = 'fb bad'; fb.innerHTML = `<b>Não deu para corrigir agora.</b><p class="small">${esc(err.message || 'Tente de novo.')} Enquanto isso, use o Comparar para ouvir os dois.</p>`;
@@ -1593,6 +1597,50 @@ function audioBadgeHtml() {
 }
 let badgeT = 0;
 function updateAudioBadge() { if (Date.now() - badgeT < 1500 && autoDl.running) return; badgeT = Date.now(); const b = document.getElementById('abadge'); if (b) b.outerHTML = audioBadgeHtml() || '<div id="abadge"></div>'; }
+
+// ================================================================ como a boca faz (sons do mandarim)
+function soundDetail(snd) {
+  return `<div class="snd-head"><span class="snd-big">${esc(snd.title)}</span><span class="muted small one-line">${esc(snd.group)}</span></div>
+    ${mouthSvg(snd.fig, { label: 'Boca fazendo o som ' + snd.title })}
+    <ol class="snd-steps">${snd.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+    <div class="snd-box"><b>Em português</b><p>${esc(snd.br)}</p></div>
+    <div class="snd-box warn"><b>Erro comum</b><p>${esc(snd.err)}</p></div>
+    <h3 class="snd-ex-title">Ouça e repita</h3>
+    ${snd.ex.map((e, i) => `<div class="snd-ex"><button class="round small" data-sx="${i}" aria-label="Ouvir ${esc(e[0])}">${ICON.play}</button><span class="grow"><b style="font-family:var(--hanzi);font-size:1.3rem">${esc(e[0])}</b> <span class="py">${esc(e[1])}</span><div class="sub">${esc(e[2])}</div></span></div><div id="sr${i}" class="snd-rec"></div>`).join('')}`;
+}
+function wireSound(box, snd) {
+  snd.ex.forEach((e, i) => {
+    const b = $(`[data-sx="${i}"]`, box); b.onclick = () => sayBtn(b, e[0], 'zh', 0.8);
+    recScore($(`#sr${i}`, box), { label: 'Gravar ' + e[0], target: e[0], lang: 'zh', onScore: (r, fb) => {
+      fb.innerHTML = `<div class="fb ${r.ok ? 'good' : 'bad'}"><div class="fb-head"><b>${r.ok ? 'Certo!' : 'Ainda não'}</b><span class="fb-score">${r.score}/100</span></div>${r.heard ? `<p class="fb-heard">Eu ouvi: ${esc(r.heard)}</p>` : ''}${r.tips.length ? `<ul>${r.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}</div>`;
+      update(s => { s.soundPractice = s.soundPractice || {}; const x = s.soundPractice[snd.id] || { n: 0, ok: 0 }; x.n++; if (r.ok) x.ok++; s.soundPractice[snd.id] = x; });
+    } });
+  });
+  prefetchAudio(snd.ex.map(e => [e[0], 'zh']));
+}
+// folha por cima de tudo (funciona até no meio de um treino)
+function openSound(id) {
+  const snd = soundById(id); if (!snd) return;
+  const el = document.createElement('div'); el.className = 'soundsheet';
+  el.innerHTML = `<div class="soundsheet-in"><div class="snd-top"><b class="one-line">Como a boca faz</b><button class="close-x" aria-label="Fechar">×</button></div><div class="snd-body">${soundDetail(snd)}</div></div>`;
+  document.body.appendChild(el);
+  $('.close-x', el).onclick = () => { stopSpeaking(); el.remove(); };
+  el.addEventListener('click', e => { if (e.target === el) { stopSpeaking(); el.remove(); } });
+  wireSound(el, snd);
+}
+function soundBtns(r, lang) {
+  if (lang !== 'zh' || r.ok || !r.bases || !r.bases.length) return '';
+  const ids = [...new Set(r.bases.flatMap(soundsOf))].filter(id => id !== 'asp').slice(0, 2);
+  if (!ids.length) return '';
+  return `<div class="snd-fb">${ids.map(id => `<button class="btn soft small-btn" data-osnd="${id}">Como a boca faz: ${esc(soundById(id).title)}</button>`).join('')}</div>`;
+}
+function zhSoundsTab(sub) {
+  const prac = load().soundPractice || {};
+  const groups = [...new Set(ZH_SOUNDS.map(x => x.group))];
+  sub.innerHTML = `<p class="muted small" style="margin-bottom:12px">Como a boca faz os sons que mais confundem quem fala português. Toque num som, veja o desenho, ouça e grave.</p>
+    ${groups.map(g => `<h2 class="section-title">${esc(g)}</h2><div class="snd-grid">${ZH_SOUNDS.filter(x => x.group === g).map(x => `<button class="snd-card" data-snd="${x.id}">${mouthSvg(x.fig)}<b>${esc(x.title)}</b>${prac[x.id] ? `<span class="muted small">${prac[x.id].ok} de ${prac[x.id].n} certos</span>` : '<span class="muted small">ainda não treinou</span>'}</button>`).join('')}</div>`).join('')}`;
+  $$('[data-snd]', sub).forEach(b => b.onclick = () => openSound(b.dataset.snd));
+}
 // ================================================================ imersão em fases (como uma criança: primeiro o app, depois vídeos curtos)
 const PHASES = [
   { n: 1, days: 0, name: 'Só o app', what: 'Palavras, frases e leituras do seu nível, todo dia.' },
@@ -1843,12 +1891,12 @@ function recScore(holder, { label = 'Gravar', target, lang, onScore, long = fals
   const b = $('#rs-b', holder), fb = $('#rs-fb', holder);
   b.onclick = async () => {
     if (!rec) {
-      rec = new Recorder(); S.rec = rec;
+      rec = new Recorder(); if (S) S.rec = rec;
       try { await rec.start(); } catch { rec = null; return toast('Permita o microfone para gravar.'); }
       b.classList.add('live'); b.innerHTML = `${ICON.stop} Parar e receber a nota`; return;
     }
     b.disabled = true; b.classList.remove('live'); b.innerHTML = 'Ouvindo...';
-    await rec.stop(); const blob = rec.blob; rec = null; S.rec = null;
+    await rec.stop(); const blob = rec.blob; rec = null; if (S) S.rec = null;
     try {
       let r;
       if (long) {
@@ -2019,7 +2067,7 @@ function stepMono(body, step) {
   let rec = null, t = null, left = 60;
   const finish = async () => {
     clearInterval(t); orb.disabled = true; orb.dataset.state = 'thinking'; st.textContent = 'Ouvindo o que você disse...';
-    await rec.stop(); const blob = rec.blob; rec = null; S.rec = null;
+    await rec.stop(); const blob = rec.blob; rec = null; if (S) S.rec = null;
     if (!blob) { st.textContent = 'A gravação não chegou'; out.innerHTML = '<p class="muted" style="text-align:center">Toque no círculo e grave de novo.</p>'; orb.disabled = false; orb.dataset.state = 'idle'; return; }
     try {
       const tr = await transcribe(blob, lang, p => { st.textContent = `Baixando a IA: ${Math.round(100 * p.loaded / p.total)}%`; });
@@ -2045,7 +2093,7 @@ function stepMono(body, step) {
   };
   orb.onclick = async () => {
     if (rec) return finish();
-    rec = new Recorder(); S.rec = rec;
+    rec = new Recorder(); if (S) S.rec = rec;
     try { stopSpeaking(); await rec.start(); } catch { rec = null; S.rec = null; return toast('Permita o microfone para gravar.'); }
     orb.dataset.state = 'recording'; left = 60; st.textContent = 'Gravando: 1:00 (toque para terminar)';
     t = setInterval(() => { left--; st.textContent = `Gravando: 0:${String(left).padStart(2, '0')} (toque para terminar)`; if (left <= 0) finish(); }, 1000);

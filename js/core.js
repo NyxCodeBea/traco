@@ -170,6 +170,7 @@ const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AA
 
 function prime() {
   // chamado de dentro do toque: libera o elemento de áudio para tocar depois
+  if (recActive) return;
   try { player.muted = false; player.src = SILENT; const p = player.play(); if (p) p.catch(e => { if (e.name !== 'AbortError') slog('liberar áudio: ' + e.name); }); } catch (e) { slog('liberar áudio: ' + e.name); }
 }
 let unlocked = false;
@@ -446,7 +447,7 @@ export function stopSpeaking() {
 }
 export let lastVoice = '';
 export async function speak(text, lang, rate = 1) {
-  if (!text) return;
+  if (!text || recActive) return;
   stopSpeaking();
   setAudioSession('playback');
   const cached = await cacheGet(ak(text, lang));
@@ -465,28 +466,39 @@ export async function playRecording(blob) {
 }
 
 // ---------- gravação ----------
+// Gravação. Enquanto grava, nada mais mexe no som (senão o iPhone corta a gravação).
+export let recActive = false;
 export class Recorder {
-  constructor() { this.stream = null; this.rec = null; this.chunks = []; this.url = null; }
+  constructor() { this.stream = null; this.rec = null; this.chunks = []; this.url = null; this.blob = null; }
   static supported() { return !!(navigator.mediaDevices && window.MediaRecorder); }
   async start() {
     stopSpeaking();
+    this.blob = null; this.cut = false;
+    if (this.url) { URL.revokeObjectURL(this.url); this.url = null; }
     setAudioSession('play-and-record');
-    if (!this.stream) this.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (!this.stream || !this.stream.active) this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     this.chunks = [];
     this.rec = new MediaRecorder(this.stream);
-    this.rec.ondataavailable = e => e.data.size && this.chunks.push(e.data);
-    this.rec.start();
+    this.rec.ondataavailable = e => e.data && e.data.size && this.chunks.push(e.data);
+    // se o iPhone parar a gravação sozinho, guarda o que já foi gravado
+    this.rec.onstop = () => { if (recActive) { this.cut = true; this.finish(); } };
+    this.rec.start(250);
+    recActive = true;
+    this.t0 = Date.now();
+  }
+  finish() {
+    recActive = false;
+    this.release();
+    if (this.chunks.length) {
+      this.blob = new Blob(this.chunks, { type: (this.rec && this.rec.mimeType) || 'audio/mp4' });
+      this.url = URL.createObjectURL(this.blob);
+    }
   }
   stop() {
     return new Promise(resolve => {
-      if (!this.rec || this.rec.state === 'inactive') return resolve(this.url);
-      this.rec.onstop = () => {
-        this.release();
-        if (this.url) URL.revokeObjectURL(this.url);
-        this.blob = new Blob(this.chunks, { type: this.rec.mimeType || 'audio/mp4' });
-        this.url = URL.createObjectURL(this.blob);
-        resolve(this.url);
-      };
+      if (!this.rec || this.rec.state === 'inactive') { if (recActive || !this.blob) this.finish(); return resolve(this.url); }
+      this.rec.onstop = () => { this.finish(); resolve(this.url); };
+      try { this.rec.requestData && this.rec.requestData(); } catch {}
       this.rec.stop();
     });
   }
@@ -495,6 +507,7 @@ export class Recorder {
     return fetch(this.url).then(r => r.blob()).then(b => playRecording(b)).catch(() => {});
   }
   release() {
+    recActive = false;
     if (this.stream) this.stream.getTracks().forEach(t => t.stop());
     this.stream = null;
     setAudioSession('playback');

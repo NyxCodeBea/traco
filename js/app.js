@@ -14,7 +14,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '2.3.2';
+const APP_VERSION = '2.4.0';
 const NEW_ZH_PER_SESSION = 2;
 const NEW_ZH_PER_DAY = 5;
 const LANG_NAME = { zh: 'mandarim', en: 'inglês' };
@@ -185,7 +185,7 @@ function viewToday(main) {
     ${hardDue().length ? `<button class="hard-card" id="hardgo"><span class="ic t-rose">${ICON.mic}</span><span style="min-width:0"><b class="one-line">Palavras difíceis</b><span class="muted small one-line">${hardDue().length} para treinar a pronúncia</span></span><span class="go">${ICON.arrow}</span></button>` : ''}
     <h2 class="section-title">Atalhos</h2>
     <div class="quick">
-      <button data-go="revisar"><span class="ic t-lav">${ICON.cards}</span>Revisar</button>
+      <button data-go="revisar"><span class="ic t-lav">${ICON.cards}</span>Flashcards</button>
       <button data-go="tons"><span class="ic t-rose">${ICON.wave}</span>Tons</button>
       <button data-go="escrever"><span class="ic t-mint">${ICON.brush}</span>Escrever</button>
       <button data-go="conversa"><span class="ic t-butter">${ICON.chat}</span>Conversa</button>
@@ -218,20 +218,27 @@ function viewReview(main) {
   const st = cardStats();
   const next = Object.values(load().cards).map(c => new Date(c.fsrs.due)).filter(d => d > new Date()).sort((a, b) => a - b)[0];
   main.innerHTML = `
-    <div class="screen-head"><h1>Revisar</h1><p>O app traz cada cartão pouco antes de você esquecer.</p></div>
+    <div class="screen-head"><h1>Flashcards</h1><p>Cada cartão volta pouco antes de você esquecer.</p></div>
     <div class="stat-row" style="margin-top:0">
       <div class="stat"><span class="ic t-lav">${ICON.cards}</span><b>${due}</b><span>para hoje</span></div>
       <div class="stat"><span class="ic t-rose">${ICON.sparkle}</span><b>${st.total}</b><span>cartões no total</span></div>
     </div>
     <div style="margin-top:18px">${due
-      ? `<button class="btn" id="go">Revisar ${due > 15 ? '15 agora' : due === 1 ? '1 cartão' : due + ' cartões'}</button>`
+      ? `<button class="btn" id="go">Treinar ${due > 15 ? '15 agora' : due === 1 ? '1 cartão' : due + ' cartões'}</button>`
       : `<div class="list"><div class="empty"><b>Nada para revisar agora</b>${next ? `O próximo cartão volta ${relTime(next)}.` : 'Os cartões aparecem aqui depois que você aprende palavras novas.'}</div></div>`}
     </div>
     <h2 class="section-title">Seus cartões</h2>
     <div class="list">
       <div class="row"><span class="grow"><span class="title">Mandarim</span><div class="sub">Palavras do HSK 1</div></span><b>${st.zh}</b></div>
-      <div class="row"><span class="grow"><span class="title">Inglês</span><div class="sub">Palavras que você adicionou</div></span><b>${st.en}</b></div>
+      <div class="row"><span class="grow"><span class="title">Inglês</span><div class="sub">Palavras por nível, da leitura e as suas</div></span><b>${st.en}</b></div>
+    </div>
+    <h2 class="section-title">Ganhar cartões novos</h2>
+    <div class="list">
+      <button class="row" id="addzh"><span class="grow"><span class="title">Mandarim: palavras novas do HSK 1</span><div class="sub">Aprende com escrita e som</div></span><span style="color:var(--lav)">›</span></button>
+      <button class="row" id="adden"><span class="grow"><span class="title">Inglês: vocabulário por nível</span><div class="sub">A1, A2, B1, B2 e C1</div></span><span style="color:var(--lav)">›</span></button>
     </div>`;
+  $('#addzh', main).onclick = () => { subTab.mandarim = 'caracteres'; location.hash = '#/mandarim'; };
+  $('#adden', main).onclick = () => { subTab.ingles = 'palavras'; location.hash = '#/ingles'; };
   const go = $('#go', main); if (go) go.onclick = () => startSession('review');
 }
 function relTime(d) {
@@ -337,7 +344,16 @@ function enDiaryTab(sub) {
 
 function enWordsTab(sub) {
   const words = load().enWords;
+  const lv = load().enLevel || 'A1';
+  const byLv = l => load().enWords.filter(w => w.level === l).length;
   sub.innerHTML = `
+    <h2 class="section-title" style="margin-top:0">Vocabulário por nível</h2>
+    <div class="list" style="padding:16px;margin-bottom:18px">
+      <p class="muted small" style="margin-bottom:10px">Palavras mais usadas de cada nível, com tradução, áudio e exemplo. Você aprende vendo e ouvindo; depois elas voltam nos Flashcards para você lembrar sozinha.</p>
+      <div class="chips" id="lvl">${['A1', 'A2', 'B1', 'B2', 'C1'].map(l => `<button class="chip" data-l="${l}" aria-pressed="${l === lv}">${l}<small style="opacity:.6;margin-left:4px">${byLv(l) || ''}</small></button>`).join('')}</div>
+      <button class="btn lang" id="vgo" style="margin-top:12px">Aprender 5 palavras do ${lv}</button><div id="vmsg" class="small" aria-live="polite" style="margin-top:8px"></div>
+    </div>
+    <h2 class="section-title">Guardar uma palavra sua</h2>
     <form id="wf" class="list" style="padding:16px">
       <div class="field"><label for="w-word">Palavra ou expressão</label><input id="w-word" required autocomplete="off" autocapitalize="none" placeholder="figure out"></div>
       <div class="field"><label for="w-mean">Significado</label><input id="w-mean" required autocomplete="off" placeholder="entender, descobrir"></div>
@@ -346,6 +362,13 @@ function enWordsTab(sub) {
     </form>
     <h2 class="section-title">Suas palavras</h2>
     <div class="list">${words.length ? words.map(w => `<div class="row"><span class="grow"><span class="title">${esc(w.word)}</span><div class="sub">${esc(w.meaning)}</div></span><button class="link-btn" data-del="${esc(w.id)}" style="color:var(--muted);font-weight:500">Apagar</button></div>`).join('') : '<div class="empty"><b>Nenhuma palavra ainda</b>Guarde as palavras novas das suas séries e músicas.</div>'}</div>`;
+  $$('#lvl .chip', sub).forEach(c => c.onclick = () => { update(s => { s.enLevel = c.dataset.l; }); render(); });
+  $('#vgo', sub).onclick = async e => {
+    if (!geminiKey()) { $('#vmsg', sub).textContent = 'Coloque a chave do Gemini em Progresso para receber as palavras.'; return; }
+    e.currentTarget.disabled = true; $('#vmsg', sub).textContent = 'Escolhendo as palavras...';
+    try { const items = await newVocab(lv, 5); startSession('vocab', { lang: 'en', items, level: lv }); }
+    catch (err) { $('#vmsg', sub).textContent = err.status === 429 ? 'A cota grátis do Gemini acabou por agora.' : 'Não deu certo agora: ' + err.message; e.currentTarget.disabled = false; }
+  };
   $('#wf', sub).onsubmit = e => {
     e.preventDefault();
     const w = { id: 'en-' + Date.now().toString(36), word: $('#w-word', sub).value.trim(), meaning: $('#w-mean', sub).value.trim(), example: $('#w-ex', sub).value.trim() };
@@ -626,6 +649,39 @@ Responda só com JSON com estas chaves:
 
 // ---------------------------------------------------------------- leitura
 const ZH_DICT = (() => { const d = {}; HSK1.forEach(([h, p, m]) => { d[h] = [p, m]; }); return { ...d, ...ZH_EXTRA }; })();
+function saveEnWord(word, meaning, example, level) {
+  const exists = load().enWords.find(w => w.word.toLowerCase() === word.toLowerCase());
+  if (exists) return exists.id;
+  const w = { id: 'en-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), word, meaning, example: example || '', level: level || '' };
+  update(s => { s.enWords.unshift(w); });
+  addCard(w.id, 'en', w.id);
+  return w.id;
+}
+// tradução de qualquer palavra tocada no texto (guardada no aparelho para não perguntar de novo)
+async function glossWord(word, sentence, lang) {
+  const key = 'traco.gloss', k = lang + '|' + word.toLowerCase();
+  let cache = {}; try { cache = JSON.parse(localStorage.getItem(key) || '{}'); } catch {}
+  if (cache[k]) return cache[k];
+  if (!geminiKey()) throw new Error('Para traduzir qualquer palavra, coloque a chave do Gemini em Progresso.');
+  const j = await geminiChat(lang === 'zh'
+    ? 'You are a Chinese-Portuguese dictionary for a Brazilian beginner. Give the meaning of the word as used in the sentence. Return ONLY JSON: {"pinyin": "with tone marks", "pt": "significado curto em português"}'
+    : 'You are an English-Portuguese dictionary for a Brazilian learner. Give the meaning of the word as used in the sentence (British English). Return ONLY JSON: {"base": "dictionary form, e.g. went -> go", "pt": "significado curto em português, como usado na frase"}',
+    [{ role: 'user', text: `Word: ${word}\nSentence: ${sentence}` }]);
+  const r = { pt: String(j.pt || ''), pinyin: String(j.pinyin || ''), base: String(j.base || '') };
+  cache[k] = r; try { localStorage.setItem(key, JSON.stringify(cache)); } catch {}
+  return r;
+}
+
+// Palavras novas de um nível (CEFR), sem repetir as que ela já tem
+async function newVocab(level, n) {
+  const have = load().enWords.map(w => w.word.toLowerCase()).slice(0, 400).join(', ');
+  const j = await geminiChat(`You are building a vocabulary course of the most useful words for each CEFR level, in BRITISH English, for a Brazilian learner. Give ${n} common, high-frequency words typical of level ${level} (A1 = very basic everyday words; C1 = advanced). Prefer single words; use a short phrase only if it is a fixed expression. Do NOT use any of these words she already has: ${have || 'none'}.
+Return ONLY JSON: {"words": [{"word": "...", "pt": "tradução curta em português", "example": "a short natural British example sentence using it", "example_pt": "tradução da frase"}]}`, [{ role: 'user', text: 'Give the words now.' }]);
+  const out = (j.words || []).filter(x => x.word && x.pt).slice(0, n).map(x => ({ word: String(x.word), pt: String(x.pt), example: String(x.example || ''), example_pt: String(x.example_pt || '') }));
+  if (!out.length) throw new Error('resposta vazia');
+  return out;
+}
+
 function readingList(lang) { return [...(load().myReads || []).filter(r => r.lang === lang), ...(lang === 'en' ? EN_READING : ZH_READING)]; }
 const READ_TOPICS = ['Dia a dia', 'Trabalho', 'Viagem', 'Comida', 'Mistério', 'Amizade'];
 function readingTab(sub, lang) {
@@ -693,7 +749,8 @@ function stepRead(body, step) {
   if (lang === 'en') {
     const keys = Object.keys(t.words).sort((a, b) => b.length - a.length);
     const rx = new RegExp('\\b(' + keys.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')\\b([.,!?;:]*)', 'gi');
-    textHtml = `<div class="read-en">${t.text.map((x, i) => `<span class="rs" data-s="${i}">${esc(x).replace(rx, (m0, m, p) => `<span class="nw"><button class="gw" data-w="${esc(m.toLowerCase())}">${m}</button>${p}</span>`)}</span>`).join(' ')}</div>`;
+    const wrapRest = h => h.split(/(<span class="nw">.*?<\/span>)/).map(part => part.startsWith('<span class="nw">') ? part : part.replace(/[A-Za-z][A-Za-z'’-]*/g, m => `<button class="gw w" data-w="${m.toLowerCase()}">${m}</button>`)).join('');
+    textHtml = `<div class="read-en">${t.text.map((x, i) => `<span class="rs" data-s="${i}">${wrapRest(esc(x).replace(rx, (m0, m, p) => `<span class="nw"><button class="gw" data-w="${esc(m.toLowerCase())}">${m}</button>${p}</span>`))}</span>`).join(' ')}</div>`;
   } else {
     textHtml = `<div class="read-zh">${t.lines.map((l, i) => `<div class="rs" data-s="${i}"><div class="zh-line">${l[0].split(' ').map(w => /[\u4e00-\u9fff]/.test(w) ? `<button class="gw zh" data-w="${esc(w)}">${esc(w)}</button>` : `<span>${esc(w)}</span>`).join('')}</div><div class="py read-py">${esc(l[1])}</div><div class="read-pt">${esc(l[2])}</div></div>`).join('')}</div>`;
   }
@@ -716,10 +773,24 @@ function stepRead(body, step) {
   $$('.gw', body).forEach(b => b.onclick = e => {
     e.stopPropagation();
     const w = b.dataset.w;
-    if (lang === 'en') { glossPop(b, `<b>${esc(w)}</b><span>${esc(t.words[w] || t.words[Object.keys(t.words).find(k => k.toLowerCase() === w)] || '')}</span>`); speak(w, 'en'); return; }
+    const sentence = (b.closest('.rs') || {}).textContent || '';
+    const saveBtn = mean => lang === 'en' ? `<button class="gl-save" data-sv="1">+ Salvar nos flashcards</button>` : '';
+    const wire = (mean) => { const sv = $('.gloss .gl-save'); if (sv) sv.onclick = ev => { ev.stopPropagation(); saveEnWord(w, mean, sentence.trim()); sv.textContent = 'Salvo nos flashcards ✓'; sv.disabled = true; }; };
+    if (lang === 'en') {
+      const known = t.words[w] || t.words[Object.keys(t.words).find(k => k.toLowerCase() === w)];
+      speak(w, 'en');
+      if (known) { glossPop(b, `<b>${esc(w)}</b><span>${esc(known)}</span>${saveBtn()}`); wire(known); return; }
+      glossPop(b, `<b>${esc(w)}</b><span class="muted-l">Traduzindo...</span>`);
+      glossWord(w, sentence, 'en').then(r => { glossPop(b, `<b>${esc(w)}</b>${r.base && r.base.toLowerCase() !== w ? `<span class="py">${esc(r.base)}</span>` : ''}<span>${esc(r.pt)}</span>${saveBtn()}`); wire(r.pt); })
+        .catch(e => glossPop(b, `<b>${esc(w)}</b><span>${esc(e.status === 429 ? 'Cota do Gemini acabou por agora.' : e.message)}</span>`));
+      return;
+    }
     const d = ZH_DICT[w] || (t.words && t.words[w]);
-    glossPop(b, `<b style="font-family:var(--hanzi);font-size:22px">${esc(w)}</b><span class="py">${esc(d ? d[0] : '')}</span><span>${esc(d ? d[1] : 'palavra nova')}</span>`);
     speak(w, 'zh', 0.85);
+    if (d) { glossPop(b, `<b style="font-family:var(--hanzi);font-size:22px">${esc(w)}</b><span class="py">${esc(d[0])}</span><span>${esc(d[1])}</span>`); return; }
+    glossPop(b, `<b style="font-family:var(--hanzi);font-size:22px">${esc(w)}</b><span class="muted-l">Traduzindo...</span>`);
+    glossWord(w, sentence, 'zh').then(r => glossPop(b, `<b style="font-family:var(--hanzi);font-size:22px">${esc(w)}</b><span class="py">${esc(r.pinyin)}</span><span>${esc(r.pt)}</span>`))
+      .catch(e => glossPop(b, `<b style="font-family:var(--hanzi);font-size:22px">${esc(w)}</b><span>${esc(e.message)}</span>`));
   });
   // ouvir frase por frase, destacando a atual
   let playing = false;
@@ -781,14 +852,14 @@ function convTab(sub, lang) {
 
 const VSTATE = { idle: 'Toque para começar', connecting: 'Conectando...', listening: 'Pode falar, estou ouvindo', speaking: 'Gemini falando...', thinking: 'Pensando...', recording: 'Gravando... toque para enviar', ended: 'Conversa encerrada' };
 async function hardFromConversation(lang, lines) {
-  if (!geminiKey() || !lines.some(l => l[0] === 'me')) return;
+  if (!geminiKey() || !lines.some(l => l[0] === 'me')) return null;
   try {
     const model = await geminiModel();
     const transcript = lines.map(([w, t]) => (w === 'me' ? 'STUDENT: ' : 'TUTOR: ') + t).join('\n');
     const data = await gfetchExport(`/models/${model}:generateContent`, {
       contents: [{ role: 'user', parts: [{ text: `This is a speaking practice in ${lang === 'zh' ? 'Mandarin Chinese' : 'British English'}. The STUDENT lines were written by speech recognition, so a badly pronounced word shows up as a wrong or strange word; the TUTOR may also correct her.
-List up to 6 single WORDS (not sentences${lang === 'zh' ? '; each item 1 to 3 Chinese characters' : '; each item one word or a two-word expression'}) the student struggled to PRONOUNCE or said wrongly, written correctly in ${lang === 'zh' ? 'simplified Chinese characters' : 'English'} (the form she should practise saying). For each, give one short correct sentence from (or based on) the conversation that uses it. Only include real problems seen in the transcript. If there were none, return an empty list.
-Return ONLY JSON: {"words": [{"word": "...", "sentence": "..."}]}
+List up to 6 single WORDS (not sentences${lang === 'zh' ? '; each item 1 to 3 Chinese characters' : '; each item one word or a two-word expression'}) the student struggled to PRONOUNCE or said wrongly, written correctly in ${lang === 'zh' ? 'simplified Chinese characters' : 'English'} (the form she should practise saying). For each, give one short correct sentence from (or based on) the conversation that uses it, and a very short explanation in Brazilian Portuguese of what went wrong (sound, tone, wrong word) and how to say it. Only include real problems seen in the transcript. If there were none, return an empty list.
+Return ONLY JSON: {"words": [{"word": "...", "sentence": "...", "why": "..."}]}
 
 ${transcript}` }] }],
       generationConfig: { responseMimeType: 'application/json', temperature: 0.1 },
@@ -797,8 +868,8 @@ ${transcript}` }] }],
     const list = (JSON.parse(raw.replace(/^```(json)?|```$/g, '')).words || []).map(x => typeof x === 'string' ? { word: x } : x).filter(x => x.word && String(x.word).length < 40).slice(0, 6);
     const ctxOf = Object.fromEntries(list.map(x => [String(x.word), x.sentence || '']));
     const added = addHard(list.map(x => String(x.word)), lang, 'conversa', w => ctxOf[w]);
-    if (added.length) toast(`Guardei ${added.length} ${added.length === 1 ? 'palavra' : 'palavras'} da conversa para treinar: ${added.join(', ')}`, 5000);
-  } catch {}
+    return list.map(x => ({ word: String(x.word), sentence: x.sentence || '', why: x.why || '' }));
+  } catch { return null; }
 }
 function stepVoice(body, step) {
   const lang = step.lang;
@@ -810,6 +881,7 @@ function stepVoice(body, step) {
       <div class="v-state" id="vst" aria-live="polite">${VSTATE.idle}</div>
       <p class="muted small v-help" id="vhelp">Toque no círculo e fale normalmente. O Gemini responde por voz.</p>
     </div>
+    <div id="vrev" aria-live="polite"></div>
     <details class="v-text"><summary>Ver o texto da conversa</summary><div class="chat" id="vlog"></div></details>
     <div class="s-actions"><button class="btn ghost" id="endc">Terminar conversa</button></div>`;
   const orb = $('#orb'), vst = $('#vst'), help = $('#vhelp'), log = $('#vlog');
@@ -818,7 +890,18 @@ function stepVoice(body, step) {
   const line = (who, text) => { said.push([who, text]); const d = document.createElement('div'); d.className = 'msg ' + (who === 'me' ? 'me' : 'bot'); d.innerHTML = `<div class="m-text"${lang === 'zh' && who !== 'me' ? '' : ''}>${esc(text)}</div>`; log.appendChild(d); };
   let live = null, mode = 'live', rec = null, history = [], busy = false;
   let harvested = 0;
-  const harvest = () => { if (said.filter(x => x[0] === 'me').length > harvested) { const part = said.slice(); harvested = said.filter(x => x[0] === 'me').length; hardFromConversation(lang, part); } };
+  const harvest = () => {
+    if (said.filter(x => x[0] === 'me').length <= harvested) return;
+    const part = said.slice(); harvested = said.filter(x => x[0] === 'me').length;
+    const rev = document.getElementById('vrev'); if (rev) rev.innerHTML = '<p class="muted" style="text-align:center">Conferindo a sua pronúncia...</p>';
+    hardFromConversation(lang, part).then(list => {
+      const rev = document.getElementById('vrev'); if (!rev) { if (list && list.length) toast(`Guardei ${list.length} palavras da conversa para treinar`, 4000); return; }
+      if (!list) { rev.innerHTML = ''; return; }
+      if (!list.length) { rev.innerHTML = '<div class="fb good"><b>Nenhuma palavra com problema nesta conversa!</b></div>'; return; }
+      rev.innerHTML = `<div class="fb bad"><b>Palavras para treinar</b><ul>${list.map(x => `<li><b${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(x.word)}</b>${x.why ? `: ${esc(x.why)}` : ''}</li>`).join('')}</ul><p class="fb-save">Já estão na sua lista de Palavras difíceis.</p><button class="btn lang small-btn" id="vtrain" style="width:100%;margin-top:10px">Treinar agora</button></div>`;
+      $('#vtrain').onclick = () => { const items = list.map(x => (load().hardWords || {})[lang + '|' + x.word.toLowerCase()]).filter(Boolean); S.steps.splice(S.i + 1, 0, { kind: 'hard', items }); next(); };
+    });
+  };
   const stopAll = () => { if (live) live.stop(); live = null; if (rec) { rec.release(); rec = null; } stopSpeaking(); harvest(); };
   S.cleanup = stopAll;
   const startLive = async () => {
@@ -864,7 +947,13 @@ function stepVoice(body, step) {
     if (live && live.state !== 'ended') { stopAll(); setState('ended'); orb.setAttribute('aria-label', 'Começar de novo'); help.textContent = 'Toque no círculo para conversar de novo.'; return; }
     startLive();
   };
-  $('#endc').onclick = () => { stopAll(); S.cleanup = null; next(); };
+  $('#endc').onclick = () => {
+    const pending = geminiKey() && said.filter(x => x[0] === 'me').length > harvested;
+    stopAll(); S.cleanup = null;
+    if (!pending && !$('#vtrain')) return next();
+    setState('ended'); orb.hidden = true; help.textContent = '';
+    $('#endc').textContent = 'Concluir'; $('#endc').className = 'btn soft'; $('#endc').onclick = () => next();
+  };
 }
 
 function stepChat(body, step) {
@@ -934,7 +1023,7 @@ function stepChat(body, step) {
 let S = null;
 
 function startSession(mode, opts = {}) {
-  const lang = ['light', 'mono', 'drill', 'fillers'].includes(mode) ? (opts.lang || langOfDay())
+  const lang = mode === 'vocab' ? 'en' : ['light', 'mono', 'drill', 'fillers'].includes(mode) ? (opts.lang || langOfDay())
     : mode === 'daily' ? langOfDay()
     : mode === 'chat' ? opts.lang
     : mode === 'chattext' ? 'en'
@@ -964,6 +1053,7 @@ function startSession(mode, opts = {}) {
   if (mode === 'learn') steps.push({ kind: 'learn', n: 1 });
   if (mode === 'write') steps.push({ kind: 'write', word: opts.word });
   if (mode === 'chat') steps.push({ kind: 'chat', lang: opts.lang, topic: opts.topic });
+  if (mode === 'vocab') steps.push({ kind: 'vocab', items: opts.items, level: opts.level });
   if (mode === 'light') steps.push({ kind: 'listen', lang, items: lightItems(lang) });
   if (mode === 'mono') steps.push({ kind: 'mono', lang });
   if (mode === 'drill') steps.push({ kind: 'drill', lang, items: opts.items, title: opts.title });
@@ -1023,7 +1113,7 @@ function showStep() {
   const step = S.steps[S.i];
   const body = $('#s-body');
   body.innerHTML = '';
-  ({ review: stepReview, tones: stepTones, learn: stepLearn, write: stepWrite, shadow: stepShadow, phrases: stepPhrases, diary: stepDiary, checkpoint: stepCheckpoint, done: stepDone, chat: stepVoice, chattext: stepChat, read: stepRead, hard: stepHard, listen: stepListen, mono: stepMono, drill: stepDrill })[step.kind](body, step);
+  ({ review: stepReview, tones: stepTones, learn: stepLearn, write: stepWrite, shadow: stepShadow, phrases: stepPhrases, diary: stepDiary, checkpoint: stepCheckpoint, done: stepDone, chat: stepVoice, chattext: stepChat, read: stepRead, hard: stepHard, listen: stepListen, mono: stepMono, drill: stepDrill, vocab: stepVocab })[step.kind](body, step);
   body.scrollTop = 0;
 }
 
@@ -1064,7 +1154,7 @@ function stepReview(body, step) {
   const c = cardContent(id);
   if (!c) { step.queue.shift(); return stepReview(body, step); }
   document.getElementById('session').dataset.lang = c.kind;
-  body.innerHTML = `<div class="s-kicker">Revisão, faltam ${step.queue.length}</div>
+  body.innerHTML = `<div class="s-kicker">Flashcards, faltam ${step.queue.length}</div>
     <div class="card-face" id="face">${c.front}</div>
     <div class="s-actions" id="acts"><button class="btn" id="show">Mostrar resposta</button></div>`;
   $('#show').onclick = () => {
@@ -1118,7 +1208,8 @@ function stepTones(body, step) {
 
 // --- escrever um caractere (quiz do Hanzi Writer)
 function writeChar(holder, char, { onDone, animateFirst = true }) {
-  holder.innerHTML = `<div class="write-wrap"><div class="tzg">${tzgSvg()}<div class="writer" id="wr"></div></div></div><div class="write-hint" id="wh" aria-live="polite"></div>`;
+  holder.innerHTML = `<div class="write-wrap"><div class="tzg">${tzgSvg()}<div class="writer" id="wr"></div></div></div><div class="write-hint" id="wh" aria-live="polite"></div>
+    <div class="two-btn"><button class="btn soft small-btn" id="wagain">Ver os traços de novo</button><button class="btn soft small-btn" id="wskip">Pular este</button></div>`;
   const box = $('#wr', holder);
   const size = box.clientWidth || 300;
   const w = window.HanziWriter.create(box, char, {
@@ -1133,9 +1224,13 @@ function writeChar(holder, char, { onDone, animateFirst = true }) {
       showHintAfterMisses: 2,
       onMistake: () => { $('#wh', holder).textContent = 'Quase. Siga a ordem dos traços.'; },
       onCorrectStroke: () => { $('#wh', holder).textContent = ''; },
-      onComplete: () => { $('#wh', holder).textContent = 'Muito bem.'; update(s => { s.written++; }); setTimeout(onDone, 700); },
+      onComplete: () => { $('#wh', holder).textContent = 'Muito bem.'; update(s => { s.written++; }); setTimeout(finish, 700); },
     });
   };
+  let done = false;
+  const finish = () => { if (done) return; done = true; onDone(); };
+  $('#wskip', holder).onclick = () => { try { w.cancelQuiz(); } catch {} finish(); };
+  $('#wagain', holder).onclick = () => { try { w.cancelQuiz(); } catch {} $('#wh', holder).textContent = 'Veja a ordem dos traços.'; w.animateCharacter({ onComplete: quiz }); };
   if (animateFirst) {
     $('#wh', holder).textContent = 'Veja a ordem dos traços.';
     w.animateCharacter({ onComplete: quiz });
@@ -1267,6 +1362,7 @@ function practiceBlock(container, { text, sub, lang, label, onSeen, onResult, ha
       fb.hidden = false; fb.className = 'fb wait'; fb.innerHTML = '<b>Ouvindo a sua gravação...</b>';
       try {
         const r = await checkPron(rec.blob, text, lang, p => { fb.innerHTML = `<b>Baixando a IA de correção: ${Math.round(100 * p.loaded / p.total)}%</b><p class="small">Só na primeira vez. Depois a correção é rápida e funciona sem gastar o Gemini.</p>`; });
+        if (r.silent) { fb.className = 'fb bad'; fb.innerHTML = `<b>Não ouvi a sua voz</b><p class="small">${esc(r.tips[0])}</p>`; return; }
         tally(r.ok);
         let saved = [];
         if (hardMode) hitHard(text, lang, r.ok);
@@ -1391,6 +1487,24 @@ function stepListen(body, step) {
   $('#nx').onclick = () => { playing = false; stopSpeaking(); step.items.forEach(x => markSeen(lang === 'zh' ? (ZH_PHRASES.some(p => p[0] === x.text) ? 'zhPhraseSeen' : 'fillerSeen') : (FILLERS_EN.some(p => p[0] === x.text) ? 'fillerSeen' : 'shadowSeen'), x.text)); next(); };
 }
 // Treino falado de uma lista de frases (curingas, frases corrigidas do diário e do monólogo)
+// Aprender palavras novas: ver, ouvir e falar. Depois ela vira flashcard (português -> inglês).
+function stepVocab(body, step) {
+  let k = 0; document.getElementById('session').dataset.lang = 'en';
+  prefetchAudio(step.items.flatMap(x => [[x.word, 'en'], [x.example, 'en']]).filter(x => x[0]));
+  const show = () => {
+    if (k >= step.items.length) { toast(`${step.items.length} palavras novas nos seus Flashcards`); return next(); }
+    const x = step.items[k];
+    body.innerHTML = `<div class="s-kicker">Palavra nova ${step.level}: ${k + 1} de ${step.items.length}</div><div id="pb"></div>
+      ${x.example ? `<div class="ctx"><span class="muted small">Exemplo</span><p>${esc(x.example)}</p><p class="muted small">${esc(x.example_pt)}</p><button class="btn soft small-btn" id="exp" style="width:100%">Ouvir o exemplo</button></div>` : ''}
+      <div class="s-actions"><button class="btn lang" id="nx">${k + 1 < step.items.length ? 'Próxima palavra' : 'Concluir'}</button></div>`;
+    practiceBlock($('#pb'), { text: x.word, lang: 'en', sub: `<p class="shadow-pt" style="font-size:20px;color:var(--ink);font-weight:700">${esc(x.pt)}</p>` });
+    sayBtn($('#p-say'), x.word, 'en');
+    const ex = $('#exp'); if (ex) ex.onclick = e => sayBtn(e.currentTarget, x.example, 'en');
+    $('#nx').onclick = () => { saveEnWord(x.word, x.pt, x.example, step.level); k++; show(); };
+  };
+  show();
+}
+
 function stepDrill(body, step) {
   const lang = step.lang; let k = 0;
   prefetchAudio(step.items.map(x => [x.text, lang]));
@@ -1425,7 +1539,8 @@ function stepMono(body, step) {
   let rec = null, t = null, left = 60;
   const finish = async () => {
     clearInterval(t); orb.disabled = true; orb.dataset.state = 'thinking'; st.textContent = 'Ouvindo o que você disse...';
-    await rec.stop(); const blob = rec.blob; rec.release(); rec = null; S.rec = null;
+    await rec.stop(); const blob = rec.blob; rec = null; S.rec = null;
+    if (!blob) { st.textContent = 'A gravação não chegou'; out.innerHTML = '<p class="muted" style="text-align:center">Toque no círculo e grave de novo.</p>'; orb.disabled = false; orb.dataset.state = 'idle'; return; }
     try {
       const tr = await transcribe(blob, lang, p => { st.textContent = `Baixando a IA: ${Math.round(100 * p.loaded / p.total)}%`; });
       if (!tr.text.replace(/[\s.,!?。，！？]/g, '')) { st.textContent = 'Não ouvi nada'; out.innerHTML = '<p class="muted" style="text-align:center">Fale mais perto do microfone e tente de novo.</p>'; orb.disabled = false; orb.dataset.state = 'idle'; return; }
@@ -1446,7 +1561,7 @@ function stepMono(body, step) {
         <div class="fixes">${items.map(x => `<div class="fix">${x.said && x.said.trim() !== x.correct.trim() ? `<p class="muted small"><s>${esc(x.said)}</s></p>` : ''}<p class="fx-c"${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(x.correct)}</p>${x.pinyin ? `<p class="py small">${esc(x.pinyin)}</p>` : ''}${x.pt ? `<p class="muted small">${esc(x.pt)}</p>` : ''}${x.note ? `<p class="muted small">${esc(x.note)}</p>` : ''}</div>`).join('')}</div>`;
       $('#nx').textContent = 'Treinar falando a versão certa'; $('#nx').className = 'btn lang';
       $('#nx').onclick = () => { S.steps.splice(S.i + 1, 0, { kind: 'drill', lang, title: 'Versão certa', items: items.map(x => ({ text: x.correct, py: x.pinyin, pt: x.pt, wrong: x.said && x.said.trim() !== x.correct.trim() ? x.said : '' })) }); next(); };
-    } catch (e) { st.textContent = 'Não deu certo agora'; out.innerHTML = `<p style="color:var(--rose);text-align:center">${esc(e.status === 429 ? 'A cota grátis do Gemini acabou por agora.' : e.message)}</p>`; orb.disabled = false; orb.dataset.state = 'idle'; }
+    } catch (e) { st.textContent = e.silent ? 'Não ouvi a sua voz' : 'Não deu certo agora'; orb.closest('.voice').hidden = false; out.innerHTML = `<p style="color:var(--rose);text-align:center">${esc(e.status === 429 ? 'A cota grátis do Gemini acabou por agora.' : e.message)}</p>`; orb.disabled = false; orb.dataset.state = 'idle'; }
   };
   orb.onclick = async () => {
     if (rec) return finish();

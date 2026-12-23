@@ -481,3 +481,28 @@ a.btn,a.chip{text-decoration:none;display:flex;align-items:center;justify-conten
 .quick-timer span{position:relative;display:block;text-align:center;line-height:30px;font-weight:800;color:var(--ink)}
 .row.mist s{display:block}
 .row .round.small{width:42px;height:42px;flex:none}
+/* peças e historinha */
+.story{margin-top:12px;display:grid;gap:10px}
+.story-row{display:flex;gap:12px;align-items:flex-start;background:#fff;border-radius:16px;padding:12px 14px}
+.story-hz{font-family:var(--hanzi);font-size:2rem;line-height:1;color:var(--ink);flex:none}
+.story-txt{display:block;font-size:.92rem;margin-top:6px}
+.pieces{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.piece{display:inline-grid;justify-items:center;gap:1px;padding:6px 10px;border-radius:12px;background:color-mix(in srgb,var(--lang) 9%,#fff);min-width:56px}
+.piece b{font-family:var(--hanzi);font-size:1.35rem;line-height:1.1}
+.piece i{font-style:normal;font-size:1.1rem}
+.piece small{font-size:.72rem;color:var(--muted)}
+.plus{color:var(--muted);font-weight:800}
+.pieces.pick{justify-content:center}
+.btn-piece{border:1.5px solid transparent;font:inherit;color:inherit}
+.btn-piece.on{border-color:var(--lang);background:color-mix(in srgb,var(--lang) 20%,#fff)}
+.btn-piece:disabled{opacity:.6}
+.hz-o{font-family:var(--hanzi);font-size:1.8rem}
+.pieces-quiz{grid-template-columns:repeat(3,1fr)}
+/* melodia */
+.tone-target{display:flex;align-items:center;justify-content:center;gap:16px;margin:12px 0}
+.pitch-svg{width:100%;display:block;margin:6px 0 10px}
+.pitch-svg .p-bg{fill:#fff}
+.pitch-svg .p-ideal{fill:none;stroke:#C9B8EE;stroke-width:6;stroke-dasharray:10 8;stroke-linecap:round;stroke-linejoin:round}
+.pitch-svg .p-mine{fill:none;stroke:var(--lang);stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
+.tone-grid.two{grid-template-columns:1fr 1fr}
+.hz-o{text-align:center;justify-content:center}

@@ -8,7 +8,10 @@ import {
 import * as cloud from './cloud.js';
 import { explainStrokes, STROKE_RULES, WHY_ORDER } from './strokes.js';
 import { THEMES, THEME_DAYS, EXTRA_ROLES } from './themes.js';
+import { PIECES, CHAR_STORY, pieceInfo } from './pieces.js';
+import { pitchTrack, contour, guessTone, contourSvg } from './pitch.js';
 import { ZH_SOUNDS, mouthSvg, soundsOf, soundById } from './mouth.js';
+import { toMono16k } from './ai.js';
 import { checkPron, transcribe, pinyinText, compare, localVoiceOn, setLocalVoice, groqKey, setGroqKey, groqTranscribe } from './ai.js';
 import { LiveVoice, talkTurn, openingTurn, forgetLiveModel } from './voice.js';
 import * as core from './core.js';
@@ -17,7 +20,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '3.0.0';
+const APP_VERSION = '3.1.0';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -427,22 +430,29 @@ function zhTonesTab(sub) {
   sub.innerHTML = `
     <div class="tone-grid" style="margin-bottom:18px">${[1, 2, 3, 4].map(t => `<button class="tone-btn" data-say="${t}"><svg viewBox="0 0 56 30">${`<path d="${TONE_PATH[t]}"/>`}</svg><b>${TONE_INFO[t].name}</b><span>${TONE_INFO[t].hint}</span></button>`).join('')}</div>
     <p class="muted small" style="margin-bottom:16px">Toque num tom para ouvir o exemplo: mā, má, mǎ, mà.</p>
-    <button class="btn lang" id="go">Treinar 8 tons</button>
+    <div class="list" style="margin-bottom:14px">
+      <button class="row" id="ear"><span class="ic t-mint">${ICON.wave}</span><span class="grow"><span class="title one-line">Treino de ouvido · nível ${earLevel() + 1} de ${EAR_LEVELS.length}</span><div class="sub">${esc(EAR_LEVELS[earLevel()].name)}: começa com tons bem diferentes e vai juntando.</div></span><span style="color:var(--lang)">›</span></button>
+      <button class="row" id="tspk"><span class="ic t-rose">${ICON.mic}</span><span class="grow"><span class="title one-line">Falar o tom</span><div class="sub">O app desenha a melodia da sua voz por cima da certa.${s.toneSpeak ? ` Acertos: ${s.toneSpeak.ok} de ${s.toneSpeak.n}.` : ''}</div></span><span style="color:var(--lang)">›</span></button>
+    </div>
+    <button class="btn soft" id="go">Teste rápido: 8 tons misturados</button>
     <div class="stat-row"><div class="stat"><span class="ic t-mint">${ICON.check}</span><b>${pct === null ? '–' : pct + '%'}</b><span>de acertos</span></div><div class="stat"><span class="ic t-rose">${ICON.wave}</span><b>${s.toneTotal}</b><span>tons treinados</span></div></div>`;
   const ma = ['妈', '麻', '马', '骂'];
   $$('[data-say]', sub).forEach(b => b.onclick = () => sayBtn(b, ma[+b.dataset.say - 1], 'zh', 0.8));
   $('#go', sub).onclick = () => startSession('tones');
+  $('#ear', sub).onclick = () => startSession('ear');
+  $('#tspk', sub).onclick = () => startSession('toneSpeak');
 }
 
 function zhCharsTab(sub) {
-  setTimeout(() => { const b = document.getElementById('zbuild'); if (b) b.onclick = () => startSession('build', { lang: 'zh', mode: 'tiles' }); }, 0);
+  setTimeout(() => { const b = document.getElementById('zbuild'); if (b) b.onclick = () => startSession('build', { lang: 'zh', mode: 'tiles' }); const p = document.getElementById('zpieces'); if (p) p.onclick = () => startSession('pieces'); }, 0);
   const s = load();
   const learned = HSK1.slice(0, s.zhNext);
   const left = NEW_ZH_PER_DAY - newToday('zh');
   sub.innerHTML = `
     <button class="btn lang" id="learn" ${s.zhNext >= HSK1.length ? 'disabled' : ''}>${left > 0 ? 'Aprender a próxima palavra' : 'Limite de hoje atingido'}</button>
     <p class="muted small" style="margin-top:8px;text-align:center">${s.zhNext} de ${HSK1.length} palavras do HSK 1</p>
-    <button class="btn soft" id="zbuild" style="margin-top:12px">Montar frases com as peças</button>
+    <button class="btn soft" id="zpieces" style="margin-top:12px">Jogo das peças dos caracteres</button>
+    <button class="btn soft" id="zbuild" style="margin-top:10px">Montar frases com os cartões</button>
     <h2 class="section-title">Para escrever de novo</h2>
     <div class="list">${learned.length ? learned.map(([hz, py, pt], i) => `<button class="row" data-w="${i}"><span class="hz">${esc(hz)}</span><span class="grow"><span class="py">${esc(py)}</span><div class="sub">${esc(pt)}</div></span><span class="chev">${ICON.chev}</span></button>`).reverse().join('') : '<div class="empty"><b>Nenhuma palavra ainda</b>Comece pela primeira: 你, você.</div>'}</div>`;
   $('#learn', sub).onclick = () => {
@@ -1123,7 +1133,7 @@ function startSession(mode, opts = {}) {
     : mode === 'read' ? opts.lang
     : mode === 'hard' ? ((hardDue()[0] || {}).lang || 'en')
     : ['shadow', 'shadow-one'].includes(mode) ? 'en'
-    : ['tones', 'learn', 'write', 'phrases'].includes(mode) ? 'zh' : langOfDay();
+    : ['tones', 'learn', 'write', 'phrases', 'ear', 'toneSpeak', 'pieces'].includes(mode) ? 'zh' : langOfDay();
   const steps = [];
   if (mode === 'daily' || mode === 'review') {
     const due = dueCards(15);
@@ -1132,7 +1142,7 @@ function startSession(mode, opts = {}) {
   if (mode === 'daily' && hardDue(lang).length) steps.push({ kind: 'hard', items: hardDue(lang).slice(0, 3) });
   if (mode === 'daily') {
     if (lang === 'zh') {
-      steps.push({ kind: 'tones', n: 4 });
+      steps.push({ kind: 'ear', lvl: earLevel(), n: 6 });
       const can = Math.min(pace().zhNew, NEW_ZH_PER_DAY - newToday('zh'), HSK1.length - load().zhNext);
       if (can > 0) steps.push({ kind: 'learn', n: can });
     } else {
@@ -1143,6 +1153,9 @@ function startSession(mode, opts = {}) {
   if (mode === 'shadow') steps.push({ kind: 'shadow', phrases: pickLeastSeen(shadowPool(), 'shadowSeen', 3) });
   if (mode === 'shadow-one') steps.push({ kind: 'shadow', phrases: [opts.phrase] });
   if (mode === 'tones') steps.push({ kind: 'tones', n: 8 });
+  if (mode === 'ear') steps.push({ kind: 'ear', lvl: opts.lvl != null ? opts.lvl : earLevel() });
+  if (mode === 'toneSpeak') steps.push({ kind: 'toneSpeak' });
+  if (mode === 'pieces') steps.push({ kind: 'pieces' });
   if (mode === 'learn') steps.push({ kind: 'learn', n: Math.max(1, Math.min(opts.n || 1, HSK1.length - load().zhNext)) });
   if (mode === 'write') (opts.words || [opts.word]).forEach(word => steps.push({ kind: 'write', word }));
   if (mode === 'chat') steps.push({ kind: 'chat', lang: opts.lang, topic: opts.topic, scenario: opts.scenario });
@@ -1212,7 +1225,7 @@ function showStep() {
   const step = S.steps[S.i];
   const body = $('#s-body');
   body.innerHTML = '';
-  ({ review: stepReview, tones: stepTones, learn: stepLearn, write: stepWrite, shadow: stepShadow, phrases: stepPhrases, diary: stepDiary, checkpoint: stepCheckpoint, done: stepDone, chat: stepVoice, chattext: stepChat, read: stepRead, hard: stepHard, listen: stepListen, mono: stepMono, drill: stepDrill, vocab: stepVocab, build: stepBuild, test: stepTest, themeListen: stepThemeListen, themeMark: stepThemeMark, quick: stepQuick, mistakes: stepMistakes })[step.kind](body, step);
+  ({ review: stepReview, tones: stepTones, learn: stepLearn, write: stepWrite, shadow: stepShadow, phrases: stepPhrases, diary: stepDiary, checkpoint: stepCheckpoint, done: stepDone, chat: stepVoice, chattext: stepChat, read: stepRead, hard: stepHard, listen: stepListen, mono: stepMono, drill: stepDrill, vocab: stepVocab, build: stepBuild, test: stepTest, themeListen: stepThemeListen, themeMark: stepThemeMark, quick: stepQuick, mistakes: stepMistakes, ear: stepEar, toneSpeak: stepToneSpeak, pieces: stepPieces })[step.kind](body, step);
   body.scrollTop = 0;
 }
 
@@ -1428,6 +1441,7 @@ function stepLearn(body, step) {
     body.innerHTML = `<div class="s-kicker">Palavra nova</div>
       <div class="card-face"><div class="big-hz">${esc(hz)}</div><div class="py">${esc(py)}</div><div class="mean">${esc(pt)}</div>
       <div class="audio-row" style="margin-top:10px"><button class="round" id="say" aria-label="Ouvir">${ICON.play}</button></div></div>
+      ${storyHtml(hz)}
       <div class="s-actions"><button class="btn lang" id="go">Escrever</button></div>`;
     $('#say').onclick = e => sayBtn(e.currentTarget, hz, 'zh');
     sayBtn($('#say'), hz, 'zh');
@@ -1903,6 +1917,166 @@ function zhTodayCard() {
   return `<button class="hard-card" id="zh3"><span class="ic t-rose" style="font-family:var(--hanzi)">字</span><span style="min-width:0"><b class="one-line">Caracteres de hoje: ${n} de ${MIN_ZH_PER_DAY}</b><span class="muted small one-line">Aprender e escrever os que faltam</span></span><span class="go">${ICON.arrow}</span></button>`;
 }
 
+
+// ================================================================ base do mandarim: peças, ouvido e melodia
+// historinha e peças de cada caractere da palavra (para associar o desenho ao significado)
+function storyHtml(word) {
+  const parts = [...word].filter(ch => CHAR_STORY[ch]);
+  if (!parts.length) return '';
+  return `<div class="story">${parts.map(ch => { const c = CHAR_STORY[ch];
+    return `<div class="story-row"><span class="story-hz">${esc(ch)}</span><span class="grow">${c.p.length ? `<span class="pieces">${c.p.map(p => { const i = pieceInfo(p); return `<span class="piece"><b>${esc(p)}</b>${i.e ? `<i>${i.e}</i>` : ''}<small>${esc(i.m)}</small></span>`; }).join('<span class="plus">+</span>')}</span>` : ''}<span class="story-txt">${esc(c.s)}</span></span></div>`; }).join('')}</div>`;
+}
+// jogo das peças: 1) que desenho é esta peça? 2) monte o caractere com as peças certas
+function piecesPool() {
+  const s = load();
+  const chars = [...new Set(HSK1.slice(0, Math.min(HSK1.length, s.zhNext + 3)).flatMap(w => [...w[0]]))].filter(ch => CHAR_STORY[ch]);
+  const build = chars.filter(ch => CHAR_STORY[ch].p.length >= 2 && CHAR_STORY[ch].p.every(p => PIECES[p]));
+  const pcs = [...new Set(chars.flatMap(ch => CHAR_STORY[ch].p).filter(p => PIECES[p]))];
+  const base = ['人', '女', '子', '口', '日', '月', '木', '心', '目', '门', '马', '宀'];
+  return { build, pieces: [...new Set([...pcs, ...base])] };
+}
+function stepPieces(body, step) {
+  document.getElementById('session').dataset.lang = 'zh';
+  const { build, pieces } = piecesPool();
+  const rounds = [];
+  shuffle(pieces).slice(0, 4).forEach(p => rounds.push({ t: 'piece', p }));
+  shuffle(build).slice(0, 4).forEach(ch => rounds.push({ t: 'build', ch }));
+  const order = shuffle(rounds).sort((a, b) => (a.t === 'piece' ? 0 : 1) - (b.t === 'piece' ? 0 : 1));
+  let k = 0, right = 0;
+  const show = () => {
+    if (k >= order.length) { toast(`${right} de ${order.length} certas`); return next(); }
+    const r = order[k];
+    if (r.t === 'piece') {
+      const info = PIECES[r.p];
+      const opts = shuffle([r.p, ...shuffle(pieces.filter(x => x !== r.p && PIECES[x].m !== info.m)).slice(0, 2)]);
+      body.innerHTML = `<div class="s-kicker">Peças: ${k + 1} de ${order.length}</div><h2>Qual peça é ${info.e} ${esc(info.m)}?</h2>
+        <div class="quiz pieces-quiz" style="margin-top:16px">${opts.map(o => `<button class="q-o hz-o" data-o="${esc(o)}">${esc(o)}</button>`).join('')}</div><div id="pfb"></div>`;
+      $$('[data-o]').forEach(b => b.onclick = () => { const ok = b.dataset.o === r.p; if (ok) right++; trackAcc(ok); b.classList.add(ok ? 'right' : 'wrong'); if (!ok) $(`[data-o="${r.p}"]`).classList.add('right'); $$('[data-o]').forEach(x => x.disabled = true);
+        $('#pfb').innerHTML = `<div class="fb ${ok ? 'good' : 'bad'}"><b>${esc(r.p)} = ${info.e} ${esc(info.m)}</b>${info.note ? `<p class="small">${esc(info.note)}</p>` : ''}</div><div class="s-actions"><button class="btn lang" id="nx">Continuar</button></div>`; $('#nx').onclick = () => { k++; show(); }; });
+    } else {
+      const c = CHAR_STORY[r.ch]; const w = HSK1.find(x => x[0].includes(r.ch));
+      const extra = shuffle(pieces.filter(p => !c.p.includes(p))).slice(0, Math.max(2, 5 - c.p.length));
+      const tiles = shuffle([...c.p, ...extra]);
+      const picked = [];
+      const draw = () => {
+        body.innerHTML = `<div class="s-kicker">Peças: ${k + 1} de ${order.length}</div><h2>Monte o caractere</h2>
+          <p class="build-pt">${w ? `${esc(w[2])} · <span class="py">${esc(w[1])}</span>` : ''}</p>
+          <p class="muted small">Toque nas ${c.p.length} peças que formam este caractere.</p>
+          <div class="pieces pick" style="margin:14px 0">${tiles.map((p, i) => { const inf = pieceInfo(p); return `<button class="piece btn-piece${picked.includes(i) ? ' on' : ''}" data-pi="${i}"><b>${esc(p)}</b>${inf.e ? `<i>${inf.e}</i>` : ''}<small>${esc(inf.m)}</small></button>`; }).join('')}</div>
+          <div id="pfb"></div>`;
+        $$('[data-pi]').forEach(b => b.onclick = () => { const i = +b.dataset.pi; const at = picked.indexOf(i); if (at >= 0) picked.splice(at, 1); else picked.push(i); if (picked.length === c.p.length) check(); else draw(); });
+      };
+      const check = () => {
+        const got = picked.map(i => tiles[i]).sort().join(''), want = [...c.p].sort().join('');
+        const ok = got === want; if (ok) right++; trackAcc(ok);
+        $('#pfb', body) || draw();
+        body.querySelector('#pfb').innerHTML = `<div class="fb ${ok ? 'good' : 'bad'}"><div class="story-row" style="margin:0"><span class="story-hz">${esc(r.ch)}</span><span class="grow"><b>${ok ? 'Isso!' : 'Quase. As peças são:'}</b> ${c.p.map(esc).join(' + ')}<span class="story-txt">${esc(c.s)}</span></span></div></div><div class="s-actions"><button class="btn lang" id="nx">Continuar</button></div>`;
+        $$('[data-pi]').forEach(b => b.disabled = true);
+        $('#nx').onclick = () => { k++; show(); };
+        if (w) sayBtn(document.createElement('button'), r.ch, 'zh');
+      };
+      draw();
+    }
+  };
+  if (!order.length) { body.innerHTML = '<div class="empty"><b>Aprenda algumas palavras primeiro</b>O jogo usa as peças dos caracteres que você está aprendendo.</div><div class="s-actions"><button class="btn lang" id="nx">Voltar</button></div>'; $('#nx').onclick = () => next(); return; }
+  show();
+}
+
+// treino de ouvido por níveis: começa com tons bem diferentes e vai juntando
+const EAR_LEVELS = [
+  { name: '1º ou 4º', tones: [1, 4], hint: 'Reto lá em cima ou descendo forte?' },
+  { name: '2º ou 3º', tones: [2, 3], hint: 'Subindo como pergunta, ou descendo e voltando?' },
+  { name: '1º ou 2º', tones: [1, 2], hint: 'Reto ou subindo?' },
+  { name: '3º ou 4º', tones: [3, 4], hint: 'Bem baixinho ou descendo forte?' },
+  { name: 'Os quatro', tones: [1, 2, 3, 4], hint: 'Agora todos juntos.' },
+];
+function earLevel() { return Math.min(EAR_LEVELS.length - 1, load().earLvl || 0); }
+function stepEar(body, step) {
+  document.getElementById('session').dataset.lang = 'zh';
+  const L = EAR_LEVELS[step.lvl];
+  const items = shuffle(TONE_SETS.flat().filter(x => L.tones.includes(x[2]))).slice(0, step.n || 10);
+  prefetchAudio(items.map(x => [x[0], 'zh']));
+  let k = 0, right = 0;
+  const ask = () => {
+    if (k >= items.length) {
+      const pass = right >= Math.ceil(items.length * 0.8);
+      if (pass && step.lvl === earLevel() && step.lvl < EAR_LEVELS.length - 1) update(s => { s.earLvl = step.lvl + 1; });
+      body.innerHTML = `<div class="s-kicker">Treino de ouvido: ${esc(L.name)}</div><h2 class="one-line">Você acertou ${right} de ${items.length}</h2>
+        <p style="margin:8px 0 16px">${pass ? (step.lvl < EAR_LEVELS.length - 1 ? `Passou! O próximo nível é <b>${esc(EAR_LEVELS[step.lvl + 1].name)}</b>.` : 'Você separa os quatro tons. Muito bem!') : `Para passar de nível são ${Math.ceil(items.length * 0.8)} de ${items.length}. Repita este nível: o ouvido aprende com repetição.`}</p>
+        <div class="s-actions"><button class="btn lang" id="nx">Concluir</button></div>`;
+      $('#nx').onclick = () => next(); return;
+    }
+    const [hz, py, tone] = items[k];
+    body.innerHTML = `<div class="s-kicker">Ouvido · ${esc(L.name)}: ${k + 1} de ${items.length}</div>
+      <h2>Qual tom você ouviu?</h2><p class="muted small">${esc(L.hint)}</p>
+      <div class="audio-row" style="margin:22px 0"><div class="audio-item"><button class="round" id="say" aria-label="Ouvir">${ICON.play}</button><div class="round-label">Ouvir</div></div><div class="audio-item"><button class="round" id="slow" aria-label="Devagar">${ICON.slow}</button><div class="round-label">Devagar</div></div></div>
+      <div class="tone-grid${L.tones.length === 2 ? ' two' : ''}">${L.tones.map(t => `<button class="tone-btn" data-t="${t}"><svg viewBox="0 0 56 30"><path d="${TONE_PATH[t]}"/></svg><b>${TONE_INFO[t].name}</b><span>${TONE_INFO[t].hint}</span></button>`).join('')}</div>
+      <div class="feedback" id="fb" aria-live="polite"></div><div class="s-actions" id="acts"></div>`;
+    $('#say').onclick = e => sayBtn(e.currentTarget, hz, 'zh');
+    $('#slow').onclick = e => sayBtn(e.currentTarget, hz, 'zh', 0.6);
+    sayBtn($('#say'), hz, 'zh');
+    $$('[data-t]').forEach(b => b.onclick = () => {
+      if ($('#acts').children.length) return;
+      const ok = +b.dataset.t === tone; if (ok) right++; trackAcc(ok);
+      b.classList.add(ok ? 'right' : 'wrong'); if (!ok) $(`[data-t="${tone}"]`).classList.add('right');
+      $('#fb').innerHTML = `<p>${ok ? 'Isso.' : `Era o ${TONE_INFO[tone].name}.`}</p><span class="hz">${esc(hz)}</span><span class="py">${esc(py)}</span>`;
+      $('#acts').innerHTML = `<button class="btn ghost" id="again">Ouvir de novo</button><button class="btn lang" id="nx">Próximo</button>`;
+      $('#again').onclick = e => sayBtn(e.currentTarget, hz, 'zh', 0.7);
+      $('#nx').onclick = () => { k++; ask(); };
+    });
+  };
+  ask();
+}
+
+// falar o tom: a curva da voz dela por cima da curva certa
+function stepToneSpeak(body, step) {
+  document.getElementById('session').dataset.lang = 'zh';
+  const items = step.items || shuffle(TONE_SETS.slice(0, 4).flat()).slice(0, 6);
+  prefetchAudio(items.map(x => [x[0], 'zh']));
+  let k = 0;
+  const show = () => {
+    if (k >= items.length) return next();
+    const [hz, py, tone] = items[k];
+    body.innerHTML = `<div class="s-kicker">Falar o tom: ${k + 1} de ${items.length}</div>
+      <div class="tone-target"><span class="big-hz">${esc(hz)}</span><span><b class="py" style="font-size:1.6rem">${esc(py)}</b><br><span class="muted small">${TONE_INFO[tone].name}: ${esc(TONE_INFO[tone].hint)}</span></span></div>
+      <div id="pg">${contourSvg(null, tone)}</div>
+      <p class="muted small" style="text-align:center;margin:-4px 0 10px">Tracejado: como deve ser. Linha cheia: a sua voz.</p>
+      <div class="audio-row" style="margin:6px 0 12px"><button class="round" id="say" aria-label="Ouvir">${ICON.play}</button></div>
+      <button class="btn lang rs-btn" id="trec">${ICON.mic} Falar</button>
+      <div id="tfb" aria-live="polite"></div>
+      <div class="s-actions"><button class="btn ghost" id="nx">${k + 1 < items.length ? 'Próxima sílaba' : 'Concluir'}</button></div>`;
+    $('#say').onclick = e => sayBtn(e.currentTarget, hz, 'zh');
+    sayBtn($('#say'), hz, 'zh');
+    $('#nx').onclick = () => { k++; show(); };
+    let rec = null, tmr = null;
+    const stop = async () => {
+      clearTimeout(tmr);
+      const b = $('#trec'); b.disabled = true; b.innerHTML = 'Medindo a melodia...'; b.classList.remove('live');
+      await rec.stop(); const blob = rec.blob; rec = null; if (S) S.rec = null;
+      let g = { tone: 0, why: 'Não ouvi a sua voz.' }, c = null;
+      try { const a = await toMono16k(blob); c = contour(pitchTrack(a)); g = guessTone(c); } catch {}
+      $('#pg').innerHTML = contourSvg(c, tone);
+      const ok = g.tone === tone; trackAcc(ok);
+      update(s => { s.toneSpeak = s.toneSpeak || { n: 0, ok: 0 }; s.toneSpeak.n++; if (ok) s.toneSpeak.ok++; });
+      $('#tfb').innerHTML = `<div class="fb ${ok ? 'good' : 'bad'}"><b>${ok ? 'Isso! Saiu o ' + TONE_INFO[tone].name : g.tone ? 'Saiu parecido com o ' + TONE_INFO[g.tone].name : 'Tente de novo'}</b><p class="small">${esc(g.why)} ${ok ? '' : esc(TONE_TIP[tone])}</p></div>`;
+      b.disabled = false; b.innerHTML = `${ICON.mic} Falar de novo`;
+    };
+    $('#trec').onclick = async () => {
+      if (rec) return stop();
+      rec = new Recorder({ raw: true }); if (S) S.rec = rec;
+      try { await rec.start(); } catch { rec = null; return toast('Permita o microfone para gravar.'); }
+      $('#trec').innerHTML = `${ICON.stop} Pronto`; $('#trec').classList.add('live');
+      tmr = setTimeout(() => { if (rec) stop(); }, 2500);
+    };
+  };
+  show();
+}
+const TONE_TIP = {
+  1: 'No 1º tom a voz fica alta e reta, como cantar uma nota comprida: "māāā".',
+  2: 'No 2º tom a voz sobe, como quando a gente pergunta "hã?".',
+  3: 'No 3º tom a voz desce bem baixo e depois sobe um pouquinho, como um "ah, é?" desconfiado.',
+  4: 'No 4º tom a voz cai forte e rápido, como dar uma ordem: "Já!".',
+};
 // ================================================================ tema da semana
 const daysBetween = (a, b) => Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5);
 function themeNow() {
@@ -2277,14 +2451,16 @@ const SKILL_PT = { escuta: 'Escuta', leitura: 'Leitura', fala: 'Fala', escrita: 
 function testItems(lang) {
   const items = [];
   if (lang === 'zh') {
-    const learned = HSK1.slice(0, Math.max(load().zhNext, 8));
-    const pool = shuffled(learned).slice(0, 10);
+    // só o que ela já aprendeu; com poucas palavras, o teste fica mais nos tons
+    const learned = HSK1.slice(0, load().zhNext);
+    const pool = learned.length >= 4 ? shuffled(learned).slice(0, 10) : [];
     const opts = (ans, all) => shuffled([ans, ...shuffled(all.filter(x => x !== ans)).slice(0, 2)]);
     pool.slice(0, 4).forEach(w => items.push({ type: 'listen', skill: 'escuta', say: w[0], q: 'O que você ouviu?', answer: w[2], options: opts(w[2], learned.map(x => x[2])) }));
     pool.slice(4, 7).forEach(w => items.push({ type: 'choose', skill: 'leitura', show: w[0], q: 'O que significa?', answer: w[2], options: opts(w[2], learned.map(x => x[2])) }));
     pool.slice(7, 10).forEach(w => items.push({ type: 'speak', skill: 'fala', show: w[0], sub: w[1], target: w[0] }));
     pickSentences('zh', 3).forEach(x => items.push({ type: 'build', skill: 'escrita', item: x }));
-    shuffled(TONE_SETS.flat()).slice(0, 2).forEach(([hz, py, tone]) => items.push({ type: 'choose', skill: 'escuta', say: hz, q: 'Qual tom?', answer: TONE_INFO[tone].name, options: [1, 2, 3, 4].map(t => TONE_INFO[t].name) }));
+    const tl = EAR_LEVELS[earLevel()].tones;
+    shuffled(TONE_SETS.flat().filter(x => tl.includes(x[2]))).slice(0, pool.length ? 3 : 6).forEach(([hz, py, tone]) => items.push({ type: 'choose', skill: 'escuta', say: hz, q: 'Qual tom?', answer: TONE_INFO[tone].name, options: tl.map(t => TONE_INFO[t].name) }));
   } else {
     const words = load().enWords.filter(w => w.meaning).slice(0, 30);
     const ws = shuffled(words).slice(0, 7);

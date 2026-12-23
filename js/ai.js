@@ -40,7 +40,7 @@ localVoice.make = async (text, lang) => {
 };
 
 // ---------- pronúncia ----------
-async function toMono16k(blob) {
+export async function toMono16k(blob) {
   const AC = window.AudioContext || window.webkitAudioContext;
   const ctx = new AC();
   const buf = await ctx.decodeAudioData(await blob.arrayBuffer());

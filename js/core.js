@@ -162,10 +162,14 @@ function slog(m) { soundLog.push(new Date().toLocaleTimeString('pt-BR') + '  ' +
 let voices = [];
 function loadVoices() { voices = window.speechSynthesis ? speechSynthesis.getVoices() : []; }
 if (window.speechSynthesis) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+// sempre voz feminina, para não trocar de homem para mulher no meio do estudo
+const FEMALE = /(kate|serena|stephanie|martha|sonia|libby|maisie|moira|karen|samantha|ava|allison|susan|zoe|tessa|fiona|victoria|tingting|ting-ting|lili|li-li|meijia|mei-jia|yaoyao|xiaoxiao|huihui|female|woman)/i;
+const MALE = /(daniel|arthur|oliver|rishi|fred|aaron|alex|tom|gordon|lee|reed|eddy|rocko|grandpa|li-mu|limu|yu-shu|yushu|kangkang|yunyang|yunxi|male|man\b)/i;
 function pickVoice(lang) {
   const want = lang === 'zh' ? ['zh-CN', 'zh'] : ['en-GB', 'en-IE', 'en-AU', 'en'];
   for (const w of want) {
-    const v = voices.find(v => v.lang && v.lang.replace('_', '-').startsWith(w));
+    const list = voices.filter(v => v.lang && v.lang.replace('_', '-').startsWith(w));
+    const v = list.find(v => FEMALE.test(v.name)) || list.find(v => !MALE.test(v.name));
     if (v) return v;
   }
   return null;
@@ -448,7 +452,7 @@ export async function geminiAudio(text, lang) {
   return job;
 }
 export function prefetchAudio(items) {
-  items = items.filter(([, lang]) => (lang === 'en' && localVoice.make && localStorage.getItem('traco.localvoice') !== 'off') || (geminiKey() && !ttsBlocked()));
+  // o pacote do app e a nuvem não gastam cota; geminiAudio tenta esses antes da voz do Gemini
   let chain = Promise.resolve();
   for (const [text, lang] of items) chain = chain.then(() => geminiAudio(text, lang)).catch(() => {});
 }
@@ -477,6 +481,7 @@ export function stopSpeaking() {
 export let lastVoice = '';
 export async function speak(text, lang, rate = 1) {
   if (!text || recActive) return;
+  if (lang === 'zh') rate = Math.max(0.5, rate * 0.85);
   stopSpeaking();
   setAudioSession('playback');
   const cached = await cacheGet(ak(text, lang));
@@ -498,14 +503,15 @@ export async function playRecording(blob) {
 // Gravação. Enquanto grava, nada mais mexe no som (senão o iPhone corta a gravação).
 export let recActive = false;
 export class Recorder {
-  constructor() { this.stream = null; this.rec = null; this.chunks = []; this.url = null; this.blob = null; }
+  // raw: sem filtro de ruído e de eco, para medir a melodia da voz (o filtro deforma a altura do som)
+  constructor(opts = {}) { this.raw = !!opts.raw; this.stream = null; this.rec = null; this.chunks = []; this.url = null; this.blob = null; }
   static supported() { return !!(navigator.mediaDevices && window.MediaRecorder); }
   async start() {
     stopSpeaking();
     this.blob = null; this.cut = false;
     if (this.url) { URL.revokeObjectURL(this.url); this.url = null; }
     setAudioSession('play-and-record');
-    if (!this.stream || !this.stream.active) this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    if (!this.stream || !this.stream.active) this.stream = await navigator.mediaDevices.getUserMedia({ audio: this.raw ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false } : { echoCancellation: true, noiseSuppression: true } });
     this.chunks = [];
     this.rec = new MediaRecorder(this.stream);
     this.rec.ondataavailable = e => e.data && e.data.size && this.chunks.push(e.data);

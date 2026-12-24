@@ -536,3 +536,10 @@ a.btn,a.chip{text-decoration:none;display:flex;align-items:center;justify-conten
 .confetti i{position:absolute;top:-30px;font-style:normal;font-size:1.4rem;animation:fall 2.2s ease-in forwards}
 @keyframes fall{to{transform:translateY(110vh) rotate(260deg);opacity:.8}}
 @media (prefers-reduced-motion:reduce){.mem-in{transition:none}.confetti{display:none}}
+
+/* Tela fechada: sem conta, só a entrada */
+body.locked .tabbar { display: none; }
+.lock { min-height: 88vh; display: flex; flex-direction: column; justify-content: center; text-align: center; gap: 10px; padding-bottom: 40px; }
+.lock-mark { font-size: 44px; }
+.lock h1 { white-space: nowrap; margin: 0; }
+.lock .card { text-align: left; margin-top: 14px; }

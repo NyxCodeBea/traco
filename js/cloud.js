@@ -23,7 +23,7 @@ export function account() { return sess ? { email: sess.email, lastSync, status 
 async function authFetch(path, body) {
   const r = await fetch(URL_ + '/auth/v1' + path, { method: 'POST', headers: { apikey: PUB, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(authMsg(j));
+  if (!r.ok) { const e = new Error(authMsg(j)); e.status = r.status; throw e; }
   return j;
 }
 function authMsg(j) {
@@ -44,7 +44,7 @@ async function token() {
   if (!sess) return null;
   if (Date.now() < sess.exp - 60e3) return sess.access;
   try { setSession(await authFetch('/token?grant_type=refresh_token', { refresh_token: sess.refresh })); return sess.access; }
-  catch (e) { status = 'Entre de novo na sua conta.'; sess = null; keep(); emit(); return null; }
+  catch (e) { if (!e.status) { status = 'Sem internet agora.'; emit(); return null; } status = 'Entre de novo na sua conta.'; sess = null; keep(); emit(); return null; }
 }
 
 export async function signUp(email, password) {

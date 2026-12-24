@@ -569,3 +569,30 @@ body.locked .tabbar { display: none; }
 /* Aviso de cuidado com a chave */
 .key-warn { display: grid; gap: 4px; margin-top: 14px; padding: 12px 14px; border-radius: 16px; background: var(--rose-soft, #fde8ef); font-size: 14px; }
 .key-warn span { color: var(--ink); opacity: .85; }
+
+/* O método: fases, exercício com pistas e resultados */
+.phase-n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 999px; background: var(--lang, var(--lav)); color: #fff; font-size: 12px; font-weight: 900; margin-right: 4px; }
+.m-prompt { margin: 10px 0 6px; text-align: center; }
+.m-mean { font-size: 22px; font-weight: 800; margin: 6px 0; }
+.m-prompt .ex { font-size: 18px; }
+.m-hint p { margin: 8px 0; padding: 10px 14px; border-radius: 14px; background: var(--butter-soft, #fff6d9); font-size: 15px; }
+.m-mic { display: grid; justify-items: center; gap: 8px; margin: 12px 0; }
+.m-ctx { display: grid; gap: 2px; margin-top: 12px; padding: 10px 12px; border-radius: 14px; background: var(--sheet, #f7f4ff); text-align: left; }
+.fb.soft { background: var(--sheet, #f7f4ff); }
+.cold-btn[aria-pressed='true'] { background: #e3f1ff; box-shadow: inset 0 0 0 1.5px #7fb4ef; }
+.pair-row { display: flex; gap: 12px; justify-content: center; margin: 12px 0; }
+.pair-c { display: grid; justify-items: center; gap: 2px; padding: 12px 14px; border-radius: 18px; background: #fff; border: 1.5px solid var(--line); min-width: 0; flex: 1; text-align: center; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 10px 0; }
+.verb-forms { display: grid; gap: 8px; margin-top: 10px; }
+.buckets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+.bk { display: grid; justify-items: center; gap: 2px; padding: 12px 6px; border-radius: 16px; text-align: center; }
+.bk b { font-size: 26px; line-height: 1; }
+.bk span { font-size: 12.5px; font-weight: 700; }
+.bk small { font-size: 11px; opacity: .75; }
+.b-ok { background: #e2f6ea; color: #1f7a45; }
+.b-mid { background: #fff3d6; color: #8a5a00; }
+.b-no { background: #fde8ef; color: #a03258; }
+.small-b .bk b { font-size: 20px; }
+.mem-row + .mem-row { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.m-prompt .big-hz, .lesson-card .big-hz { font-family: var(--hanzi); font-size: 76px; line-height: 1.1; font-weight: 500; }
+.lesson-card { text-align: center; }

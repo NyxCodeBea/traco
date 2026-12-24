@@ -4,6 +4,7 @@
 // nunca é guardada aqui. A chave do Gemini nunca vai para a nuvem.
 import { load, replaceState, onSave, dayKey, audioCloud, wipeLocal } from './core.js';
 import * as vault from './vault.js';
+import { mergeMet } from './metodo.js';
 
 const URL_ = 'https://hxskchxnljvkictkpgih.supabase.co';
 const PUB = 'sb_publishable_kW43IRyYvWK1XbEkf2377Q_8sEGq1aX';
@@ -174,6 +175,7 @@ export function merge(a, b) {
   o.keys = { ...(b.keys || {}) };
   for (const k in (a.keys || {})) { const x = a.keys[k], y = o.keys[k]; o.keys[k] = !y || (x.ts || 0) >= (y.ts || 0) ? x : y; }
   o.zhLearnedOn = { ...(b.zhLearnedOn || {}), ...(a.zhLearnedOn || {}) };
+  o.met = mergeMet(a.met, b.met);
   o.speakLog = mergeObjMax(a.speakLog || {}, b.speakLog || {});
   for (const k of ['nightDone', 'sundayDone']) o[k] = String(a[k] || '') > String(b[k] || '') ? a[k] : b[k];
   o.weekRetry = String((a.weekRetry || {}).day || '') >= String((b.weekRetry || {}).day || '') ? a.weekRetry : b.weekRetry;

@@ -116,7 +116,7 @@ export function pace() {
   const a = load().acc || [];
   const rate = a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
   // revisões acumuladas: revisão em dia vale mais do que coisa nova (para os caracteres novos)
-  const due = dueCount();
+  const due = dueHook.get ? dueHook.get() : dueCount();
   if (due >= 50) return { rate, n: a.length, mode: 'revisar', label: 'Revisões em dia primeiro', zhNew: 0, enVocab: 3, tip: `Há ${due} cartões esperando: o app para os caracteres novos até as revisões baixarem.` };
   if (due >= 30) return { rate, n: a.length, mode: 'segurar', label: 'Segurando um pouco', zhNew: 2, enVocab: 3, tip: `Há ${due} cartões esperando: entram menos caracteres novos até as revisões baixarem.` };
   // começo: devagar. Só acelera com bastante treino e muito acerto.
@@ -588,6 +588,7 @@ export function charLoader(char, onLoad, onError) {
 const GKEY = 'traco.gemini';
 const GBASE = 'https://generativelanguage.googleapis.com/v1beta';
 export const keyHook = { get: null };
+export const dueHook = { get: null }; // o método diz quantas revisões estão esperando
 export function geminiKey() { if (keyHook.get) return keyHook.get('gemini'); try { return localStorage.getItem(GKEY) || ''; } catch { return ''; } }
 export function forgetGeminiModel() { try { localStorage.removeItem(GKEY + '.model'); } catch {} }
 // testa uma chave antes de guardar

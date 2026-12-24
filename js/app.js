@@ -8,6 +8,7 @@ import {
 import * as cloud from './cloud.js';
 import { explainStrokes, STROKE_RULES, WHY_ORDER } from './strokes.js';
 import { THEMES, THEME_DAYS, EXTRA_ROLES } from './themes.js';
+import { VOCAB } from './vocab.js';
 import { PIECES, CHAR_STORY, pieceInfo, PIECE_HOW } from './pieces.js';
 import { pitchTrack, contour, guessTone, contourSvg } from './pitch.js';
 import { ZH_SOUNDS, mouthSvg, soundsOf, soundById } from './mouth.js';
@@ -20,7 +21,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '3.2.0';
+const APP_VERSION = '3.2.1';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -401,10 +402,22 @@ function enWordsTab(sub) {
     <div class="list">${words.length ? words.map(w => `<div class="row"><span class="grow"><span class="title">${esc(w.word)}</span><div class="sub">${esc(w.meaning)}</div></span><button class="link-btn" data-del="${esc(w.id)}" style="color:var(--muted);font-weight:500">Apagar</button></div>`).join('') : '<div class="empty"><b>Nenhuma palavra ainda</b>Guarde as palavras novas das suas séries e músicas.</div>'}</div>`;
   $$('#lvl .chip', sub).forEach(c => c.onclick = () => { update(s => { s.enLevel = c.dataset.l; }); render(); });
   $('#vgo', sub).onclick = async e => {
-    if (!geminiKey()) { $('#vmsg', sub).textContent = 'Coloque a chave do Gemini em Progresso para receber as palavras.'; return; }
-    e.currentTarget.disabled = true; $('#vmsg', sub).textContent = 'Escolhendo as palavras...';
-    try { const items = await newVocab(lv, pace().enVocab + 2); startSession('vocab', { lang: 'en', items, level: lv, target: pace().enVocab }); }
-    catch (err) { $('#vmsg', sub).textContent = err.status === 429 ? 'A cota grátis do Gemini acabou por agora.' : 'Não deu certo agora: ' + err.message; e.currentTarget.disabled = false; }
+    const want = pace().enVocab + 2;
+    // 1) palavras prontas do app: na hora, sem esperar nada
+    const ready = readyVocab(lv, want);
+    if (ready.length >= pace().enVocab) return startSession('vocab', { lang: 'en', items: ready, level: lv, target: pace().enVocab });
+    // 2) acabou a lista pronta: pede ao Gemini, com limite de tempo
+    if (!geminiKey()) { if (ready.length) return startSession('vocab', { lang: 'en', items: ready, level: lv, target: ready.length }); $('#vmsg', sub).textContent = 'Você já viu todas as palavras prontas deste nível. Para receber mais, coloque a chave do Gemini em Progresso, ou passe para o próximo nível.'; return; }
+    const btn = e.currentTarget; btn.disabled = true; $('#vmsg', sub).textContent = 'Escolhendo palavras novas...';
+    try {
+      const more = await Promise.race([newVocab(lv, want - ready.length), new Promise((_, rej) => setTimeout(() => rej(new Error('o Gemini demorou demais')), 20000))]);
+      const items = [...ready, ...more];
+      startSession('vocab', { lang: 'en', items, level: lv, target: Math.min(pace().enVocab, items.length) });
+    } catch (err) {
+      if (ready.length) return startSession('vocab', { lang: 'en', items: ready, level: lv, target: ready.length });
+      $('#vmsg', sub).textContent = (err.status === 429 ? 'A cota grátis do Gemini acabou por agora.' : 'Não deu certo agora: ' + err.message) + ' Tente o próximo nível, que tem palavras prontas.';
+    }
+    btn.disabled = false;
   };
   $('#wf', sub).onsubmit = e => {
     e.preventDefault();
@@ -743,6 +756,11 @@ async function glossWord(word, sentence, lang) {
 }
 
 // Palavras novas de um nível (CEFR), sem repetir as que ela já tem
+// palavras prontas do nível que ela ainda não tem nem marcou como "Já sei"
+function readyVocab(level, n) {
+  const skip = new Set([...load().enWords.map(w => w.word.toLowerCase()), ...(load().enKnown || [])]);
+  return (VOCAB[level] || []).filter(w => !skip.has(w[0].toLowerCase())).slice(0, n).map(w => ({ word: w[0], pt: w[1], example: w[2], example_pt: w[3] }));
+}
 async function newVocab(level, n) {
   const have = [...load().enWords.map(w => w.word.toLowerCase()), ...(load().enKnown || [])].slice(0, 500).join(', ');
   const j = await geminiChat(`You are building a vocabulary course of the most useful words for each CEFR level, in BRITISH English, for a Brazilian learner. Give ${n} common, high-frequency words typical of level ${level} (A1 = very basic everyday words; C1 = advanced). Prefer single words; use a short phrase only if it is a fixed expression. Do NOT use any of these words she already has: ${have || 'none'}.

@@ -22,7 +22,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '3.4.0';
+const APP_VERSION = '3.4.1';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -548,7 +548,7 @@ function accountBox(box) {
       <div style="display:grid;gap:10px"><button class="btn soft" id="snow">Sincronizar agora</button><button class="btn ghost" id="sout">Sair da conta</button></div>`;
     $('#snow', box).onclick = async e => { e.currentTarget.disabled = true; $('#slab', box).textContent = 'Sincronizando...'; await cloud.syncNow(); render(); };
     $('#sout', box).onclick = async e => {
-      if (!confirm('Sair da conta? Primeiro guardo tudo na nuvem. Depois apago deste aparelho o seu progresso, os áudios guardados e as chaves do Gemini e do Groq.')) return;
+      if (!confirm('Sair da conta? Primeiro guardo tudo na nuvem. Depois apago deste aparelho o seu progresso e os áudios guardados. As chaves do Gemini e do Groq ficam.')) return;
       const b = e.currentTarget; b.disabled = true; b.textContent = 'Guardando tudo...';
       try { await cloud.signOut(); location.hash = '#/hoje'; render(); }
       catch (err) { b.disabled = false; b.textContent = 'Sair da conta'; $('#slab', box).textContent = err.message; toast(err.message, 6000); }

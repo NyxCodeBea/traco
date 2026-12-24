@@ -21,7 +21,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '3.3.0';
+const APP_VERSION = '3.3.1';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -117,7 +117,7 @@ let subTab = { ingles: 'shadowing', mandarim: 'tons' };
 // Sem entrar na conta, o app não mostra nada: nem nome, nem histórico, nem progresso.
 function viewLocked(main) {
   document.body.classList.add('locked');
-  main.innerHTML = `<div class="lock"><div class="lock-mark" aria-hidden="true">✏️</div><h1>Traço</h1>
+  main.innerHTML = `<div class="lock"><img class="lock-mark" src="img/panda.svg" alt=""><h1>Traço</h1>
     <p class="muted">Entre na sua conta para ver o seu estudo.</p><div class="card" id="acc"></div></div>`;
   accountBox($('#acc', main));
 }

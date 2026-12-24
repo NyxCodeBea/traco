@@ -540,6 +540,6 @@ a.btn,a.chip{text-decoration:none;display:flex;align-items:center;justify-conten
 /* Tela fechada: sem conta, só a entrada */
 body.locked .tabbar { display: none; }
 .lock { min-height: 88vh; display: flex; flex-direction: column; justify-content: center; text-align: center; gap: 10px; padding-bottom: 40px; }
-.lock-mark { font-size: 44px; }
+.lock-mark { width: 120px; height: auto; margin: 0 auto 4px; }
 .lock h1 { white-space: nowrap; margin: 0; }
 .lock .card { text-align: left; margin-top: 14px; }

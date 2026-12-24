@@ -4,12 +4,12 @@
 export const THEMES = [
   { id: 'eu', title: 'Apresentar-se', icon: '👋',
     en: {
-      expr: [["Hi, I'm Bia.", 'Oi, eu sou a Bia.'], ['Nice to meet you.', 'Prazer em te conhecer.'], ["I'm from Brazil.", 'Eu sou do Brasil.'], ['I work in marketing.', 'Eu trabalho com marketing.'], ['Where are you from?', 'De onde você é?'], ['What do you do?', 'O que você faz?'], ['How about you?', 'E você?'], ['See you later!', 'Até mais!']],
-      questions: [["What's your name?", 'Qual é o seu nome?', 'My name is Bia.'], ['Where are you from?', 'De onde você é?', "I'm from Brazil."], ['What do you do?', 'O que você faz?', 'I work in marketing.'], ['How are you today?', 'Como você está hoje?', "I'm fine, thanks."], ['Do you like your job?', 'Você gosta do seu trabalho?', 'Yes, I love my job.']],
+      expr: [["Hi, I'm {N}.", 'Oi, eu sou a {N}.'], ['Nice to meet you.', 'Prazer em te conhecer.'], ["I'm from Brazil.", 'Eu sou do Brasil.'], ['I work in marketing.', 'Eu trabalho com marketing.'], ['Where are you from?', 'De onde você é?'], ['What do you do?', 'O que você faz?'], ['How about you?', 'E você?'], ['See you later!', 'Até mais!']],
+      questions: [["What's your name?", 'Qual é o seu nome?', 'My name is {N}.'], ['Where are you from?', 'De onde você é?', "I'm from Brazil."], ['What do you do?', 'O que você faz?', 'I work in marketing.'], ['How are you today?', 'Como você está hoje?', "I'm fine, thanks."], ['Do you like your job?', 'Você gosta do seu trabalho?', 'Yes, I love my job.']],
       role: { title: 'Conhecendo alguém num evento', ai: 'a friendly person she meets at an event in London', start: "Hi! I don't think we've met. I'm Tom." } },
     zh: {
-      expr: [['你好！', 'nǐ hǎo!', 'Olá!'], ['我叫Bia。', 'wǒ jiào Bia.', 'Meu nome é Bia.'], ['我是巴西人。', 'wǒ shì Bāxī rén.', 'Sou brasileira.'], ['很高兴认识你。', 'hěn gāoxìng rènshi nǐ.', 'Prazer em te conhecer.'], ['你叫什么名字？', 'nǐ jiào shénme míngzi?', 'Como você se chama?'], ['再见！', 'zàijiàn!', 'Tchau!']],
-      questions: [['你叫什么名字？', 'nǐ jiào shénme míngzi?', 'Como você se chama?', '我叫Bia。', 'wǒ jiào Bia.'], ['你是哪国人？', 'nǐ shì nǎ guó rén?', 'De que país você é?', '我是巴西人。', 'wǒ shì Bāxī rén.'], ['你好吗？', 'nǐ hǎo ma?', 'Tudo bem?', '我很好，谢谢。', 'wǒ hěn hǎo, xièxie.'], ['你是老师吗？', 'nǐ shì lǎoshī ma?', 'Você é professora?', '我不是老师。', 'wǒ bú shì lǎoshī.']],
+      expr: [['你好！', 'nǐ hǎo!', 'Olá!'], ['我叫{N}。', 'wǒ jiào {N}.', 'Meu nome é {N}.'], ['我是巴西人。', 'wǒ shì Bāxī rén.', 'Sou brasileira.'], ['很高兴认识你。', 'hěn gāoxìng rènshi nǐ.', 'Prazer em te conhecer.'], ['你叫什么名字？', 'nǐ jiào shénme míngzi?', 'Como você se chama?'], ['再见！', 'zàijiàn!', 'Tchau!']],
+      questions: [['你叫什么名字？', 'nǐ jiào shénme míngzi?', 'Como você se chama?', '我叫{N}。', 'wǒ jiào {N}.'], ['你是哪国人？', 'nǐ shì nǎ guó rén?', 'De que país você é?', '我是巴西人。', 'wǒ shì Bāxī rén.'], ['你好吗？', 'nǐ hǎo ma?', 'Tudo bem?', '我很好，谢谢。', 'wǒ hěn hǎo, xièxie.'], ['你是老师吗？', 'nǐ shì lǎoshī ma?', 'Você é professora?', '我不是老师。', 'wǒ bú shì lǎoshī.']],
       role: { title: 'Conhecendo um colega chinês', ai: 'a Chinese classmate meeting her for the first time', start: '你好！我叫王明。' } } },
 
   { id: 'cafe', title: 'No café', icon: '☕',

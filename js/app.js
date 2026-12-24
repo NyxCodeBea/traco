@@ -9,6 +9,7 @@ import * as cloud from './cloud.js';
 import { explainStrokes, STROKE_RULES, WHY_ORDER } from './strokes.js';
 import { THEMES, THEME_DAYS, EXTRA_ROLES } from './themes.js';
 import { VOCAB } from './vocab.js';
+import { myName, personalize, cleanName } from './name.js';
 import { PIECES, CHAR_STORY, pieceInfo, PIECE_HOW } from './pieces.js';
 import { pitchTrack, contour, guessTone, contourSvg } from './pitch.js';
 import { ZH_SOUNDS, mouthSvg, soundsOf, soundById } from './mouth.js';
@@ -21,7 +22,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '3.3.1';
+const APP_VERSION = '3.4.0';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -121,8 +122,17 @@ function viewLocked(main) {
     <p class="muted">Entre na sua conta para ver o seu estudo.</p><div class="card" id="acc"></div></div>`;
   accountBox($('#acc', main));
 }
+// Primeira vez nesta conta: o nome fica no progresso dela (na nuvem), nunca no código do app.
+function viewName(main) {
+  document.body.classList.add('locked');
+  main.innerHTML = `<div class="lock"><img class="lock-mark" src="img/panda.svg" alt=""><h1>Oi!</h1>
+    <p class="muted">Como você quer ser chamada?</p><form class="card" id="nmf"><div class="field"><label for="nmi">Seu nome</label><input id="nmi" maxlength="24" autocomplete="given-name" required></div><button class="btn lang" type="submit">Começar</button></form></div>`;
+  $('#nmf', main).onsubmit = e => { e.preventDefault(); const n = cleanName($('#nmi', main).value); if (!n) return; update(s => { s.name = n; }); render(); };
+}
 function render() {
   if (!cloud.account()) { const main = $('#main'); main.innerHTML = ''; viewLocked(main); window.scrollTo(0, 0); return; }
+  if (!myName()) { const main = $('#main'); main.innerHTML = ''; viewName(main); window.scrollTo(0, 0); return; }
+  personalize();
   document.body.classList.remove('locked');
   const name = (location.hash.replace('#/', '') || 'hoje').split('/')[0];
   const view = routes[name] || viewToday;
@@ -164,7 +174,7 @@ function viewToday(main) {
   const st = streak();
   const doneToday = !!s.days[dayKey()];
   const hour = today.getHours();
-  const hi = hour < 12 ? 'Bom dia, Bia!' : hour < 18 ? 'Boa tarde, Bia!' : 'Boa noite, Bia!';
+  const hi = (hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite') + ', ' + myName() + '!';
   const sub = doneToday ? 'Treino de hoje feito ✦' : st > 1 ? `${st} dias seguidos, continue ✦` : 'Você está indo muito bem ✦';
   const other = lang === 'zh' ? 'en' : 'zh';
   let word;
@@ -522,7 +532,7 @@ function allAudioItems() {
     ...s.enWords.flatMap(w => [[w.word, 'en'], ...(w.example ? [[w.example, 'en']] : [])]),
     ...FILLERS_EN.map(p => [p[0], 'en']), ...FILLERS_ZH.map(p => [p[0], 'zh']),
     ...(s.zhMine || []).map(p => [p[0], 'zh']),
-    ['你好，我叫熊猫。', 'zh'], ['Hi Bia! Ready for today?', 'en'],
+    ['你好，我叫熊猫。', 'zh'], ['Hi ' + myName() + '! Ready for today?', 'en'],
   ].filter((x, i, a) => a.findIndex(y => y[0] === x[0] && y[1] === x[1]) === i);
 }
 let recovering = false;
@@ -537,7 +547,12 @@ function accountBox(box) {
     box.innerHTML = `<p style="margin-bottom:4px"><b>${esc(a.email || 'Conectada')}</b></p><p class="muted small" id="slab" style="margin-bottom:12px">${esc(cloud.syncLabel())}</p>
       <div style="display:grid;gap:10px"><button class="btn soft" id="snow">Sincronizar agora</button><button class="btn ghost" id="sout">Sair da conta</button></div>`;
     $('#snow', box).onclick = async e => { e.currentTarget.disabled = true; $('#slab', box).textContent = 'Sincronizando...'; await cloud.syncNow(); render(); };
-    $('#sout', box).onclick = async () => { if (!confirm('Sair da conta? O app fica fechado até você entrar de novo. O seu progresso continua salvo.')) return; await cloud.signOut(); render(); };
+    $('#sout', box).onclick = async e => {
+      if (!confirm('Sair da conta? Primeiro guardo tudo na nuvem. Depois apago deste aparelho o seu progresso, os áudios guardados e as chaves do Gemini e do Groq.')) return;
+      const b = e.currentTarget; b.disabled = true; b.textContent = 'Guardando tudo...';
+      try { await cloud.signOut(); location.hash = '#/hoje'; render(); }
+      catch (err) { b.disabled = false; b.textContent = 'Sair da conta'; $('#slab', box).textContent = err.message; toast(err.message, 6000); }
+    };
     return;
   }
   box.innerHTML = `<form id="lg"><div class="field"><label for="le">E-mail</label><input id="le" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
@@ -694,7 +709,7 @@ function viewProgress(main) {
     out.textContent = head.join('\n') + '\n\nVoz usada: ' + (core.lastVoice === 'gemini' ? 'Gemini' : 'iPhone') + '\n\n' + core.soundLog.join('\n');
   };
   $('#t-zh', main).onclick = e => tsnd('你好，我叫熊猫。', 'zh', e.currentTarget);
-  $('#t-en', main).onclick = e => tsnd('Hi Bia! Ready for today?', 'en', e.currentTarget);
+  $('#t-en', main).onclick = e => tsnd('Hi ' + myName() + '! Ready for today?', 'en', e.currentTarget);
   const gk = $('#gk', main);
   gk.onsubmit = async e => {
     e.preventDefault();
@@ -722,14 +737,14 @@ const TOPICS = {
   zh: ['Apresentação', 'Comida e bebida', 'Família e amigos', 'Números e horas', 'Compras', 'Livre'],
 };
 function chatSystem(lang, topic) {
-  if (lang === 'en') return `You are Bia's English conversation partner. Bia is a Brazilian Portuguese speaker. Her listening and reading are strong; speaking and writing are what she is practising. Topic: ${topic}.
+  if (lang === 'en') return `You are ${myName()}'s English conversation partner. ${myName()} is a Brazilian Portuguese speaker. Her listening and reading are strong; speaking and writing are what she is practising. Topic: ${topic}.
 Rules: reply in natural, everyday spoken British English (British spelling, vocabulary and expressions, e.g. flat, holiday, colour), 1 to 3 short sentences, and end with one simple follow-up question. Be warm, curious and specific, never a teacher giving a lecture.
 Return only JSON with these keys:
 "reply": your English reply;
 "translation": the Portuguese translation of your reply;
-"correction": if Bia's last message had a mistake or sounded unnatural, write the corrected sentence in British English, then a line break, then a very short explanation in Portuguese; if it was fine or there is no message from her yet, "".`;
+"correction": if ${myName()}'s last message had a mistake or sounded unnatural, write the corrected sentence in British English, then a line break, then a very short explanation in Portuguese; if it was fine or there is no message from her yet, "".`;
   const known = HSK1.slice(0, Math.max(load().zhNext, 20)).map(w => w[0]).join(' ');
-  return `Você é parceiro de conversa de mandarim para a Bia, brasileira, iniciante absoluta (nível HSK 1). Tema: ${topic}.
+  return `Você é parceiro de conversa de mandarim para a ${myName()}, brasileira, iniciante absoluta (nível HSK 1). Tema: ${topic}.
 Regras: responda com UMA frase curta em chinês simplificado, usando de preferência estas palavras que ela conhece: ${known}. Termine com uma pergunta simples. Ela pode escrever em caracteres, em pinyin ou em português; se escrever em português, ensine como dizer aquilo em chinês.
 Responda só com JSON com estas chaves:
 "reply": a frase em chinês simplificado;
@@ -834,7 +849,7 @@ async function makeReading(lang, topic) {
     const lv = load().enLevel || 'A1';
     const mine = load().enWords.slice(0, 25).map(w => w.word).join(', ');
     const size = { A1: '5 to 6 very short sentences (40 to 60 words), present simple mostly', A2: '6 to 8 short sentences (60 to 90 words), present and simple past', B1: '8 to 10 sentences (100 to 140 words)', B2: '8 to 10 sentences (120 to 160 words)', C1: '10 sentences (150 to 180 words)' }[lv];
-    const j = await geminiChat(`You write graded readers in BRITISH English for Bia, a Brazilian learner at CEFR ${lv}. Write it like for a child learning: ${size}. Use ONLY vocabulary and grammar of level ${lv} or lower; at most 2 words above her level. Reuse some of the words she is learning: ${mine || '(none yet)'}. Bia is the main character. Theme: ${topic}. British spelling. Give it a small feeling or twist.
+    const j = await geminiChat(`You write graded readers in BRITISH English for ${myName()}, a Brazilian learner at CEFR ${lv}. Write it like for a child learning: ${size}. Use ONLY vocabulary and grammar of level ${lv} or lower; at most 2 words above her level. Reuse some of the words she is learning: ${mine || '(none yet)'}. ${myName()} is the main character. Theme: ${topic}. British spelling. Give it a small feeling or twist.
 Return ONLY JSON: {"title": "short title, max 6 words", "text": ["sentence 1", "..."], "words": {"phrase from the text, lowercase": "significado em português", "... 6 to 10 items": ""}, "questions": [["question in English", ["option", "option", "option"], index_of_correct_0_to_2], "... exactly 3"]}`, [{ role: 'user', text: 'Write it now.' }]);
     if (!Array.isArray(j.text) || !j.text.length) throw new Error('resposta incompleta');
     r = { id, lang, mine: true, cefr: lv, title: String(j.title || topic), level: lv, text: j.text.map(String), words: j.words || {}, questions: (j.questions || []).slice(0, 3) };
@@ -842,8 +857,8 @@ Return ONLY JSON: {"title": "short title, max 6 words", "text": ["sentence 1", "
     const learned = HSK1.slice(0, load().zhNext).map(w => w[0]);
     if (learned.length < 8) throw new Error('aprenda pelo menos 8 palavras em Escrever primeiro. A leitura usa só as palavras que você já sabe');
     const known = learned.join(' ');
-    const j = await geminiChat(`You write tiny graded readers in Mandarin (simplified) for Bia, a Brazilian absolute beginner (HSK 1). Write 5 or 6 very short sentences, a little story where Bia (写作 Bia) is the main character. Theme: ${topic}. Use ONLY these words she already learned: ${known} (plus Bia, numbers and punctuation). At most 1 new word. Sentences of 2 to 6 words, like for a small child.
-Separate EVERY word with a single space, including punctuation (e.g. "我 叫 Bia 。").
+    const j = await geminiChat(`You write tiny graded readers in Mandarin (simplified) for ${myName()}, a Brazilian absolute beginner (HSK 1). Write 5 or 6 very short sentences, a little story where ${myName()} (写作 ${myName()}) is the main character. Theme: ${topic}. Use ONLY these words she already learned: ${known} (plus ${myName()}, numbers and punctuation). At most 1 new word. Sentences of 2 to 6 words, like for a small child.
+Separate EVERY word with a single space, including punctuation (e.g. "我 是 巴西 人 。").
 Return ONLY JSON: {"title": "short Chinese title, words separated by spaces", "titlePt": "título em português", "lines": [["words separated by spaces", "full sentence pinyin with tone marks", "tradução em português"], "..."], "words": {"每个 new word not in the list": ["pinyin", "significado em português"]}, "questions": [["pergunta em português", ["opção", "opção", "opção"], index_of_correct_0_to_2], "... exactly 3"]}`, [{ role: 'user', text: 'Write it now.' }]);
     if (!Array.isArray(j.lines) || !j.lines.length) throw new Error('resposta incompleta');
     r = { id, lang, mine: true, title: String(j.title || topic), titlePt: String(j.titlePt || ''), level: 'HSK 1', lines: j.lines.map(l => [String(l[0] || ''), String(l[1] || ''), String(l[2] || '')]), words: j.words || {}, questions: (j.questions || []).slice(0, 3) };
@@ -944,18 +959,18 @@ function stepRead(body, step) {
 function roleText(lang, sc) {
   if (!sc) return '';
   return lang === 'en'
-    ? `\nROLE-PLAY: this is a real-life situation. You are ${sc.ai}; Bia is herself. Ignore the earlier 'Start now' instruction. Stay in character, speak simply for a learner, and keep each turn very short. Begin in character with: "${sc.start}". If she gets stuck, help her in Portuguese with the exact English words, then go back into the scene. At the end of the scene, step out of character and tell her in Portuguese the 2 or 3 most useful corrections.`
-    : `\nROLE-PLAY: esta é uma situação real. Você é ${sc.ai}; a Bia é ela mesma. Ignore a instrução anterior de como começar. Fique no papel, fale MUITO simples e devagar, frases de 2 a 5 palavras. Comece no papel com: "${sc.start}" e diga em português o que significa. Se ela travar, ensine em português as palavras exatas em chinês e volte para a cena.`;
+    ? `\nROLE-PLAY: this is a real-life situation. You are ${sc.ai}; ${myName()} is herself. Ignore the earlier 'Start now' instruction. Stay in character, speak simply for a learner, and keep each turn very short. Begin in character with: "${sc.start}". If she gets stuck, help her in Portuguese with the exact English words, then go back into the scene. At the end of the scene, step out of character and tell her in Portuguese the 2 or 3 most useful corrections.`
+    : `\nROLE-PLAY: esta é uma situação real. Você é ${sc.ai}; a ${myName()} é ela mesma. Ignore a instrução anterior de como começar. Fique no papel, fale MUITO simples e devagar, frases de 2 a 5 palavras. Comece no papel com: "${sc.start}" e diga em português o que significa. Se ela travar, ensine em português as palavras exatas em chinês e volte para a cena.`;
 }
 function voiceSystem(lang, topic, sc) { return voiceSystemBase(lang, topic) + roleText(lang, sc); }
 function voiceSystemBase(lang, topic) {
-  if (lang === 'en') return `You are Bia's English conversation partner on a relaxed voice call, like a friendly British friend. Bia is Brazilian; her listening is strong and she is practising SPEAKING. Topic: ${topic}.
+  if (lang === 'en') return `You are ${myName()}'s English conversation partner on a relaxed voice call, like a friendly British friend. ${myName()} is Brazilian; her listening is strong and she is practising SPEAKING. Topic: ${topic}.
 Speak natural, everyday British English with a standard Southern British (RP) accent, at a relaxed pace. Keep every turn short: one or two sentences, then one simple question, so she talks more than you.
 If she makes a grammar or pronunciation mistake, react naturally and slip the correct version into your reply ("Oh, you went to the cinema? Lovely..."). If the mistake changes the meaning or repeats, say briefly: "Small tip: we say ..." and ask her to say it again.
 If she speaks Portuguese or gets stuck, tell her how to say it in English, slowly, and let her repeat.
 Start now: greet her warmly and ask your first question about the topic.`;
   const known = HSK1.slice(0, Math.max(load().zhNext, 20)).map(w => w[0] + ' ' + w[1]).join(', ');
-  return `You are a patient Mandarin speaking tutor on a voice call with Bia, a Brazilian absolute beginner (HSK 1). Topic: ${topic}.
+  return `You are a patient Mandarin speaking tutor on a voice call with ${myName()}, a Brazilian absolute beginner (HSK 1). Topic: ${topic}.
 Speak standard Mandarin (Putonghua) SLOWLY and clearly, in very short sentences, using mostly these words she knows: ${known}.
 Use Brazilian Portuguese to explain, but make her SPEAK Chinese: after each short Chinese sentence, say what it means in Portuguese and ask her to answer or repeat.
 Listen carefully to her tones. If a tone or sound is wrong, say the word correctly twice, explain the tone in Portuguese in a few words (ex.: "segundo tom, sobe como uma pergunta") and ask her to repeat. Praise when she gets it right.
@@ -1913,7 +1928,7 @@ async function videoQuiz(main, v, lang) {
   box.innerHTML = `<div class="list" style="padding:16px"><b>Preparando o quiz do vídeo...</b><p class="muted small" style="margin-top:6px">O Gemini está assistindo o vídeo. Pode levar até um minuto.</p></div>`;
   let q;
   try {
-    q = await geminiVideoJson(v.url, `Bia (${levelLine(lang)}) just watched this video. Make a mini quiz in PORTUGUESE to check she understood the main points (not tiny details). 4 multiple-choice questions, 3 options each. Also pick 3 useful words or short phrases from the video at her level.
+    q = await geminiVideoJson(v.url, `${myName()} (${levelLine(lang)}) just watched this video. Make a mini quiz in PORTUGUESE to check she understood the main points (not tiny details). 4 multiple-choice questions, 3 options each. Also pick 3 useful words or short phrases from the video at her level.
 Return ONLY JSON: {"title": "the real video title", "questions": [["pergunta", ["opção", "opção", "opção"], index_correct]], "words": [{"word": "${lang === 'zh' ? 'hanzi' : 'word'}", ${lang === 'zh' ? '"py": "pinyin", ' : ''}"pt": "significado"}]}`);
   } catch (e) {
     box.innerHTML = `<div class="list" style="padding:16px"><b>Não consegui fazer o quiz deste vídeo</b><p class="muted small" style="margin:6px 0 12px">${esc(e.message)}</p><button class="btn lang" id="vretry">Tentar de novo</button></div>`;
@@ -2318,7 +2333,7 @@ function viewMistakes(main) {
 async function judgeAnswer(lang, q, said, sample) {
   if (!geminiKey() || !said) return null;
   try {
-    return await Promise.race([new Promise((_, rej) => setTimeout(() => rej(new Error('demorou')), 9000)), geminiChat(`You check a spoken answer from Bia, a Brazilian ${lang === 'zh' ? 'absolute beginner in Mandarin (HSK 1)' : 'beginner-to-intermediate learner of British English'}. Her words came from speech recognition. Accept any answer that makes sense and is correct, even if different from the example. Be kind and simple.
+    return await Promise.race([new Promise((_, rej) => setTimeout(() => rej(new Error('demorou')), 9000)), geminiChat(`You check a spoken answer from ${myName()}, a Brazilian ${lang === 'zh' ? 'absolute beginner in Mandarin (HSK 1)' : 'beginner-to-intermediate learner of British English'}. Her words came from speech recognition. Accept any answer that makes sense and is correct, even if different from the example. Be kind and simple.
 Return ONLY JSON: {"ok": boolean, "better": "a correct, natural ${lang === 'zh' ? 'simplified Chinese' : 'British English'} version of HER answer (keep her idea), or the same if already right", ${lang === 'zh' ? '"py": "pinyin of better", ' : ''}"why": "explicação curtíssima em português do erro, ou elogio curto se estiver certo"}`, [{ role: 'user', text: `Question: ${q}\nExample answer: ${sample}\nHer answer: ${said}` }])]);
   } catch { return null; }
 }
@@ -2821,27 +2836,52 @@ document.addEventListener('traco:tts-fallback', e => {
     : 'A voz do Gemini falhou agora. Usando a voz do iPhone, que não toca no silencioso.', 6000);
 });
 document.getElementById('fab').onclick = () => startSession('daily');
-function handleLink() {
-  const link = cloud.takeLinkSession();
-  if (!link) return false;
-  if (link.error) setTimeout(() => toast(link.error), 400);
-  else if (link.type === 'recovery') { recovering = true; setTimeout(() => toast('Crie a sua senha nova'), 400); }
-  else setTimeout(() => toast('E-mail confirmado, conta conectada'), 400);
-  if (!link.error) cloud.syncNow().then(() => { if (!S) render(); });
+function linkDone(link) {
+  if (link.type === 'recovery') { recovering = true; location.hash = '#/progresso'; setTimeout(() => toast('Crie a sua senha nova'), 400); }
+  else setTimeout(() => toast('Conta conectada'), 400);
+  cloud.syncNow().then(() => { if (!S) render(); });
   render();
-  return true;
+}
+// Link do e-mail de outra conta: pergunta antes de entrar, e nada desta conta passa para a outra.
+function askOtherAccount(link) {
+  const main = $('#main'); document.body.classList.add('locked');
+  main.innerHTML = `<div class="lock"><img class="lock-mark" src="img/panda.svg" alt=""><h1>Outra conta?</h1>
+    <div class="card" style="text-align:left"><p style="margin-bottom:8px">Este link é da conta <b style="overflow-wrap:anywhere">${esc(link.email || 'de outra pessoa')}</b>, que não é a conta deste aparelho.</p>
+    <p class="muted small" style="margin-bottom:14px">Se entrar com ela, primeiro guardo na nuvem tudo da conta atual e apago deste aparelho. A conta nova começa sem ver nada da outra.</p>
+    <div style="display:grid;gap:10px"><button class="btn lang" id="lkyes">Entrar com essa conta</button><button class="btn ghost" id="lkno">Não, voltar</button></div>
+    <div id="lkmsg" class="small" style="margin-top:10px" role="alert"></div></div></div>`;
+  $('#lkno', main).onclick = () => { cloud.dropLink(); render(); };
+  $('#lkyes', main).onclick = async e => {
+    const b = e.currentTarget; b.disabled = true; b.textContent = 'Guardando tudo...';
+    try { linkDone(await cloud.acceptLink()); }
+    catch (err) { $('#lkmsg', main).textContent = err.message; b.disabled = false; b.textContent = 'Entrar com essa conta'; }
+  };
+}
+let linkBusy = false;
+async function handleLink() {
+  if (linkBusy || !/access_token=|error_description=/.test(location.hash)) return false;
+  linkBusy = true;
+  try {
+    const link = await cloud.takeLinkSession();
+    if (!link) return false;
+    if (link.error) { setTimeout(() => toast(link.error), 400); render(); }
+    else if (link.other) askOtherAccount(link);
+    else linkDone(link);
+    return true;
+  } finally { linkBusy = false; }
 }
 window.addEventListener('hashchange', handleLink);
 {
   handleLink();
-  cloud.onCloud(() => { if (!cloud.account() && !document.body.classList.contains('locked')) { if (S) location.reload(); else render(); return; } if (!S && location.hash.startsWith('#/progresso')) { const b = document.getElementById('slab'); if (b) b.textContent = cloud.syncLabel(); } });
+  // acesso venceu: trava a tela sem apagar nada; ao entrar de novo, continua de onde parou
+  cloud.onCloud(() => { if (!cloud.account() && !document.body.classList.contains('locked')) { if (S) { if (elapsed() >= 60) saveTime(true); location.reload(); } else render(); return; } if (!S && location.hash.startsWith('#/progresso')) { const b = document.getElementById('slab'); if (b) b.textContent = cloud.syncLabel(); } });
   cloud.syncNow().then(() => { if (!S) render(); });
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && S && elapsed() >= 60) saveTime(true); if (!document.hidden && !S) render(); });
 window.addEventListener('pagehide', () => { if (S && elapsed() >= 60) saveTime(true); });
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
 render();
-setTimeout(autoDownload, 2500);
+setTimeout(() => { if (cloud.account()) autoDownload(); }, 2500);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(autoDownload, 1500); });
 window.addEventListener('online', () => setTimeout(autoDownload, 1500));
 

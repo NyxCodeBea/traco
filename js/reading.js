@@ -102,16 +102,16 @@ export const EN_READING = [
 // Mandarim: [frase separada por espaços, pinyin, tradução]
 export const ZH_READING = [
   {
-    id: 'zh-eu', title: '我叫 Bia', titlePt: 'Eu me chamo Bia', level: 'HSK 1',
+    id: 'zh-eu', title: '我叫 {N}', titlePt: 'Eu me chamo {N}', level: 'HSK 1',
     lines: [
-      ['你好 ！ 我 叫 Bia 。', 'Nǐ hǎo! Wǒ jiào Bia.', 'Olá! Eu me chamo Bia.'],
+      ['你好 ！ 我 叫 {N} 。', 'Nǐ hǎo! Wǒ jiào {N}.', 'Olá! Eu me chamo {N}.'],
       ['我 是 巴西 人 。', 'Wǒ shì Bāxī rén.', 'Eu sou brasileira.'],
       ['我 有 一 个 中国 朋友 。', 'Wǒ yǒu yí ge Zhōngguó péngyou.', 'Eu tenho um amigo chinês.'],
       ['他 叫 王明 ， 他 是 老师 。', 'Tā jiào Wáng Míng, tā shì lǎoshī.', 'Ele se chama Wang Ming, ele é professor.'],
       ['我们 都 喜欢 喝 茶 。', 'Wǒmen dōu xǐhuan hē chá.', 'Nós dois gostamos de beber chá.'],
     ],
     questions: [
-      ['De onde a Bia é?', ['Da China', 'Do Brasil', 'De Pequim'], 1],
+      ['De onde a {N} é?', ['Da China', 'Do Brasil', 'De Pequim'], 1],
       ['O que o Wang Ming faz?', ['É professor', 'É médico', 'É estudante'], 0],
       ['O que os dois gostam de beber?', ['Água', 'Café', 'Chá'], 2],
     ],

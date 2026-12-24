@@ -2,16 +2,27 @@
 // A chave abaixo é a chave PÚBLICA do projeto: pode ficar no app. Quem protege os dados é a regra
 // do banco (RLS): cada conta só lê e grava a própria linha. A senha vai direto para o Supabase e
 // nunca é guardada aqui. A chave do Gemini nunca vai para a nuvem.
-import { load, replaceState, onSave, dayKey, audioCloud } from './core.js';
+import { load, replaceState, onSave, dayKey, audioCloud, wipeLocal } from './core.js';
 
 const URL_ = 'https://hxskchxnljvkictkpgih.supabase.co';
 const PUB = 'sb_publishable_kW43IRyYvWK1XbEkf2377Q_8sEGq1aX';
 const SKEY = 'traco.cloud';
 const APP_URL = 'https://nyxcodebea.github.io/traco/';
+const OWNER = 'traco.dono';   // de quem é o progresso guardado neste aparelho (id da conta)
+const owner = () => { try { return localStorage.getItem(OWNER) || ''; } catch { return ''; } };
+const setOwner = id => { try { id ? localStorage.setItem(OWNER, id) : localStorage.removeItem(OWNER); } catch {} };
+const jwt = t => { try { return JSON.parse(atob(String(t).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); } catch { return {}; } };
+// pedido com limite de tempo: sem internet ou rede ruim, nada fica parado esperando
+function req(path, op = {}) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 15000);
+  return fetch(URL_ + path, { ...op, signal: op.keepalive ? undefined : c.signal }).finally(() => clearTimeout(t));
+}
 
 let sess = null;
 try { sess = JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch {}
 let lastSync = sess?.lastSync || 0;
+// quem já estava conectada antes desta versão: o progresso deste aparelho é dela
+if (sess && !owner()) setOwner(jwt(sess.access).sub || '');
 let status = '';
 const listeners = [];
 export function onCloud(fn) { listeners.push(fn); }
@@ -21,7 +32,9 @@ function keep() { try { sess ? localStorage.setItem(SKEY, JSON.stringify(sess)) 
 export function account() { return sess ? { email: sess.email, lastSync, status } : null; }
 
 async function authFetch(path, body) {
-  const r = await fetch(URL_ + '/auth/v1' + path, { method: 'POST', headers: { apikey: PUB, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  let r;
+  try { r = await req('/auth/v1' + path, { method: 'POST', headers: { apikey: PUB, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
+  catch { throw new Error('Sem internet agora. Tente de novo.'); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error(authMsg(j)); e.status = r.status; throw e; }
   return j;
@@ -44,7 +57,11 @@ async function token() {
   if (!sess) return null;
   if (Date.now() < sess.exp - 60e3) return sess.access;
   try { setSession(await authFetch('/token?grant_type=refresh_token', { refresh_token: sess.refresh })); return sess.access; }
-  catch (e) { if (!e.status) { status = 'Sem internet agora.'; emit(); return null; } status = 'Entre de novo na sua conta.'; sess = null; keep(); emit(); return null; }
+  catch (e) {
+    if (!e.status || e.status >= 500 || e.status === 429) { status = 'Sem internet agora. Está salvo no aparelho e vai para a nuvem depois.'; emit(); return null; }
+    try { const o = JSON.parse(localStorage.getItem(SKEY) || 'null'); if (o && o.refresh !== sess.refresh) { sess = o; return token(); } } catch {}
+    status = 'Seu acesso venceu. Entre de novo para continuar de onde parou.'; sess = null; keep(); emit(); return null;
+  }
 }
 
 export async function signUp(email, password) {
@@ -56,7 +73,12 @@ export async function signUp(email, password) {
   return 'confirm';
 }
 export async function signIn(email, password) {
-  setSession(await authFetch('/token?grant_type=password', { email, password }));
+  const j = await authFetch('/token?grant_type=password', { email, password });
+  // conta diferente da dona deste aparelho: começa vazia, sem ver nem herdar nada da outra
+  const id = j.user?.id || jwt(j.access_token).sub || '';
+  if (owner() && id && owner() !== id) await wipeLocal();
+  setOwner(id); status = '';
+  setSession(j);
   await syncNow();
 }
 export async function resetPassword(email) {
@@ -68,24 +90,47 @@ export async function setNewPassword(password) {
   if (!r.ok) throw new Error(authMsg(await r.json().catch(() => ({}))));
 }
 export async function signOut() {
-  await push().catch(() => {});
-  const t = sess?.access;
-  sess = null; keep(); status = ''; emit();
-  if (t) fetch(URL_ + '/auth/v1/logout', { method: 'POST', headers: { apikey: PUB, Authorization: 'Bearer ' + t } }).catch(() => {});
+  clearTimeout(timer); if (busy) await busy;
+  if (!sess) throw new Error('Seu acesso venceu. Entre de novo para guardar tudo antes de sair.');
+  const t = await token();
+  if (!t) throw new Error(sess ? 'Preciso de internet para guardar tudo na nuvem antes de sair. Nada foi apagado. Tente de novo daqui a pouco.' : 'Seu acesso venceu. Entre de novo para guardar tudo antes de sair.');
+  try { const remote = await pull(); if (remote) replaceState(merge(load(), remote)); await push(); }
+  catch { throw new Error('A nuvem não respondeu, então não saí para não perder nada. Tente de novo daqui a pouco.'); }
+  clearTimeout(timer);
+  sess = null; keep(); status = ''; lastSync = 0;
+  req('/auth/v1/logout?scope=local', { method: 'POST', headers: { apikey: PUB, Authorization: 'Bearer ' + t } }).catch(() => {});
+  await wipeLocal(); setOwner('');
 }
 
 // Volta do link do e-mail (confirmação ou troca de senha): o Supabase manda a sessão no endereço.
-export function takeLinkSession() {
+// Nunca entra só porque um endereço trouxe um acesso: primeiro pergunta ao Supabase de quem é a conta.
+// Se não for a dona deste aparelho, devolve 'other' e o app pede confirmação antes (acceptLink).
+let pendingLink = null;
+export async function takeLinkSession() {
   const h = location.hash;
   if (!/access_token=|error_description=/.test(h)) return null;
   const p = new URLSearchParams(h.slice(1));
-  history.replaceState(null, '', location.pathname + '#/progresso');
+  history.replaceState(null, '', location.pathname + '#/hoje');
   if (p.get('error_description')) return { error: 'O link do e-mail venceu ou já foi usado. Peça outro.' };
-  sess = { access: p.get('access_token'), refresh: p.get('refresh_token'), exp: Date.now() + Number(p.get('expires_in') || 3600) * 1000, email: '', lastSync };
-  try { sess.email = JSON.parse(atob(sess.access.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).email || ''; } catch {}
-  keep();
-  return { type: p.get('type') };
+  const access = p.get('access_token') || '', refresh = p.get('refresh_token') || '';
+  let user = null;
+  try { const r = await req('/auth/v1/user', { headers: { apikey: PUB, Authorization: 'Bearer ' + access } }); if (r.ok) user = await r.json(); } catch {}
+  if (!user || !user.id || !refresh) return { error: 'Não consegui conferir esse link agora. Abra de novo com internet, ou peça outro.' };
+  const link = { j: { access_token: access, refresh_token: refresh, expires_in: Number(p.get('expires_in') || 3600), user }, type: p.get('type') || '' };
+  const mine = sess ? jwt(sess.access).sub : owner();
+  if (mine && mine !== user.id) { pendingLink = link; return { other: true, email: user.email || '', type: link.type }; }
+  setOwner(user.id); setSession(link.j);
+  return { type: link.type };
 }
+// Entrar com a conta do link, que é outra: se alguém está conectada, guarda tudo dela na nuvem antes de limpar.
+export async function acceptLink() {
+  const link = pendingLink; pendingLink = null;
+  if (!link) throw new Error('O link não vale mais. Peça outro.');
+  if (sess) await signOut(); else await wipeLocal();
+  setOwner(link.j.user.id); status = ''; setSession(link.j);
+  return { type: link.type };
+}
+export function dropLink() { pendingLink = null; }
 
 // ---------- junção: nunca perde progresso de nenhum dos lados ----------
 const maxNum = (a, b) => Math.max(Number(a) || 0, Number(b) || 0);
@@ -112,6 +157,7 @@ export function merge(a, b) {
   for (const k of ['enWords', 'customShadow']) { const seen = new Set(); o[k] = [...(a[k] || []), ...(b[k] || [])].filter(x => { const key = JSON.stringify(Array.isArray(x) ? x : (x.id || x.word)); if (seen.has(key)) return false; seen.add(key); return true; }); }
   for (const k in o) if (/Seen$/.test(k)) o[k] = mergeObjMax(a[k], b[k]);
   o.langOverride = a.langOverride || b.langOverride || null;
+  o.name = a.name || b.name || '';
   const byId = new Map(); [...(b.myReads || []), ...(a.myReads || [])].forEach(r => byId.set(r.id, r)); o.myReads = [...byId.values()].sort((x, y) => y.id.localeCompare(x.id));
   const zm = new Map(); [...(a.zhMine || []), ...(b.zhMine || [])].forEach(p => { if (!zm.has(p[0])) zm.set(p[0], p); }); o.zhMine = [...zm.values()];
   o.monoLog = { ...(b.monoLog || {}), ...(a.monoLog || {}) }; o.diaryFix = { ...(b.diaryFix || {}), ...(a.diaryFix || {}) };
@@ -131,14 +177,14 @@ export function merge(a, b) {
 let busy = null, timer = null;
 async function pull() {
   const t = await token(); if (!t) return null;
-  const r = await fetch(URL_ + '/rest/v1/progress?select=data,updated_at', { headers: { apikey: PUB, Authorization: 'Bearer ' + t } });
+  const r = await req('/rest/v1/progress?select=data,updated_at', { headers: { apikey: PUB, Authorization: 'Bearer ' + t } });
   if (!r.ok) throw new Error('busca ' + r.status);
   const rows = await r.json();
   return rows[0]?.data || null;
 }
 async function push(keepalive) {
-  const t = await token(); if (!t) return;
-  const r = await fetch(URL_ + '/rest/v1/progress?on_conflict=user_id', {
+  const t = await token(); if (!t) throw new Error('sem acesso');
+  const r = await req('/rest/v1/progress?on_conflict=user_id', {
     method: 'POST', keepalive: !!keepalive,
     headers: { apikey: PUB, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
     body: JSON.stringify({ data: load(), updated_at: new Date().toISOString() }),
@@ -155,7 +201,7 @@ export function syncNow() {
       if (remote) replaceState(merge(load(), remote));
       await push();
       status = '';
-    } catch (e) { status = navigator.onLine === false ? 'Sem internet: salvo no aparelho, envio quando voltar.' : 'Não deu para sincronizar agora. Tento de novo sozinho.'; }
+    } catch (e) { if (sess) status = navigator.onLine === false ? 'Sem internet: salvo no aparelho, envio quando voltar.' : 'Não deu para sincronizar agora. Tento de novo sozinho.'; }
     busy = null; emit();
   })();
   return busy;

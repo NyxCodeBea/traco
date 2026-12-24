@@ -159,7 +159,7 @@ export const ZH_PHRASES = [
   ['你好吗？', 'Nǐ hǎo ma?', 'Tudo bem?'],
   ['我很好，谢谢。', 'Wǒ hěn hǎo, xièxie.', 'Estou bem, obrigada.'],
   ['你叫什么名字？', 'Nǐ jiào shénme míngzi?', 'Qual é o seu nome?'],
-  ['我叫Bia。', 'Wǒ jiào Bia.', 'Eu me chamo Bia.'],
+  ['我叫{N}。', 'Wǒ jiào {N}.', 'Eu me chamo {N}.'],
   ['认识你很高兴。', 'Rènshi nǐ hěn gāoxìng.', 'Prazer em te conhecer.'],
   ['我是巴西人。', 'Wǒ shì Bāxī rén.', 'Sou brasileira.'],
   ['谢谢！不客气。', 'Xièxie! Bú kèqi.', 'Obrigada! De nada.'],

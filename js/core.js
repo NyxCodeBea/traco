@@ -39,6 +39,7 @@ function fresh() {
     toneTotal: 0,
     newLog: {},
     langOverride: null,
+    name: '',
   };
 }
 let cache = null;
@@ -56,6 +57,15 @@ export function save(silent) {
 }
 // troca o estado inteiro (usado pela sincronização com a nuvem)
 export function replaceState(data, silent = true) { cache = { ...fresh(), ...data }; save(silent); return cache; }
+// Apaga deste aparelho tudo o que é do Traço (e só dele: os outros apps ficam no mesmo endereço).
+// Ficam as IAs de voz e pronúncia baixadas (não têm nada da pessoa) e o 'traco.dono', que a nuvem regrava.
+export async function wipeLocal() {
+  cache = fresh();
+  try { Object.keys(localStorage).filter(k => k.startsWith('traco.') && k !== 'traco.dono').forEach(k => localStorage.removeItem(k)); } catch {}
+  try { if (dbp) { const d = await dbp.catch(() => null); d && d.close(); } } catch {}
+  dbp = null;
+  await new Promise(res => { try { const r = indexedDB.deleteDatabase('traco-audio'); r.onsuccess = r.onerror = r.onblocked = () => res(); } catch { res(); } });
+}
 export function update(fn) { const s = load(); fn(s); save(); return s; }
 
 export function exportBackup() {

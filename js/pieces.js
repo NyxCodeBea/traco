@@ -177,3 +177,18 @@ export const PIECE_HOW = {
   '大': 'Uma pessoa abrindo bem os braços: grande.',
   '一': 'Um risco só: um.',
 };
+
+// Pista de som: muitos caracteres têm uma peça que dá o significado e outra que dá o som.
+// [peça do som, pinyin dela, 'igual' ou 'parecido']
+export const SOUND_HINT = {
+  '吗': ['马', 'mǎ', 'igual'], '妈': ['马', 'mǎ', 'igual'], '们': ['门', 'mén', 'igual'], '什': ['十', 'shí', 'parecido'],
+  '字': ['子', 'zǐ', 'igual'], '客': ['各', 'gè', 'parecido'], '哪': ['那', 'nà', 'igual'], '爸': ['巴', 'bā', 'igual'],
+  '喝': ['曷', 'hé', 'igual'], '饭': ['反', 'fǎn', 'igual'], '菜': ['采', 'cǎi', 'igual'], '苹': ['平', 'píng', 'igual'],
+  '想': ['相', 'xiāng', 'igual'], '现': ['见', 'jiàn', 'parecido'], '星': ['生', 'shēng', 'parecido'], '期': ['其', 'qí', 'igual'],
+  '钟': ['中', 'zhōng', 'igual'], '候': ['侯', 'hóu', 'igual'], '钱': ['戋', 'jiān', 'parecido'], '店': ['占', 'zhàn', 'parecido'],
+  '漂': ['票', 'piào', 'igual'], '认': ['人', 'rén', 'igual'], '呢': ['尼', 'ní', 'parecido'], '请': ['青', 'qīng', 'igual'],
+  '喂': ['畏', 'wèi', 'igual'], '视': ['示', 'shì', 'igual'], '影': ['景', 'jǐng', 'parecido'], '机': ['几', 'jī', 'igual'],
+  '住': ['主', 'zhǔ', 'igual'], '馆': ['官', 'guān', 'igual'], '校': ['交', 'jiāo', 'parecido'], '姐': ['且', 'qiě', 'parecido'],
+  '猫': ['苗', 'miáo', 'parecido'], '杯': ['不', 'bù', 'parecido'], '椅': ['奇', 'qí', 'parecido'], '睡': ['垂', 'chuí', 'parecido'],
+  '样': ['羊', 'yáng', 'igual'], '很': ['艮', 'gěn', 'parecido'], '冷': ['令', 'lìng', 'parecido'], '和': ['禾', 'hé', 'igual'],
+};

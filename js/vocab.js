@@ -125,3 +125,27 @@ export const VOCAB = {
     ['commonplace', 'comum', 'Remote work is now commonplace.', 'Trabalho remoto agora é comum.'],
   ],
 };
+
+// Pronúncia em inglês britânico (IPA), para os sons que não existem em português.
+export const IPA = {
+  'hello': 'həˈləʊ', 'thank you': 'ˈθæŋk juː', 'please': 'pliːz', 'sorry': 'ˈsɒri', 'friend': 'frend', 'family': 'ˈfæməli',
+  'house': 'haʊs', 'water': 'ˈwɔːtə', 'food': 'fuːd', 'tea': 'tiː', 'coffee': 'ˈkɒfi', 'breakfast': 'ˈbrekfəst', 'lunch': 'lʌntʃ',
+  'dinner': 'ˈdɪnə', 'work': 'wɜːk', 'day': 'deɪ', 'week': 'wiːk', 'today': 'təˈdeɪ', 'tomorrow': 'təˈmɒrəʊ', 'yesterday': 'ˈjestədeɪ',
+  'morning': 'ˈmɔːnɪŋ', 'night': 'naɪt', 'happy': 'ˈhæpi', 'tired': 'ˈtaɪəd', 'hungry': 'ˈhʌŋɡri', 'big': 'bɪɡ', 'small': 'smɔːl',
+  'good': 'ɡʊd', 'new': 'njuː', 'old': 'əʊld', 'go': 'ɡəʊ', 'come': 'kʌm', 'eat': 'iːt', 'drink': 'drɪŋk', 'like': 'laɪk',
+  'want': 'wɒnt', 'need': 'niːd', 'buy': 'baɪ', 'open': 'ˈəʊpən', 'close': 'kləʊz',
+  'appointment': 'əˈpɔɪntmənt', 'busy': 'ˈbɪzi', 'cheap': 'tʃiːp', 'expensive': 'ɪkˈspensɪv', 'holiday': 'ˈhɒlədeɪ', 'weekend': 'ˌwiːkˈend',
+  'flat': 'flæt', 'neighbour': 'ˈneɪbə', 'queue': 'kjuː', 'bill': 'bɪl', 'meeting': 'ˈmiːtɪŋ', 'customer': 'ˈkʌstəmə', 'message': 'ˈmesɪdʒ',
+  'ready': 'ˈredi', 'early': 'ˈɜːli', 'late': 'leɪt', 'usually': 'ˈjuːʒuəli', 'sometimes': 'ˈsʌmtaɪmz', 'never': 'ˈnevə', 'already': 'ɔːlˈredi',
+  'yet': 'jet', 'borrow': 'ˈbɒrəʊ', 'remember': 'rɪˈmembə', 'forget': 'fəˈɡet', 'decide': 'dɪˈsaɪd', 'try': 'traɪ', 'explain': 'ɪkˈspleɪn',
+  'understand': 'ˌʌndəˈstænd', 'careful': 'ˈkeəfl', 'lovely': 'ˈlʌvli', 'proud': 'praʊd', 'worried': 'ˈwʌrid', 'reservation': 'ˌrezəˈveɪʃn',
+  'luggage': 'ˈlʌɡɪdʒ', 'journey': 'ˈdʒɜːni',
+  'although': 'ɔːlˈðəʊ', 'however': 'haʊˈevə', 'instead': 'ɪnˈsted', 'apparently': 'əˈpærəntli', 'suggest': 'səˈdʒest', 'improve': 'ɪmˈpruːv',
+  'achieve': 'əˈtʃiːv', 'manage': 'ˈmænɪdʒ', 'realise': 'ˈriːəlaɪz', 'afford': 'əˈfɔːd', 'deadline': 'ˈdedlaɪn', 'skill': 'skɪl', 'goal': 'ɡəʊl',
+  'advice': 'ədˈvaɪs', 'look forward to': 'lʊk ˈfɔːwəd tuː', 'get on with': 'ɡet ˈɒn wɪð', 'run out of': 'rʌn ˈaʊt əv', 'sort out': 'sɔːt ˈaʊt',
+  'brilliant': 'ˈbrɪliənt', 'reliable': 'rɪˈlaɪəbl',
+  'nevertheless': 'ˌnevəðəˈles', 'acknowledge': 'əkˈnɒlɪdʒ', 'outcome': 'ˈaʊtkʌm', 'straightforward': 'ˌstreɪtˈfɔːwəd', 'to be fair': 'tə bi ˈfeə',
+  'come up with': 'kʌm ˈʌp wɪð', 'take into account': 'teɪk ˌɪntu əˈkaʊnt', 'reluctant': 'rɪˈlʌktənt', 'overwhelmed': 'ˌəʊvəˈwelmd', 'thorough': 'ˈθʌrə',
+  'nuance': 'ˈnjuːɑːns', 'albeit': 'ɔːlˈbiːɪt', 'to some extent': 'tə sʌm ɪkˈstent', 'unprecedented': 'ʌnˈpresɪdentɪd', 'meticulous': 'məˈtɪkjələs',
+  'bear in mind': 'beər ɪn ˈmaɪnd', 'far-fetched': 'ˌfɑːˈfetʃt', 'commonplace': 'ˈkɒmənpleɪs',
+};

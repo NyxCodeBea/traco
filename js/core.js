@@ -61,9 +61,9 @@ export function replaceState(data, silent = true) { cache = { ...fresh(), ...dat
 // Ficam: as IAs de voz e pronúncia baixadas, as chaves do Gemini e do Groq (decisão dela: nunca apagar
 // chave, para não ter de colar de novo) e o 'traco.dono', que a nuvem regrava.
 const KEEP = k => k === 'traco.dono' || k.startsWith('traco.gemini') || k.startsWith('traco.groq');
-export async function wipeLocal() {
+export async function wipeLocal({ keys = false } = {}) {
   cache = fresh();
-  try { Object.keys(localStorage).filter(k => k.startsWith('traco.') && !KEEP(k)).forEach(k => localStorage.removeItem(k)); } catch {}
+  try { Object.keys(localStorage).filter(k => k.startsWith('traco.') && (keys ? k !== 'traco.dono' : !KEEP(k))).forEach(k => localStorage.removeItem(k)); } catch {}
   try { if (dbp) { const d = await dbp.catch(() => null); d && d.close(); } } catch {}
   dbp = null;
   await new Promise(res => { try { const r = indexedDB.deleteDatabase('traco-audio'); r.onsuccess = r.onerror = r.onblocked = () => res(); } catch { res(); } });
@@ -115,6 +115,10 @@ export function trackAcc(ok) { update(s => { s.acc = [...(s.acc || []), ok ? 1 :
 export function pace() {
   const a = load().acc || [];
   const rate = a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+  // revisões acumuladas: revisão em dia vale mais do que coisa nova (para os caracteres novos)
+  const due = dueCount();
+  if (due >= 50) return { rate, n: a.length, mode: 'revisar', label: 'Revisões em dia primeiro', zhNew: 0, enVocab: 3, tip: `Há ${due} cartões esperando: o app para os caracteres novos até as revisões baixarem.` };
+  if (due >= 30) return { rate, n: a.length, mode: 'segurar', label: 'Segurando um pouco', zhNew: 2, enVocab: 3, tip: `Há ${due} cartões esperando: entram menos caracteres novos até as revisões baixarem.` };
   // começo: devagar. Só acelera com bastante treino e muito acerto.
   if (rate == null || a.length < 15) return { rate, n: a.length, mode: 'começo', label: 'Começando devagar', zhNew: 3, enVocab: 3, tip: 'No começo, poucas coisas novas por dia.' };
   if (rate < 0.6) return { rate, n: a.length, mode: 'devagar', label: 'Mais devagar', zhNew: 3, enVocab: 3, tip: 'Você está errando bastante: o app segura as coisas novas e revisa mais.' };

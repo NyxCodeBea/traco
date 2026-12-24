@@ -8,9 +8,9 @@ import {
 import * as cloud from './cloud.js';
 import { explainStrokes, STROKE_RULES, WHY_ORDER } from './strokes.js';
 import { THEMES, THEME_DAYS, EXTRA_ROLES } from './themes.js';
-import { VOCAB } from './vocab.js';
+import { VOCAB, IPA } from './vocab.js';
 import { myName, personalize, cleanName } from './name.js';
-import { PIECES, CHAR_STORY, pieceInfo, PIECE_HOW } from './pieces.js';
+import { PIECES, CHAR_STORY, pieceInfo, PIECE_HOW, SOUND_HINT } from './pieces.js';
 import { pitchTrack, contour, guessTone, contourSvg } from './pitch.js';
 import { ZH_SOUNDS, mouthSvg, soundsOf, soundById } from './mouth.js';
 import { toMono16k } from './ai.js';
@@ -22,7 +22,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '3.4.1';
+const APP_VERSION = '3.5.0';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -215,6 +215,7 @@ function viewToday(main) {
       <span class="go">${ICON.arrow}</span>
     </button>
     <div class="swap"><button class="link-btn" id="swap">Hoje prefiro ${LANG_NAME[other]}</button><span class="muted" aria-hidden="true">·</span><button class="link-btn" id="light">Dia corrido? Só ouvir</button></div>
+    <div class="swap" style="margin-top:-6px"><button class="link-btn" id="badday">Dia ruim? 5 minutos só de revisão</button></div>
     ${word}
     <div class="stat-row">
       <div class="stat"><span class="ic t-peach">${ICON.flame}</span><b>${st}</b><span>${st === 1 ? 'dia seguido' : 'dias seguidos'}</span></div>
@@ -224,6 +225,9 @@ function viewToday(main) {
     <div class="note"><p class="script">${cheer}</p>${ICON.flower}</div>
     ${themeCard()}
     ${zhTodayCard()}
+    ${nightCard()}
+    ${sundayCard()}
+    ${speakCard()}
     ${writeDueCard()}
     ${mistakesCard()}
     ${immersionCard()}
@@ -237,6 +241,8 @@ function viewToday(main) {
       <button data-go="conversa"><span class="ic t-butter">${ICON.chat}</span>Conversa</button>
       <button data-go="mono"><span class="ic t-peach">${ICON.mic}</span>Monólogo</button>
       <button data-go="curinga"><span class="ic t-lav">${ICON.sparkle}</span>Curingas</button>
+      <button data-go="maos"><span class="ic t-mint">🎧</span>Mãos ocupadas</button>
+      <button data-go="fala1"><span class="ic t-rose">${ICON.mic}</span>1 minuto</button>
     </div>
     <h2 class="section-title">Esta semana</h2>
     <div class="week" aria-label="Esta semana">${week.join('')}</div>`;
@@ -247,6 +253,10 @@ function viewToday(main) {
   const wd = $('#wdue', main); if (wd) wd.onclick = () => startSession('write', { words: writeDue() });
   const z3 = $('#zh3', main); if (z3) z3.onclick = () => startSession('learn', { n: MIN_ZH_PER_DAY - newToday('zh') });
   const hg = $('#hardgo', main); if (hg) hg.onclick = () => startSession('hard');
+  const ng = $('#night', main); if (ng) ng.onclick = () => startSession('recall', { chars: nightChars(), when: 'night' });
+  const sg = $('#sunday', main); if (sg) sg.onclick = () => startSession('recall', { chars: sundayChars(), when: 'sunday' });
+  const sp = $('#spk1', main); if (sp) sp.onclick = () => startSession('speakmin');
+  $('#badday', main).onclick = () => startSession('badday', { lang });
   $('#light', main).onclick = () => startSession('light', { lang });
   $('#swap', main).onclick = () => { update(s => { s.langOverride = { day: dayKey(), lang: other }; }); render(); };
   $('#wsay', main).onclick = e => lang === 'zh' ? sayBtn(e.currentTarget, wordOfDay()[0], 'zh', 0.85) : sayBtn(e.currentTarget, pickLeastSeen(shadowPool(), 'shadowSeen', 1)[0][0], 'en');
@@ -257,6 +267,8 @@ function viewToday(main) {
     if (g === 'escrever') { subTab.mandarim = 'caracteres'; location.hash = '#/mandarim'; }
     if (g === 'mono') startSession('mono', { lang });
     if (g === 'curinga') startSession('fillers', { lang });
+    if (g === 'maos') startSession('handsfree');
+    if (g === 'fala1') startSession('speakmin');
     if (g === 'conversa') { subTab[lang === 'zh' ? 'mandarim' : 'ingles'] = 'conversa'; location.hash = lang === 'zh' ? '#/mandarim' : '#/ingles'; }
   });
 }
@@ -418,7 +430,7 @@ function enWordsTab(sub) {
       <button class="btn small-btn soft" type="submit" style="width:100%">Adicionar palavra</button>
     </form>
     <h2 class="section-title">Suas palavras</h2>
-    <div class="list">${words.length ? words.map(w => `<div class="row"><span class="grow"><span class="title">${esc(w.word)}</span><div class="sub">${esc(w.meaning)}</div></span><button class="link-btn" data-del="${esc(w.id)}" style="color:var(--muted);font-weight:500">Apagar</button></div>`).join('') : '<div class="empty"><b>Nenhuma palavra ainda</b>Guarde as palavras novas das suas séries e músicas.</div>'}</div>`;
+    <div class="list">${words.length ? words.map(w => `<div class="row"><span class="grow"><span class="title">${esc(w.word)}</span>${ipaHtml(w)}<div class="sub">${esc(w.meaning)}</div></span><button class="link-btn" data-del="${esc(w.id)}" style="color:var(--muted);font-weight:500">Apagar</button></div>`).join('') : '<div class="empty"><b>Nenhuma palavra ainda</b>Guarde as palavras novas das suas séries e músicas.</div>'}</div>`;
   $$('#lvl .chip', sub).forEach(c => c.onclick = () => { update(s => { s.enLevel = c.dataset.l; }); render(); });
   $('#vgo', sub).onclick = async e => {
     const want = pace().enVocab + 2;
@@ -755,10 +767,12 @@ Responda só com JSON com estas chaves:
 
 // ---------------------------------------------------------------- leitura
 const ZH_DICT = (() => { const d = {}; HSK1.forEach(([h, p, m]) => { d[h] = [p, m]; }); return { ...d, ...ZH_EXTRA }; })();
-function saveEnWord(word, meaning, example, level, examplePt) {
+const ipaOf = w => (w && (w.ipa || IPA[String(w.word || '').toLowerCase()])) || '';
+const ipaHtml = w => { const i = ipaOf(w); return i ? `<span class="ipa">/${esc(i)}/</span>` : ''; };
+function saveEnWord(word, meaning, example, level, examplePt, ipa) {
   const exists = load().enWords.find(w => w.word.toLowerCase() === word.toLowerCase());
   if (exists) return exists.id;
-  const w = { id: 'en-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), word, meaning, example: example || '', examplePt: examplePt || '', level: level || '', learned: new Date().toISOString() };
+  const w = { id: 'en-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), word, meaning, example: example || '', examplePt: examplePt || '', level: level || '', learned: new Date().toISOString(), ipa: ipa || IPA[word.toLowerCase()] || '' };
   update(s => { s.enWords.unshift(w); });
   addCard(w.id, 'en', w.id);
   return w.id;
@@ -782,14 +796,14 @@ async function glossWord(word, sentence, lang) {
 // palavras prontas do nível que ela ainda não tem nem marcou como "Já sei"
 function readyVocab(level, n) {
   const skip = new Set([...load().enWords.map(w => w.word.toLowerCase()), ...(load().enKnown || [])]);
-  return (VOCAB[level] || []).filter(w => !skip.has(w[0].toLowerCase())).slice(0, n).map(w => ({ word: w[0], pt: w[1], example: w[2], example_pt: w[3] }));
+  return (VOCAB[level] || []).filter(w => !skip.has(w[0].toLowerCase())).slice(0, n).map(w => ({ word: w[0], pt: w[1], example: w[2], example_pt: w[3], ipa: IPA[w[0].toLowerCase()] || '' }));
 }
 async function newVocab(level, n) {
   const have = [...load().enWords.map(w => w.word.toLowerCase()), ...(load().enKnown || [])].slice(0, 500).join(', ');
   const j = await geminiChat(`You are building a vocabulary course of the most useful words for each CEFR level, in BRITISH English, for a Brazilian learner. Give ${n} common, high-frequency words typical of level ${level} (A1 = very basic everyday words; C1 = advanced). Prefer single words; use a short phrase only if it is a fixed expression. Do NOT use any of these words she already has: ${have || 'none'}.
-Return ONLY JSON: {"words": [{"word": "...", "pt": "tradução curta em português", "example": "a short natural British example sentence using it", "example_pt": "tradução da frase"}]}`, [{ role: 'user', text: 'Give the words now.' }]);
+Return ONLY JSON: {"words": [{"word": "...", "pt": "tradução curta em português", "ipa": "British (RP) IPA, without slashes", "example": "a short natural British example sentence using it", "example_pt": "tradução da frase"}]}`, [{ role: 'user', text: 'Give the words now.' }]);
   const skip = new Set([...load().enWords.map(w => w.word.toLowerCase()), ...(load().enKnown || [])]);
-  const out = (j.words || []).filter(x => x.word && x.pt && !skip.has(String(x.word).toLowerCase())).slice(0, n).map(x => ({ word: String(x.word), pt: String(x.pt), example: String(x.example || ''), example_pt: String(x.example_pt || '') }));
+  const out = (j.words || []).filter(x => x.word && x.pt && !skip.has(String(x.word).toLowerCase())).slice(0, n).map(x => ({ word: String(x.word), pt: String(x.pt), example: String(x.example || ''), example_pt: String(x.example_pt || ''), ipa: String(x.ipa || '').replace(/^\/|\/$/g, '') }));
   if (!out.length) throw new Error('resposta vazia');
   return out;
 }
@@ -1186,12 +1200,16 @@ function startSession(mode, opts = {}) {
     : mode === 'read' ? opts.lang
     : mode === 'hard' ? ((hardDue()[0] || {}).lang || 'en')
     : ['shadow', 'shadow-one'].includes(mode) ? 'en'
-    : ['tones', 'learn', 'write', 'phrases', 'ear', 'toneSpeak', 'pieces', 'memory'].includes(mode) ? 'zh' : langOfDay();
+    : ['tones', 'learn', 'write', 'phrases', 'ear', 'toneSpeak', 'pieces', 'memory', 'recall'].includes(mode) ? 'zh' : langOfDay();
   const steps = [];
   if (mode === 'daily' || mode === 'review') {
     const due = dueCards(15);
     if (due.length) steps.push({ kind: 'review', queue: due.map(c => c.id) });
   }
+  if (mode === 'badday') { const due = dueCards(40); if (due.length) steps.push({ kind: 'review', queue: due.map(c => c.id) }); else steps.push({ kind: 'listen', lang, items: lightItems(lang) }); }
+  if (mode === 'recall') steps.push({ kind: 'recall', chars: opts.chars, when: opts.when });
+  if (mode === 'speakmin') steps.push({ kind: 'speakmin' });
+  if (mode === 'handsfree') steps.push({ kind: 'handsfree' });
   if (mode === 'daily' && hardDue(lang).length) steps.push({ kind: 'hard', items: hardDue(lang).slice(0, 3) });
   if (mode === 'daily') {
     if (lang === 'zh') {
@@ -1255,6 +1273,7 @@ function tick() {
   saveTime(false);
   $('#s-time').textContent = `${Math.floor(e / 60)}:${String(e % 60).padStart(2, '0')}`;
   if (S.mode === 'daily' && e >= 300 && !S.toasted) { S.toasted = true; toast('Passou de 5 minutos. Pode terminar quando quiser.'); }
+  if (S.mode === 'badday' && e >= 300 && !S.toasted) { S.toasted = true; toast('5 minutos! A sequência está garantida. Pode parar.', 4000); }
 }
 
 function paintSteps() {
@@ -1279,7 +1298,7 @@ function showStep() {
   const step = S.steps[S.i];
   const body = $('#s-body');
   body.innerHTML = '';
-  ({ review: stepReview, tones: stepTones, learn: stepLearn, write: stepWrite, shadow: stepShadow, phrases: stepPhrases, diary: stepDiary, checkpoint: stepCheckpoint, done: stepDone, chat: stepVoice, chattext: stepChat, read: stepRead, hard: stepHard, listen: stepListen, mono: stepMono, drill: stepDrill, vocab: stepVocab, build: stepBuild, test: stepTest, themeListen: stepThemeListen, themeMark: stepThemeMark, quick: stepQuick, mistakes: stepMistakes, ear: stepEar, toneSpeak: stepToneSpeak, pieces: stepPieces, memory: stepMemory })[step.kind](body, step);
+  ({ review: stepReview, tones: stepTones, learn: stepLearn, write: stepWrite, shadow: stepShadow, phrases: stepPhrases, diary: stepDiary, checkpoint: stepCheckpoint, done: stepDone, chat: stepVoice, chattext: stepChat, read: stepRead, hard: stepHard, listen: stepListen, mono: stepMono, drill: stepDrill, vocab: stepVocab, build: stepBuild, test: stepTest, themeListen: stepThemeListen, themeMark: stepThemeMark, quick: stepQuick, mistakes: stepMistakes, ear: stepEar, toneSpeak: stepToneSpeak, pieces: stepPieces, memory: stepMemory, recall: stepRecall, speakmin: stepSpeakMin, handsfree: stepHandsFree })[step.kind](body, step);
   body.scrollTop = 0;
 }
 
@@ -1310,13 +1329,14 @@ function cardContent(id) {
   const ex = w.example ? esc(w.example) : '';
   const blank = ex ? ex.replace(re, '_____') : '';
   const full = ex ? ex.replace(re, m => `<b>${m}</b>`) : '';
-  return { kind: 'en', front: `<div class="big-en">${esc(w.meaning)}</div>${blank ? `<p class="ex">${blank}</p>` : ''}<p class="muted small">Qual é a palavra em inglês?</p>`, back: `<div class="big-en">${esc(w.word)}</div><div class="mean muted">${esc(w.meaning)}</div>${full ? `<p class="ex">${full}</p>` : ''}`, say: [w.example || w.word, 'en'] };
+  return { kind: 'en', front: `<div class="big-en">${esc(w.meaning)}</div>${blank ? `<p class="ex">${blank}</p>` : ''}<p class="muted small">Qual é a palavra em inglês?</p>`, back: `<div class="big-en">${esc(w.word)}</div>${ipaHtml(w)}<div class="mean muted">${esc(w.meaning)}</div>${full ? `<p class="ex">${full}</p>` : ''}`, say: [w.example || w.word, 'en'] };
 }
 
 function stepReview(body, step) {
   if (!step.pre) { step.pre = 1; prefetchAudio(step.queue.map(cardContent).filter(Boolean).map(c => c.say)); }
   const id = step.queue[0];
   if (!id) return next();
+  if (S.mode === 'badday' && elapsed() >= 300) return next();
   const c = cardContent(id);
   if (!c) { step.queue.shift(); return stepReview(body, step); }
   document.getElementById('session').dataset.lang = c.kind;
@@ -1456,8 +1476,8 @@ function writeChar(holder, char, { onDone, animateFirst = true, level = null }) 
     if (!cancelled) { try { w.hideCharacter(); } catch {} quiz(); }
   };
   let done = false;
-  const finish = () => { if (done) return; done = true; cancelled = true; onDone(); };
-  $('#wskip', holder).onclick = () => { cancelled = true; try { w.cancelQuiz(); } catch {} finish(); };
+  const finish = skipped => { if (done) return; done = true; cancelled = true; onDone(mistakes, !!skipped); };
+  $('#wskip', holder).onclick = () => { cancelled = true; try { w.cancelQuiz(); } catch {} finish(true); };
   $('#wagain', holder).onclick = () => { cancelled = true; try { w.cancelQuiz(); } catch {} setTimeout(animate, 50); };
   $('#wwhy', holder).onclick = openStrokeRules;
   if (animateFirst) animate(); else expP.then(quiz);
@@ -1477,7 +1497,7 @@ function stepLearn(body, step) {
     let ci = 0;
     const writeNext = () => {
       if (ci >= chars.length) {
-        update(s => { s.zhNext++; });
+        update(s => { s.zhNext++; s.zhLearnedOn = s.zhLearnedOn || {}; chars.forEach(c => { if (!s.zhLearnedOn[c]) s.zhLearnedOn[c] = dayKey(); }); });
         addCard('zh-' + hz, 'zh', hz);
         markNew('zh');
         learnedNow++;
@@ -1495,8 +1515,9 @@ function stepLearn(body, step) {
     body.innerHTML = `<div class="s-kicker">Palavra nova</div>
       <div class="card-face"><div class="big-hz">${esc(hz)}</div><div class="py">${esc(py)}</div><div class="mean">${esc(pt)}</div>
       <div class="audio-row" style="margin-top:10px"><button class="round" id="say" aria-label="Ouvir">${ICON.play}</button></div></div>
-      ${storyHtml(hz)}
+      ${storyHtml(hz)}${familyHtml(hz)}
       <div class="s-actions"><button class="btn lang" id="go">Escrever</button></div>`;
+    wireFamily(body);
     $('#say').onclick = e => sayBtn(e.currentTarget, hz, 'zh');
     sayBtn($('#say'), hz, 'zh');
     $('#go').onclick = writeNext;
@@ -1967,18 +1988,159 @@ function writeDueCard() {
   return `<button class="hard-card" id="wdue"><span class="ic t-rose" style="font-family:var(--hanzi)">${esc(due[0][0][0])}</span><span style="min-width:0"><b class="one-line">Escrever de novo: ${due.map(w => w[0]).join(' ')}</b><span class="muted small one-line">Com um pouco menos de ajuda que da última vez</span></span><span class="go">${ICON.arrow}</span></button>`;
 }
 function zhTodayCard() {
-  const n = newToday('zh'); if (n >= MIN_ZH_PER_DAY || load().zhNext >= HSK1.length) return '';
+  const n = newToday('zh'); if (n >= MIN_ZH_PER_DAY || load().zhNext >= HSK1.length || pace().zhNew === 0) return '';
   return `<button class="hard-card" id="zh3"><span class="ic t-rose" style="font-family:var(--hanzi)">字</span><span style="min-width:0"><b class="one-line">Caracteres de hoje: ${n} de ${MIN_ZH_PER_DAY}</b><span class="muted small one-line">Aprender e escrever os que faltam</span></span><span class="go">${ICON.arrow}</span></button>`;
 }
 
 
+
+// ================================================================ revisão da noite, de domingo, fala sozinha e mãos ocupadas
+// palavra aprendida que tem o caractere (para dar o som e o significado na hora de escrever de memória)
+function wordWith(ch) { const z = load().zhNext; return HSK1.slice(0, z).find(w => w[0] === ch) || HSK1.slice(0, z).find(w => w[0].includes(ch)) || HSK1.find(w => w[0].includes(ch)) || [ch, '', '']; }
+function learnedOn(ch) { const s = load(); return (s.zhLearnedOn || {})[ch] || ((s.writeLvl || {})[ch] || {}).first || ''; }
+function charsLearnedSince(days) {
+  const s = load(), from = new Date(); from.setDate(from.getDate() - days); const lim = dayKey(from);
+  const all = [...new Set(HSK1.slice(0, s.zhNext).flatMap(w => [...w[0]]))];
+  return all.filter(ch => { const d = learnedOn(ch); return d && d > lim; });
+}
+function nightChars() { const t = dayKey(); return [...new Set(HSK1.slice(0, load().zhNext).flatMap(w => [...w[0]]))].filter(ch => learnedOn(ch) === t); }
+function nightCard() {
+  const s = load(); if (new Date().getHours() < 18 || s.nightDone === dayKey()) return '';
+  const ch = nightChars(); if (!ch.length) return '';
+  return `<button class="hard-card" id="night"><span class="ic t-lav">🌙</span><span style="min-width:0"><b class="one-line">Revisão da noite: ${ch.length} ${ch.length === 1 ? 'caractere' : 'caracteres'}</b><span class="muted small one-line">3 minutos escrevendo de memória antes de dormir</span></span><span class="go">${ICON.arrow}</span></button>`;
+}
+function sundayChars() {
+  const s = load(), retry = ((s.weekRetry || {}).chars || []).filter(Boolean);
+  let pool = [...new Set([...retry, ...charsLearnedSince(7)])];
+  if (pool.length < 10) { const wl = s.writeLvl || {}; const older = [...new Set(HSK1.slice(0, s.zhNext).flatMap(w => [...w[0]]))].filter(c => !pool.includes(c)).sort((a, b) => ((wl[a] || {}).lvl || 0) - ((wl[b] || {}).lvl || 0)); pool = [...pool, ...older]; }
+  return pool.slice(0, 10);
+}
+function sundayCard() {
+  const s = load(); if (new Date().getDay() !== 0 || s.sundayDone === dayKey()) return '';
+  const ch = sundayChars(); if (ch.length < 3) return '';
+  return `<button class="hard-card" id="sunday"><span class="ic t-butter">☀️</span><span style="min-width:0"><b class="one-line">Revisão de domingo: ${ch.length} caracteres</b><span class="muted small one-line">Os que você errar voltam na semana que vem</span></span><span class="go">${ICON.arrow}</span></button>`;
+}
+// escrever de memória: vê o som e o significado, escreve sem contorno
+function stepRecall(body, step) {
+  document.getElementById('session').dataset.lang = 'zh';
+  const chars = step.chars || [], res = [];
+  let i = 0;
+  const go = () => {
+    if (i >= chars.length) return end();
+    const ch = chars[i], [hz, py, pt] = wordWith(ch);
+    const pos = hz.length > 1 ? ` (o ${[...hz].indexOf(ch) + 1}º de ${hz.length})` : '';
+    body.innerHTML = `<div class="s-kicker">${step.when === 'night' ? 'Revisão da noite' : 'Revisão de domingo'}: ${i + 1} de ${chars.length}</div>
+      <h2>De memória: <span class="py">${esc(py)}</span></h2><p class="muted">${esc(pt)}${esc(pos)} · <button class="link-btn" id="rsay">ouvir</button></p><div id="wbox" style="margin-top:14px"></div>`;
+    $('#rsay').onclick = e => sayBtn(e.currentTarget, hz, 'zh', 0.85);
+    writeChar($('#wbox'), ch, { level: 3, onDone: (m, skipped) => { res.push({ ch, ok: !skipped && m <= 2 }); i++; go(); } });
+  };
+  const end = () => {
+    const wrong = res.filter(r => !r.ok).map(r => r.ch), right = res.length - wrong.length;
+    update(s => { if (step.when === 'night') s.nightDone = dayKey(); else { s.sundayDone = dayKey(); s.weekRetry = { day: dayKey(), chars: wrong }; } });
+    body.innerHTML = `<div class="card-face"><img class="done-art" src="img/panda.svg" alt=""><h2>${right} de ${res.length} de memória</h2>
+      ${wrong.length ? `<p class="muted">${step.when === 'night' ? 'Estes voltam amanhã com mais ajuda:' : 'Estes voltam na revisão do próximo domingo:'}</p><div class="big-hz" style="font-size:44px">${wrong.map(esc).join(' ')}</div>` : '<p class="script">Todos certinhos ✦</p>'}
+      ${step.when === 'night' ? '<p class="muted small" style="margin-top:8px">Dormir logo depois ajuda o cérebro a guardar.</p>' : ''}</div>
+      <div class="s-actions"><button class="btn lang" id="nx">Terminar</button></div>`;
+    $('#nx').onclick = next;
+  };
+  go();
+}
+
+// 1 minuto falando sozinha, com as frases que ela já sabe como cola
+const SPEAK_SECS = 60;
+function speakCard() {
+  if ((load().speakLog || {})[dayKey()]) return '';
+  return `<button class="hard-card" id="spk1"><span class="ic t-peach">${ICON.mic}</span><span style="min-width:0"><b class="one-line">1 minuto falando sozinha</b><span class="muted small one-line">Com as frases que você já sabe</span></span><span class="go">${ICON.arrow}</span></button>`;
+}
+function langPick(body, title, sub, onPick) {
+  const def = langOfDay();
+  body.innerHTML = `<div class="s-kicker">${esc(title)}</div><h2>Em qual idioma?</h2><p class="muted">${esc(sub)}</p>
+    <div class="s-actions" style="display:grid;gap:10px"><button class="btn lang" data-pl="${def}">${LANG_NAME[def]}</button><button class="btn soft" data-pl="${def === 'zh' ? 'en' : 'zh'}">${LANG_NAME[def === 'zh' ? 'en' : 'zh']}</button></div>`;
+  $$('[data-pl]', body).forEach(b => b.onclick = () => { const l = b.dataset.pl; document.getElementById('session').dataset.lang = l; S.lang = l; onPick(l); });
+}
+function stepSpeakMin(body, step) {
+  langPick(body, '1 minuto falando sozinha', 'Fale em voz alta, do seu jeito. Pode repetir as frases da cola.', lang => {
+    const cola = pickSentences(lang, 8);
+    body.innerHTML = `<div class="s-kicker">1 minuto falando sozinha</div><h2>Fale em voz alta</h2>
+      <p class="muted small">Errar faz parte. O que conta é mover a boca no idioma.</p>
+      <div class="cola">${cola.length ? cola.map(x => `<div class="cola-l"><b${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(x.text)}</b>${x.py ? `<span class="py small">${esc(x.py)}</span>` : ''}<small class="muted">${esc(x.pt)}</small></div>`).join('') : `<p class="muted">${lang === 'zh' ? 'Comece com: 你好！我叫' + esc(myName()) + '。我是巴西人。' : "Start with: Hi, I'm " + esc(myName()) + ". I'm from Brazil."}</p>`}</div>
+      <div class="spk-timer" id="sclock">1:00</div>
+      <div class="s-actions" style="display:grid;gap:10px"><button class="btn lang rs-btn" id="sgo">${ICON.mic} Começar a falar</button><div id="sres"></div></div>`;
+    let rec = null, iv = null, t0 = 0;
+    const stop = async () => {
+      clearInterval(iv); if (!rec) return; const r = rec; rec = null; S.rec = null;
+      $('#sgo').disabled = true; await r.stop(); const blob = r.blob, secs = Math.round((Date.now() - t0) / 1000);
+      if (secs >= 10) update(s => { s.speakLog = s.speakLog || {}; s.speakLog[dayKey()] = Math.max(secs, s.speakLog[dayKey()] || 0); });
+      const url = blob ? URL.createObjectURL(blob) : '';
+      $('#sres').innerHTML = `<div class="fb good"><b>${secs >= 50 ? 'Um minuto inteiro! ✦' : secs >= 10 ? `${secs} segundos falando ✦` : 'Foi rapidinho. Tente falar um pouco mais.'}</b>
+        ${url ? `<button class="btn soft small-btn" id="smine" style="margin-top:8px;width:100%">Ouvir a minha voz</button>` : ''}<button class="btn soft small-btn" id="sheard" style="margin-top:8px;width:100%">O que o app entendeu</button><p class="small" id="sht"></p></div>`;
+      $('#sgo').disabled = false; $('#sgo').innerHTML = `${ICON.mic} Falar de novo`;
+      const m = $('#smine'); if (m) m.onclick = () => { const a = new Audio(url); a.play().catch(() => {}); };
+      $('#sheard').onclick = async e => { e.currentTarget.disabled = true; $('#sht').textContent = 'Ouvindo...'; try { const tr = await transcribe(blob, lang); $('#sht').textContent = tr.text ? 'Eu ouvi: ' + tr.text : 'Não entendi as palavras, mas valeu o treino.'; } catch (x) { $('#sht').textContent = x && x.silent ? 'Não ouvi a sua voz.' : 'Não deu para ouvir agora.'; } };
+      S.cleanup = () => { try { url && URL.revokeObjectURL(url); } catch {} };
+    };
+    $('#sgo').onclick = async () => {
+      if (rec) return stop();
+      rec = new Recorder(); S.rec = rec;
+      try { await rec.start(); } catch { rec = null; S.rec = null; return toast('Permita o microfone para gravar.'); }
+      t0 = Date.now(); $('#sgo').classList.add('live'); $('#sgo').innerHTML = `${ICON.stop} Parar`; $('#sres').innerHTML = '';
+      iv = setInterval(() => { const left = Math.max(0, SPEAK_SECS - Math.round((Date.now() - t0) / 1000)); const c = $('#sclock'); if (c) c.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; if (!left) { $('#sgo').classList.remove('live'); stop(); } }, 250);
+    };
+    S.cleanup = () => { clearInterval(iv); };
+  });
+}
+
+// mãos ocupadas: toca a frase, espera ela repetir e segue sozinho, sem tocar na tela
+function stepHandsFree(body, step) {
+  langPick(body, 'Mãos ocupadas', 'O app fala, você repete em voz alta e ele segue sozinho. Bom para lavar louça ou tomar banho.', async lang => {
+    const items = pickSentences(lang, 12);
+    if (!items.length) { body.innerHTML = `<div class="empty"><b>Ainda não há frases suas aqui</b><p class="muted">Faça alguns treinos e volte.</p></div><div class="s-actions"><button class="btn lang" id="nx">Voltar</button></div>`; $('#nx').onclick = next; return; }
+    prefetchAudio(items.map(x => [x.text, lang]));
+    let lock = null, paused = false, alive = true, k = 0;
+    try { lock = await navigator.wakeLock?.request('screen'); } catch {}
+    S.cleanup = () => { alive = false; stopSpeaking(); try { lock && lock.release(); } catch {} };
+    const wait = ms => new Promise(r => { const t0 = Date.now(); const iv = setInterval(() => { if (!alive || (!paused && Date.now() - t0 >= ms)) { clearInterval(iv); r(); } }, 150); });
+    const paint = (x, phase) => {
+      body.innerHTML = `<div class="s-kicker">Mãos ocupadas: ${k + 1} de ${items.length}</div>
+        <div class="hf-card"><p class="hf-text"${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(x.text)}</p>${x.py ? `<p class="py">${esc(x.py)}</p>` : ''}<p class="muted">${esc(x.pt)}</p></div>
+        <p class="hf-phase">${esc(phase)}</p>
+        <div class="s-actions two-btn"><button class="btn soft" id="hfp">${paused ? 'Continuar' : 'Pausar'}</button><button class="btn ghost" id="hfs">Parar</button></div>`;
+      $('#hfp').onclick = () => { paused = !paused; $('#hfp').textContent = paused ? 'Continuar' : 'Pausar'; if (paused) stopSpeaking(); };
+      $('#hfs').onclick = () => { alive = false; stopSpeaking(); next(); };
+    };
+    for (; k < items.length && alive; k++) {
+      const x = items[k], gap = Math.max(2500, (lang === 'zh' ? x.text.length * 650 : x.text.split(/\s+/).length * 600) + 1200);
+      paint(x, 'Escute');
+      await speak(x.text, lang, 0.9); await wait(400);
+      if (!alive) break; paint(x, 'Agora você: repita em voz alta'); await wait(gap);
+      if (!alive) break; paint(x, 'Mais uma vez'); await speak(x.text, lang, 0.9); await wait(gap);
+    }
+    if (alive) { alive = false; try { lock && lock.release(); } catch {} next(); }
+  });
+}
+
 // ================================================================ base do mandarim: peças, ouvido e melodia
 // historinha e peças de cada caractere da palavra (para associar o desenho ao significado)
+// palavras do HSK 1 que usam o caractere: as que ela já aprendeu primeiro
+function familyOf(ch) {
+  const z = load().zhNext;
+  return HSK1.map((w, i) => ({ w, i })).filter(x => x.w[0].length > 1 && x.w[0].includes(ch)).sort((a, b) => (a.i >= z) - (b.i >= z) || a.i - b.i).slice(0, 5).map(x => ({ hz: x.w[0], py: x.w[1], pt: x.w[2], known: x.i < z }));
+}
+function familyHtml(word) {
+  const rows = [...new Set([...word])].map(ch => ({ ch, fam: familyOf(ch).filter(f => f.hz !== word) })).filter(r => r.fam.length);
+  if (!rows.length) return '';
+  return `<div class="family">${rows.map(r => `<p class="fam-t">Família do ${esc(r.ch)}</p><div class="fam-list">${r.fam.map(f => `<button class="fam-w${f.known ? '' : ' later'}" data-fam="${esc(f.hz)}"><b>${esc(f.hz)}</b><span class="py">${esc(f.py)}</span><small>${esc(f.pt)}${f.known ? '' : ' · ainda vai aprender'}</small></button>`).join('')}</div>`).join('')}</div>`;
+}
+function wireFamily(box) { $$('[data-fam]', box).forEach(b => b.onclick = () => sayBtn(b, b.dataset.fam, 'zh', 0.85)); }
+function soundHintHtml(ch) {
+  const h = SOUND_HINT[ch]; if (!h) return '';
+  return `<span class="sound-hint">🔊 Pista de som: ${esc(h[0])} (${esc(h[1])}) ${h[2] === 'igual' ? 'dá o som' : 'dá um som parecido'}</span>`;
+}
 function storyHtml(word) {
-  const parts = [...word].filter(ch => CHAR_STORY[ch]);
+  const parts = [...word].filter(ch => CHAR_STORY[ch] || SOUND_HINT[ch]);
   if (!parts.length) return '';
-  return `<div class="story">${parts.map(ch => { const c = CHAR_STORY[ch];
-    return `<div class="story-row"><span class="story-hz">${esc(ch)}</span><span class="grow">${c.p.length ? `<span class="pieces">${c.p.map(p => { const i = pieceInfo(p); return `<span class="piece"><b>${esc(p)}</b>${i.e ? `<i>${i.e}</i>` : ''}<small>${esc(i.m)}</small></span>`; }).join('<span class="plus">+</span>')}</span>` : ''}<span class="story-txt">${esc(c.s)}</span></span></div>`; }).join('')}</div>`;
+  return `<div class="story">${parts.map(ch => { const c = CHAR_STORY[ch] || { p: [], s: '' };
+    return `<div class="story-row"><span class="story-hz">${esc(ch)}</span><span class="grow">${c.p.length ? `<span class="pieces">${c.p.map(p => { const i = pieceInfo(p); return `<span class="piece"><b>${esc(p)}</b>${i.e ? `<i>${i.e}</i>` : ''}<small>${esc(i.m)}</small></span>`; }).join('<span class="plus">+</span>')}</span>` : ''}${c.s ? `<span class="story-txt">${esc(c.s)}</span>` : ''}${soundHintHtml(ch)}</span></div>`; }).join('')}</div>`;
 }
 // Jogo das peças, devagar: primeiro uma aula que apresenta poucas peças (como para uma criança),
 // depois o jogo só com as peças que ela já viu e os caracteres que ela já aprendeu.
@@ -2692,10 +2854,10 @@ function stepVocab(body, step) {
     body.innerHTML = `<div class="s-kicker">Palavra nova ${step.level}: ${learned + 1} de ${step.target}</div><div id="pb"></div>
       ${x.example ? `<div class="ctx"><span class="muted small">Exemplo</span><p>${esc(x.example)}</p><p class="muted small">${esc(x.example_pt)}</p><button class="btn soft small-btn" id="exp" style="width:100%">Ouvir o exemplo</button></div>` : ''}
       <div class="s-actions two-btn"><button class="btn soft" id="known">Já sei</button><button class="btn lang" id="nx">Aprender</button></div>`;
-    practiceBlock($('#pb'), { text: x.word, lang: 'en', sub: `<p class="shadow-pt" style="font-size:20px;color:var(--ink);font-weight:700">${esc(x.pt)}</p>` });
+    practiceBlock($('#pb'), { text: x.word, lang: 'en', sub: `${ipaHtml(x)}<p class="shadow-pt" style="font-size:20px;color:var(--ink);font-weight:700">${esc(x.pt)}</p>` });
     sayBtn($('#p-say'), x.word, 'en');
     const ex = $('#exp'); if (ex) ex.onclick = e => sayBtn(e.currentTarget, x.example, 'en');
-    $('#nx').onclick = () => { saveEnWord(x.word, x.pt, x.example, step.level, x.example_pt); k++; show(); };
+    $('#nx').onclick = () => { saveEnWord(x.word, x.pt, x.example, step.level, x.example_pt, x.ipa); k++; show(); };
     // palavra que ela já lê bem: não vira flashcard e não volta mais
     $('#known').onclick = () => { update(s => { s.enKnown = [...new Set([...(s.enKnown || []), x.word.toLowerCase()])]; }); step.skipped = (step.skipped || 0) + 1; k++; show(); };
   };
@@ -2805,7 +2967,7 @@ function stepCheckpoint(body) {
 function stepDone(body) {
   clearInterval(S.timer);
   const secs = elapsed();
-  if (S.mode === 'daily' || S.mode === 'light' || S.mode === 'test' || secs >= 60 || S.saved) saveTime(true);
+  if (['daily', 'light', 'test', 'badday'].includes(S.mode) || secs >= 60 || S.saved) saveTime(true);
   const m = Math.max(1, Math.round(secs / 60));
   const st = streak();
   body.innerHTML = `<div class="card-face">

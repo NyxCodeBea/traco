@@ -76,7 +76,7 @@ export async function signIn(email, password) {
   const j = await authFetch('/token?grant_type=password', { email, password });
   // conta diferente da dona deste aparelho: começa vazia, sem ver nem herdar nada da outra
   const id = j.user?.id || jwt(j.access_token).sub || '';
-  if (owner() && id && owner() !== id) await wipeLocal();
+  if (owner() && id && owner() !== id) await wipeLocal({ keys: true });
   setOwner(id); status = '';
   setSession(j);
   await syncNow();
@@ -99,7 +99,7 @@ export async function signOut() {
   clearTimeout(timer);
   sess = null; keep(); status = ''; lastSync = 0;
   req('/auth/v1/logout?scope=local', { method: 'POST', headers: { apikey: PUB, Authorization: 'Bearer ' + t } }).catch(() => {});
-  await wipeLocal(); setOwner('');
+  await wipeLocal();
 }
 
 // Volta do link do e-mail (confirmação ou troca de senha): o Supabase manda a sessão no endereço.
@@ -126,7 +126,8 @@ export async function takeLinkSession() {
 export async function acceptLink() {
   const link = pendingLink; pendingLink = null;
   if (!link) throw new Error('O link não vale mais. Peça outro.');
-  if (sess) await signOut(); else await wipeLocal();
+  if (sess) await signOut();
+  await wipeLocal({ keys: true });
   setOwner(link.j.user.id); status = ''; setSession(link.j);
   return { type: link.type };
 }
@@ -158,6 +159,10 @@ export function merge(a, b) {
   for (const k in o) if (/Seen$/.test(k)) o[k] = mergeObjMax(a[k], b[k]);
   o.langOverride = a.langOverride || b.langOverride || null;
   o.name = a.name || b.name || '';
+  o.zhLearnedOn = { ...(b.zhLearnedOn || {}), ...(a.zhLearnedOn || {}) };
+  o.speakLog = mergeObjMax(a.speakLog || {}, b.speakLog || {});
+  for (const k of ['nightDone', 'sundayDone']) o[k] = String(a[k] || '') > String(b[k] || '') ? a[k] : b[k];
+  o.weekRetry = String((a.weekRetry || {}).day || '') >= String((b.weekRetry || {}).day || '') ? a.weekRetry : b.weekRetry;
   const byId = new Map(); [...(b.myReads || []), ...(a.myReads || [])].forEach(r => byId.set(r.id, r)); o.myReads = [...byId.values()].sort((x, y) => y.id.localeCompare(x.id));
   const zm = new Map(); [...(a.zhMine || []), ...(b.zhMine || [])].forEach(p => { if (!zm.has(p[0])) zm.set(p[0], p); }); o.zhMine = [...zm.values()];
   o.monoLog = { ...(b.monoLog || {}), ...(a.monoLog || {}) }; o.diaryFix = { ...(b.diaryFix || {}), ...(a.diaryFix || {}) };

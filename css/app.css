@@ -543,3 +543,25 @@ body.locked .tabbar { display: none; }
 .lock-mark { width: 120px; height: auto; margin: 0 auto 4px; }
 .lock h1 { white-space: nowrap; margin: 0; }
 .lock .card { text-align: left; margin-top: 14px; }
+
+/* Família de palavras do caractere */
+.family { margin-top: 12px; text-align: left; }
+.fam-t { font-weight: 800; font-size: 14px; margin: 10px 0 6px; white-space: nowrap; }
+.fam-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.fam-w { display: grid; gap: 1px; padding: 8px 12px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--card, #fff); text-align: left; font: inherit; color: inherit; }
+.fam-w b { font-family: var(--hanzi); font-size: 22px; font-weight: 500; }
+.fam-w small { font-size: 12px; color: var(--muted, #8a80a6); }
+.fam-w.later { opacity: .62; border-style: dashed; }
+/* Pista de som */
+.sound-hint { display: block; margin-top: 6px; font-size: 13px; font-weight: 700; color: var(--lang); }
+/* Pronúncia em IPA */
+.ipa { display: block; font-size: 16px; color: var(--muted, #8a80a6); letter-spacing: .02em; margin: 2px 0 4px; font-family: 'Noto Sans', system-ui, sans-serif; }
+/* 1 minuto falando sozinha */
+.cola { display: grid; gap: 8px; margin: 14px 0; max-height: 34vh; overflow: auto; padding: 2px; }
+.cola-l { display: grid; gap: 1px; padding: 10px 12px; border-radius: 14px; background: var(--card, #fff); border: 1.5px solid var(--line); }
+.cola-l b { font-size: 18px; }
+.spk-timer { text-align: center; font-size: 44px; font-weight: 900; color: var(--lang); margin: 6px 0; font-variant-numeric: tabular-nums; }
+/* Mãos ocupadas */
+.hf-card { text-align: center; padding: 26px 16px; border-radius: 22px; background: var(--card, #fff); border: 1.5px solid var(--line); margin-top: 12px; }
+.hf-text { font-size: 30px; font-weight: 800; line-height: 1.25; margin-bottom: 8px; }
+.hf-phase { text-align: center; font-weight: 800; color: var(--lang); margin-top: 14px; font-size: 18px; white-space: nowrap; }

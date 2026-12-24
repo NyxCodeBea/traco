@@ -565,3 +565,7 @@ body.locked .tabbar { display: none; }
 .hf-card { text-align: center; padding: 26px 16px; border-radius: 22px; background: var(--card, #fff); border: 1.5px solid var(--line); margin-top: 12px; }
 .hf-text { font-size: 30px; font-weight: 800; line-height: 1.25; margin-bottom: 8px; }
 .hf-phase { text-align: center; font-weight: 800; color: var(--lang); margin-top: 14px; font-size: 18px; white-space: nowrap; }
+
+/* Aviso de cuidado com a chave */
+.key-warn { display: grid; gap: 4px; margin-top: 14px; padding: 12px 14px; border-radius: 16px; background: var(--rose-soft, #fde8ef); font-size: 14px; }
+.key-warn span { color: var(--ink); opacity: .85; }

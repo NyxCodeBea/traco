@@ -584,16 +584,14 @@ export function charLoader(char, onLoad, onError) {
 }
 
 // ---------- Gemini (conversa) ----------
-// A chave fica só neste aparelho, fora do backup e fora do código.
+// As chaves ficam no cofre (vault.js): criptografadas no progresso e abertas só na memória.
 const GKEY = 'traco.gemini';
 const GBASE = 'https://generativelanguage.googleapis.com/v1beta';
-export function geminiKey() { try { return localStorage.getItem(GKEY) || ''; } catch { return ''; } }
-export function setGeminiKey(k) {
-  try {
-    if (k) localStorage.setItem(GKEY, k.trim()); else localStorage.removeItem(GKEY);
-    localStorage.removeItem(GKEY + '.model');
-  } catch {}
-}
+export const keyHook = { get: null };
+export function geminiKey() { if (keyHook.get) return keyHook.get('gemini'); try { return localStorage.getItem(GKEY) || ''; } catch { return ''; } }
+export function forgetGeminiModel() { try { localStorage.removeItem(GKEY + '.model'); } catch {} }
+// testa uma chave antes de guardar
+export async function geminiTest(key) { await gfetch('/models?pageSize=1', null, key); }
 function friendlyError(status, msg) {
   if (status === 400 && /key/i.test(msg)) return 'A chave não funcionou. Confira se copiou a chave inteira.';
   if (status === 401 || status === 403) return 'A chave não tem permissão. Gere outra no Google AI Studio.';
@@ -601,8 +599,8 @@ function friendlyError(status, msg) {
   if (status >= 500) return 'O Gemini está instável agora. Tente de novo em alguns minutos.';
   return 'Não deu para falar com o Gemini. Confira a internet e tente de novo.';
 }
-async function gfetch(path, body) {
-  const key = geminiKey();
+async function gfetch(path, body, override) {
+  const key = override || geminiKey();
   if (!key) throw new Error('Cole sua chave do Gemini em Progresso para usar a conversa.');
   let res;
   try {

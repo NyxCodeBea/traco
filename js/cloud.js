@@ -3,6 +3,7 @@
 // do banco (RLS): cada conta só lê e grava a própria linha. A senha vai direto para o Supabase e
 // nunca é guardada aqui. A chave do Gemini nunca vai para a nuvem.
 import { load, replaceState, onSave, dayKey, audioCloud, wipeLocal } from './core.js';
+import * as vault from './vault.js';
 
 const URL_ = 'https://hxskchxnljvkictkpgih.supabase.co';
 const PUB = 'sb_publishable_kW43IRyYvWK1XbEkf2377Q_8sEGq1aX';
@@ -72,14 +73,22 @@ export async function signUp(email, password) {
   if (j.access_token) { setSession(j); await syncNow(); return 'in'; }
   return 'confirm';
 }
+// pede a senha de novo para abrir o cofre das chaves neste aparelho (ou ligar uma chave antiga à conta)
+export async function confirmPassword(password) {
+  if (!sess) throw new Error('Seu acesso venceu. Entre de novo.');
+  if (!password) throw new Error('Escreva a senha da sua conta.');
+  return signIn(sess.email || jwt(sess.access).email || '', password);
+}
 export async function signIn(email, password) {
   const j = await authFetch('/token?grant_type=password', { email, password });
   // conta diferente da dona deste aparelho: começa vazia, sem ver nem herdar nada da outra
   const id = j.user?.id || jwt(j.access_token).sub || '';
-  if (owner() && id && owner() !== id) await wipeLocal({ keys: true });
+  if (owner() && id && owner() !== id) { await wipeLocal({ keys: true }); await vault.forget(); }
   setOwner(id); status = '';
   setSession(j);
   await syncNow();
+  try { await vault.unlock(password, id); } catch {}
+  await syncNow(); // a chave criptografada sobe já
 }
 export async function resetPassword(email) {
   await fetch(URL_ + '/auth/v1/recover?redirect_to=' + encodeURIComponent(APP_URL), { method: 'POST', headers: { apikey: PUB, 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
@@ -88,10 +97,12 @@ export async function setNewPassword(password) {
   const t = await token(); if (!t) throw new Error('Entre de novo.');
   const r = await fetch(URL_ + '/auth/v1/user', { method: 'PUT', headers: { apikey: PUB, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) });
   if (!r.ok) throw new Error(authMsg(await r.json().catch(() => ({}))));
+  try { await vault.unlock(password, jwt(sess.access).sub || owner()); syncNow(); } catch {}
 }
 export async function signOut() {
   clearTimeout(timer); if (busy) await busy;
   if (!sess) throw new Error('Seu acesso venceu. Entre de novo para guardar tudo antes de sair.');
+  if (vault.anyLoose()) throw new Error('Confirme a senha para guardar as suas chaves na conta antes de sair.');
   const t = await token();
   if (!t) throw new Error(sess ? 'Preciso de internet para guardar tudo na nuvem antes de sair. Nada foi apagado. Tente de novo daqui a pouco.' : 'Seu acesso venceu. Entre de novo para guardar tudo antes de sair.');
   try { const remote = await pull(); if (remote) replaceState(merge(load(), remote)); await push(); }
@@ -99,7 +110,7 @@ export async function signOut() {
   clearTimeout(timer);
   sess = null; keep(); status = ''; lastSync = 0;
   req('/auth/v1/logout?scope=local', { method: 'POST', headers: { apikey: PUB, Authorization: 'Bearer ' + t } }).catch(() => {});
-  await wipeLocal();
+  await wipeLocal({ keys: true }); await vault.forget(); // tudo volta da nuvem quando ela entrar de novo
 }
 
 // Volta do link do e-mail (confirmação ou troca de senha): o Supabase manda a sessão no endereço.
@@ -127,7 +138,7 @@ export async function acceptLink() {
   const link = pendingLink; pendingLink = null;
   if (!link) throw new Error('O link não vale mais. Peça outro.');
   if (sess) await signOut();
-  await wipeLocal({ keys: true });
+  await wipeLocal({ keys: true }); await vault.forget();
   setOwner(link.j.user.id); status = ''; setSession(link.j);
   return { type: link.type };
 }
@@ -159,6 +170,9 @@ export function merge(a, b) {
   for (const k in o) if (/Seen$/.test(k)) o[k] = mergeObjMax(a[k], b[k]);
   o.langOverride = a.langOverride || b.langOverride || null;
   o.name = a.name || b.name || '';
+  // chaves criptografadas: fica a mais recente de cada uma (apagar também vale, com a data)
+  o.keys = { ...(b.keys || {}) };
+  for (const k in (a.keys || {})) { const x = a.keys[k], y = o.keys[k]; o.keys[k] = !y || (x.ts || 0) >= (y.ts || 0) ? x : y; }
   o.zhLearnedOn = { ...(b.zhLearnedOn || {}), ...(a.zhLearnedOn || {}) };
   o.speakLog = mergeObjMax(a.speakLog || {}, b.speakLog || {});
   for (const k of ['nightDone', 'sundayDone']) o[k] = String(a[k] || '') > String(b[k] || '') ? a[k] : b[k];
@@ -180,8 +194,15 @@ export function merge(a, b) {
 
 // ---------- envio e busca ----------
 let busy = null, timer = null;
-async function pull() {
+// Pergunta à nuvem se o acesso ainda vale. Se foi cancelado, a renovação é recusada e o app trava, sem apagar nada.
+async function stillValid() {
   const t = await token(); if (!t) return null;
+  let r; try { r = await req('/auth/v1/user', { headers: { apikey: PUB, Authorization: 'Bearer ' + t } }); } catch { return t; }
+  if (r.status !== 401 && r.status !== 403) return t;
+  sess.exp = 0; return token();
+}
+async function pull() {
+  const t = await stillValid(); if (!t) return null;
   const r = await req('/rest/v1/progress?select=data,updated_at', { headers: { apikey: PUB, Authorization: 'Bearer ' + t } });
   if (!r.ok) throw new Error('busca ' + r.status);
   const rows = await r.json();
@@ -203,7 +224,7 @@ export function syncNow() {
   busy = (async () => {
     try {
       const remote = await pull();
-      if (remote) replaceState(merge(load(), remote));
+      if (remote) { replaceState(merge(load(), remote)); await vault.loadKeys(); }
       await push();
       status = '';
     } catch (e) { if (sess) status = navigator.onLine === false ? 'Sem internet: salvo no aparelho, envio quando voltar.' : 'Não deu para sincronizar agora. Tento de novo sozinho.'; }

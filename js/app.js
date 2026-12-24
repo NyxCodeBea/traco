@@ -3,9 +3,10 @@ import { EN_READING, ZH_READING, ZH_EXTRA } from './reading.js';
 import {
   load, update, dayKey, langOfDay, addCard, removeCard, dueCards, dueCount, grade, RATING,
   cardStats, markNew, newToday, finishDay, streak, trackAcc, pace, speak, canSpeak, Recorder, charLoader,
-  exportBackup, importBackup, geminiKey, setGeminiKey, geminiChat, geminiSearchJson, geminiVideoJson, ytId, ytExists, geminiModel, gfetchExport, stopSpeaking, prefetchAudio,
+  exportBackup, importBackup, geminiKey, geminiTest, forgetGeminiModel, geminiChat, geminiSearchJson, geminiVideoJson, ytId, ytExists, geminiModel, gfetchExport, stopSpeaking, prefetchAudio,
 } from './core.js';
 import * as cloud from './cloud.js';
+import * as vault from './vault.js';
 import { explainStrokes, STROKE_RULES, WHY_ORDER } from './strokes.js';
 import { THEMES, THEME_DAYS, EXTRA_ROLES } from './themes.js';
 import { VOCAB, IPA } from './vocab.js';
@@ -14,15 +15,17 @@ import { PIECES, CHAR_STORY, pieceInfo, PIECE_HOW, SOUND_HINT } from './pieces.j
 import { pitchTrack, contour, guessTone, contourSvg } from './pitch.js';
 import { ZH_SOUNDS, mouthSvg, soundsOf, soundById } from './mouth.js';
 import { toMono16k } from './ai.js';
-import { checkPron, transcribe, pinyinText, compare, localVoiceOn, setLocalVoice, groqKey, setGroqKey, groqTranscribe } from './ai.js';
+import { checkPron, transcribe, pinyinText, compare, localVoiceOn, setLocalVoice, groqKey, groqTranscribe } from './ai.js';
 import { LiveVoice, talkTurn, openingTurn, forgetLiveModel } from './voice.js';
 import * as core from './core.js';
 
+// o app não abre dentro de outro site (proteção contra cliques escondidos)
+if (self !== top) { document.body.textContent = 'Abra o Traço direto no endereço dele.'; throw new Error('dentro de outra página'); }
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '3.5.0';
+const APP_VERSION = '3.6.0';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -560,7 +563,11 @@ function accountBox(box) {
       <div style="display:grid;gap:10px"><button class="btn soft" id="snow">Sincronizar agora</button><button class="btn ghost" id="sout">Sair da conta</button></div>`;
     $('#snow', box).onclick = async e => { e.currentTarget.disabled = true; $('#slab', box).textContent = 'Sincronizando...'; await cloud.syncNow(); render(); };
     $('#sout', box).onclick = async e => {
-      if (!confirm('Sair da conta? Primeiro guardo tudo na nuvem. Depois apago deste aparelho o seu progresso e os áudios guardados. As chaves do Gemini e do Groq ficam.')) return;
+      if (vault.anyLoose()) {
+        const ok = await askPassword('Antes de sair, confirme a senha da conta. Ela liga as suas chaves à conta, para elas voltarem quando você entrar de novo.');
+        if (!ok) return;
+      }
+      if (!confirm('Sair da conta? Primeiro guardo tudo na nuvem, inclusive as chaves criptografadas. Depois limpo este aparelho. Quando você entrar de novo, volta tudo.')) return;
       const b = e.currentTarget; b.disabled = true; b.textContent = 'Guardando tudo...';
       try { await cloud.signOut(); location.hash = '#/hoje'; render(); }
       catch (err) { b.disabled = false; b.textContent = 'Sair da conta'; $('#slab', box).textContent = err.message; toast(err.message, 6000); }
@@ -578,6 +585,94 @@ function accountBox(box) {
   if ($('#lup', box)) $('#lup', box).onclick = async () => { const f = $('#lg', box); if (!f.reportValidity()) return; const [em, pw] = vals(); lock(true); msg('Criando a conta...'); try { const r = await cloud.signUp(em, pw); if (r === 'in') { toast('Conta criada'); render(); } else { msg('Conta criada. Abra o e-mail que enviamos para ' + em + ' e toque no link de confirmação. Ele volta para o Traço já conectado.'); lock(false); } } catch (err) { msg(err.message); lock(false); } };
   $('#lfg', box).onclick = async () => { const em = vals()[0]; if (!em) { msg('Digite o seu e-mail acima primeiro.'); return; } await cloud.resetPassword(em); msg('Se existir conta com ' + em + ', chegou um e-mail com o link para criar uma senha nova.'); };
 }
+// ---------------------------------------------------------------- chaves (criptografadas e ligadas à conta)
+// 1 s de silêncio em WAV só para ver se a chave do Groq é aceita
+async function groqTest(key) {
+  const n = 16000, b = new DataView(new ArrayBuffer(44 + n * 2)); const w = (o, t) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); b.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 16000, true); b.setUint32(28, 32000, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); w(36, 'data'); b.setUint32(40, n * 2, true);
+  await groqTranscribe(new Blob([b.buffer], { type: 'audio/wav' }), 'en', key);
+}
+const KEY_INFO = {
+  gemini: { name: 'Gemini', label: 'Chave do Gemini', ph: 'Cole aqui', site: 'https://aistudio.google.com/apikey', siteName: 'Abrir o site do Google',
+    intro: 'Com ela você conversa falando, recebe correções e a voz que toca no modo silencioso. A chave é grátis e é só sua.',
+    check: k => k.length >= 30 && !/\s/.test(k) ? '' : 'Isso não parece a chave do Gemini. Copie de novo, inteira, sem espaços.',
+    test: k => geminiTest(k),
+    steps: [['Abra o site do Google', 'Use o botão roxo aqui embaixo e entre com o seu Gmail.'], ['Aceite os termos', 'Só aparece na primeira vez. O Google pode já criar uma chave para você.'], ['Toque em Create API key', 'Quer dizer “criar chave”. Se já houver uma chave na lista, pode usar essa.'], ['Copie a chave', 'É um texto comprido, de letras e números. Toque no ícone de copiar.'], ['Volte e cole aqui', 'Cole em Chave do Gemini e toque em Salvar chave.']] },
+  groq: { name: 'Groq', label: 'Chave do Groq', ph: 'gsk_...', site: 'https://console.groq.com/keys', siteName: 'Abrir o site do Groq',
+    intro: 'Sem chave, a correção da pronúncia roda no próprio iPhone. Com uma chave grátis do Groq ela fica mais precisa, principalmente no mandarim.',
+    check: k => /^gsk_\S{20,}$/.test(k) ? '' : 'A chave do Groq começa com gsk_. Copie de novo, inteira, sem espaços.',
+    test: null,
+    steps: [['Abra o site do Groq', 'Use o botão roxo aqui embaixo. Entre com o seu Gmail ou crie uma conta com e-mail.'], ['Aceite os termos', 'Só aparece na primeira vez.'], ['Toque em Create API Key', 'Quer dizer “criar chave”. Se pedir um nome, escreva Traço.'], ['Copie a chave na hora', 'Ela começa com gsk_ e só aparece uma vez. Toque em copiar.'], ['Volte e cole aqui', 'Cole em Chave do Groq e toque em Salvar chave.']] },
+};
+function keyGuide(n) {
+  const i = KEY_INFO[n];
+  const el = document.createElement('div'); el.className = 'soundsheet';
+  el.innerHTML = `<div class="soundsheet-in"><div class="snd-top"><b class="one-line">Criar a minha chave do ${esc(i.name)}</b><button class="close-x" aria-label="Fechar">×</button></div>
+    <p class="muted small" style="margin-bottom:10px">Leva uns 3 minutos e não precisa de cartão.</p>
+    <div class="rules">${i.steps.map(([t, d], k) => `<div class="rule"><span class="rule-n">${k + 1}</span><span><b>${esc(t)}</b><span class="muted small" style="display:block">${esc(d)}</span></span></div>`).join('')}</div>
+    <div class="key-warn"><b>Cuide dela como uma senha</b><span>Não mande a chave para ninguém, nem por mensagem. Se o site oferecer plano pago ou pedir cartão, não aceite: a parte grátis basta.</span></div>
+    <div style="display:grid;gap:10px;margin-top:14px"><a class="btn lang" href="${esc(i.site)}" target="_blank" rel="noopener noreferrer">${esc(i.siteName)}</a><button class="btn ghost" id="kgok">Já tenho a chave</button></div></div>`;
+  document.body.appendChild(el);
+  const close = () => el.remove();
+  $('.close-x', el).onclick = close; $('#kgok', el).onclick = close; el.addEventListener('click', e => { if (e.target === el) close(); });
+}
+// pede a senha numa folha (campo escondido) e já confirma na conta; devolve true se deu certo
+function askPassword(text) {
+  return new Promise(done => {
+    const el = document.createElement('div'); el.className = 'soundsheet';
+    el.innerHTML = `<div class="soundsheet-in"><div class="snd-top"><b class="one-line">Confirme a senha</b><button class="close-x" aria-label="Fechar">×</button></div>
+      <p class="muted small" style="margin-bottom:12px">${esc(text)}</p><form id="apf"><div class="field"><label for="app">Senha da sua conta</label><input id="app" type="password" autocomplete="current-password" required></div>
+      <button class="btn lang" type="submit" style="width:100%">Confirmar</button><div id="apm" class="small" style="margin-top:10px" role="alert"></div></form></div>`;
+    document.body.appendChild(el);
+    const close = r => { el.remove(); done(r); };
+    $('.close-x', el).onclick = () => close(false);
+    $('#apf', el).onsubmit = async e => { e.preventDefault(); const b = e.submitter || $('#apf button', el); b.disabled = true; b.textContent = 'Um momento...';
+      try { await cloud.confirmPassword($('#app', el).value); close(true); } catch (err) { $('#apm', el).textContent = keyErr(err); b.disabled = false; b.textContent = 'Confirmar'; } };
+    setTimeout(() => $('#app', el)?.focus(), 50);
+  });
+}
+// erro de senha ou de rede em linguagem simples
+const keyErr = e => { const m = String(e && e.message || ''); return /senha errad|E-mail ou senha/i.test(m) ? 'Senha errada. Confira e tente de novo. É a senha que você usa para entrar no Traço.' : m || 'Não deu certo agora. Confira a internet e tente de novo.'; };
+function keyCard(box, n) {
+  const i = KEY_INFO[n], st = vault.stateOf(n);
+  const pass = (id, label) => `<div class="field"><label for="${id}">${esc(label)}</label><input id="${id}" type="password" autocomplete="current-password" required></div>`;
+  const paste = () => `<form id="kf-${n}"><div class="field"><label for="kk-${n}">${esc(i.label)}</label><input id="kk-${n}" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="${esc(i.ph)}" required></div>${vault.hasSecret() ? '' : pass('kp-' + n, 'Senha da sua conta')}${vault.hasSecret() ? '' : '<p class="muted small" style="margin:-4px 0 10px">A senha só serve para criptografar a chave. Ela não fica guardada.</p>'}<button class="btn lang" type="submit">Salvar chave</button></form>`;
+  const confirmForm = `<form id="ks-${n}">${pass('ksp-' + n, 'Senha da sua conta')}<button class="btn lang" type="submit">Ligar à minha conta</button></form>`;
+  const how = `<button class="btn soft small-btn" type="button" id="kh-${n}" style="width:100%;margin-top:10px">Como crio a minha?</button>`;
+  const del = `<button class="btn ghost small-btn" type="button" id="kd-${n}" style="width:100%;margin-top:10px">Apagar a chave da conta</button>`;
+  const test = `<button class="btn soft small-btn" type="button" id="kt-${n}" style="width:100%">Testar a chave</button>`;
+  box.innerHTML = st === 'pronta' ? `<p style="margin-bottom:4px"><b>Chave ligada à sua conta ✓</b></p><p class="muted small" style="margin-bottom:12px">Fica criptografada e volta sozinha quando você entra, até em outro celular.</p>${test}${del}`
+    : st === 'solta' ? `<p style="margin-bottom:4px"><b>Funcionando</b></p><p class="muted small" style="margin-bottom:12px">Falta um passo: confirme a senha da conta para criptografar a chave e ligar à sua conta. Assim ela volta sozinha quando você entrar de novo.</p>${confirmForm}${del}`
+    : st === 'trancada' ? `<p class="muted small" style="margin-bottom:12px">Sua chave está guardada na conta. Confirme a senha para usar neste aparelho. Se você trocou a senha, use a nova.</p>${confirmForm}${del}`
+    : st === 'perdida' ? `<p class="muted small" style="margin-bottom:12px">A senha da sua conta mudou e a chave antiga não abre com a senha de agora. É uma proteção. Cole a chave outra vez ou crie uma nova.</p>${paste()}${how}`
+    : `<p class="muted small" style="margin-bottom:12px">${esc(i.intro)}</p>${paste()}${how}`;
+  box.insertAdjacentHTML('beforeend', `<div id="km-${n}" class="small" style="margin-top:10px" role="alert" aria-live="polite"></div>`);
+  const msg = t => { const m = $('#km-' + n, box); if (m) m.textContent = t; };
+  const busy = (f, on) => { const b = f.querySelector('button[type=submit]'); if (b) { b.disabled = on; b.textContent = on ? 'Um momento...' : b.dataset.t || b.textContent; } };
+  const kf = $('#kf-' + n, box);
+  if (kf) kf.onsubmit = async e => {
+    e.preventDefault(); const sb = kf.querySelector('button[type=submit]'); sb.dataset.t = sb.textContent;
+    const k = $('#kk-' + n, box).value.trim(), bad = i.check(k); if (bad) return msg(bad);
+    busy(kf, true); msg('Testando a chave...');
+    try {
+      // limite grátis acabado (429) quer dizer que a chave existe: guarda mesmo assim
+      try { await (i.test || groqTest)(k); } catch (err) { if (err.status !== 429) throw new Error(err.message || 'A chave não funcionou. Copie de novo, inteira.'); }
+      const p = $('#kp-' + n, box); if (p) await cloud.confirmPassword(p.value);
+      await vault.saveKey(n, k); if (n === 'gemini') forgetGeminiModel();
+      cloud.syncNow(); toast('Chave salva e ligada à sua conta'); render();
+    } catch (err) { msg(keyErr(err)); busy(kf, false); }
+  };
+  const ks = $('#ks-' + n, box);
+  if (ks) ks.onsubmit = async e => {
+    e.preventDefault(); const sb = ks.querySelector('button[type=submit]'); sb.dataset.t = sb.textContent; busy(ks, true); msg('');
+    try { await cloud.confirmPassword($('#ksp-' + n, box).value); const now = vault.stateOf(n); if (now === 'pronta') { toast('Chave ligada à sua conta'); render(); } else if (now === 'perdida') render(); else { msg('Não consegui abrir a chave. Confira a internet e tente de novo.'); busy(ks, false); } }
+    catch (err) { msg(keyErr(err)); busy(ks, false); }
+  };
+  const kh = $('#kh-' + n, box); if (kh) kh.onclick = () => keyGuide(n);
+  const kt = $('#kt-' + n, box); if (kt) kt.onclick = async () => { msg('Testando...'); try { await (i.test || groqTest)(vault.keyOf(n)); msg('Funcionando.'); } catch (err) { msg(err.message || 'A chave não funcionou.'); } };
+  const kd = $('#kd-' + n, box); if (kd) kd.onclick = () => { if (!confirm(`Apagar a chave do ${i.name}? Ela sai da sua conta e de todos os aparelhos. Para usar de novo, você vai precisar colar uma chave.`)) return; vault.removeKey(n); if (n === 'gemini') forgetGeminiModel(); cloud.syncNow(); toast('Chave apagada'); render(); };
+}
+
 function viewProgress(main) {
   const s = load();
   const st = cardStats();
@@ -628,20 +723,9 @@ function viewProgress(main) {
     <h2 class="section-title">Sua conta</h2>
     <div class="list" id="acct" style="padding:16px"></div>
     <h2 class="section-title">Conversa com o Gemini</h2>
-    <form class="list" id="gk" style="padding:16px">
-      ${geminiKey()
-        ? `<p style="margin-bottom:12px">Chave salva neste iPhone.</p><div style="display:grid;gap:10px"><button class="btn soft" type="button" id="gtest">Testar a chave</button><button class="btn ghost" type="button" id="gdel">Apagar a chave</button></div>`
-        : `<div class="field"><label for="gkey">Chave da API do Gemini</label><input id="gkey" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Cole aqui"><span class="help">Crie em aistudio.google.com. Fica guardada só neste aparelho, fora do backup.</span></div><button class="btn lang" type="submit">Salvar chave</button>`}
-      <div id="gmsg" class="small" style="margin-top:10px" aria-live="polite"></div>
-    </form>
+    <div class="list" id="kc-gemini" style="padding:16px"></div>
     <h2 class="section-title">Correção da pronúncia</h2>
-    <form class="list" id="gq" style="padding:16px">
-      ${groqKey()
-        ? `<p style="margin-bottom:12px">Chave do Groq salva neste iPhone. A correção usa o Whisper grande, mais preciso.</p><div style="display:grid;gap:10px"><button class="btn soft" type="button" id="qtest">Testar a chave</button><button class="btn ghost" type="button" id="qdel">Apagar a chave</button></div>`
-        : `<p class="muted small" style="margin-bottom:12px">Sem chave, a correção roda no próprio iPhone. Com uma chave grátis do Groq ela fica mais precisa, principalmente no mandarim.</p>
-           <div class="field"><label for="qkey">Chave da API do Groq</label><input id="qkey" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="gsk_..."><span class="help">Crie em console.groq.com, em API Keys. Fica só neste aparelho, fora do backup e da nuvem.</span></div><button class="btn lang" type="submit">Salvar chave</button>`}
-      <div id="qmsg" class="small" style="margin-top:10px" aria-live="polite"></div>
-    </form>
+    <div class="list" id="kc-groq" style="padding:16px"></div>
     <h2 class="section-title">Som</h2>
     <div class="list" style="padding:16px">
       ${geminiKey()
@@ -671,21 +755,8 @@ function viewProgress(main) {
     <p class="muted small" style="text-align:center;margin-top:24px">Traço, versão ${APP_VERSION}</p>`;
   $$('[data-test]', main).forEach(b => b.onclick = () => startSession('test', { lang: b.dataset.test }));
   $('#exp', main).onclick = exportBackup;
-  const gq = $('#gq', main), qmsg = $('#qmsg', main);
-  const qtest = async key => {
-    // 1 s de silêncio em WAV só para ver se a chave é aceita
-    const n = 16000, b = new DataView(new ArrayBuffer(44 + n * 2)); const w = (o, t) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
-    w(0, 'RIFF'); b.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 16000, true); b.setUint32(28, 32000, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); w(36, 'data'); b.setUint32(40, n * 2, true);
-    await groqTranscribe(new Blob([b.buffer], { type: 'audio/wav' }), 'en', key);
-  };
-  gq.onsubmit = async e => {
-    e.preventDefault(); const k = ($('#qkey', main)?.value || '').trim();
-    if (!/^gsk_/.test(k)) { qmsg.textContent = 'A chave do Groq começa com gsk_. Confira se copiou inteira.'; return; }
-    qmsg.textContent = 'Testando...';
-    try { await qtest(k); setGroqKey(k); toast('Chave do Groq salva'); render(); } catch (err) { qmsg.textContent = err.message; }
-  };
-  const qt = $('#qtest', main); if (qt) qt.onclick = async () => { qmsg.textContent = 'Testando...'; try { await qtest(groqKey()); qmsg.textContent = 'Funcionando.'; } catch (err) { qmsg.textContent = err.message; } };
-  const qd = $('#qdel', main); if (qd) qd.onclick = () => { setGroqKey(''); toast('Chave do Groq apagada'); render(); };
+  KEY_INFO.groq.test = groqTest;
+  vault.NAMES.forEach(n => keyCard($('#kc-' + n, main), n));
   $('#lvoice', main).onchange = e => { setLocalVoice(e.target.checked); toast(e.target.checked ? 'Voz grátis ligada' : 'Voz grátis desligada'); };
   accountBox($('#acct', main));
   const tsnd = async (t, l, b) => { const m = $('#smsg', main); m.textContent = 'Tocando...'; await sayBtn(b, t, l); m.textContent = core.lastVoice === 'gemini' ? 'Tocou com a voz do Gemini.' : 'Tocou com a voz do iPhone. Se não ouviu, confira o modo silencioso.'; };
@@ -722,19 +793,6 @@ function viewProgress(main) {
   };
   $('#t-zh', main).onclick = e => tsnd('你好，我叫熊猫。', 'zh', e.currentTarget);
   $('#t-en', main).onclick = e => tsnd('Hi ' + myName() + '! Ready for today?', 'en', e.currentTarget);
-  const gk = $('#gk', main);
-  gk.onsubmit = async e => {
-    e.preventDefault();
-    const k = $('#gkey', main)?.value.trim(); if (!k) return;
-    setGeminiKey(k);
-    $('#gmsg', main).textContent = 'Testando...';
-    try { const m = await geminiModel(); toast('Chave salva. Usando ' + m); render(); }
-    catch (err) { setGeminiKey(''); $('#gmsg', main).textContent = err.message; }
-  };
-  const gt = $('#gtest', main);
-  if (gt) gt.onclick = async () => { $('#gmsg', main).textContent = 'Testando...'; try { const m = await geminiModel(); $('#gmsg', main).textContent = 'Funcionando com ' + m + '.'; } catch (err) { $('#gmsg', main).textContent = err.message; } };
-  const gd = $('#gdel', main);
-  if (gd) gd.onclick = () => { if (confirm('Apagar a chave do Gemini deste iPhone?')) { setGeminiKey(''); render(); } };
   $('#imp', main).onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     if (!confirm('Restaurar substitui o progresso atual deste aparelho. Continuar?')) return;
@@ -3043,7 +3101,15 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && S &
 window.addEventListener('pagehide', () => { if (S && elapsed() >= 60) saveTime(true); });
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
 render();
+vault.loadKeys().then(() => { if (!S && cloud.account()) render(); });
 setTimeout(() => { if (cloud.account()) autoDownload(); }, 2500);
+// saiu ou trocou de conta em outra aba: recarrega esta, para uma conta nunca gravar na outra
+window.addEventListener('storage', ev => {
+  if (ev.key !== 'traco.cloud' && ev.key !== null) return;
+  const was = (cloud.account() || {}).email || '';
+  let now = ''; try { now = JSON.parse(ev.newValue || 'null')?.email || ''; } catch {}
+  if (ev.key === null || now !== was) location.reload();
+});
 document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(autoDownload, 1500); });
 window.addEventListener('online', () => setTimeout(autoDownload, 1500));
 

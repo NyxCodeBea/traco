@@ -1,5 +1,5 @@
 // Ponte com as IAs grátis do aparelho (ai-worker.js): voz britânica e correção da pronúncia.
-import { localVoice, pcmFinishMp3 } from './core.js';
+import { localVoice, pcmFinishMp3, keyHook } from './core.js';
 
 let worker = null, seq = 0;
 const waiting = new Map();
@@ -93,8 +93,7 @@ const words = t => (t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCa
 // ---------- Groq (Whisper grande, grátis, na nuvem) ----------
 // A chave fica só neste aparelho (como a do Gemini): fora do código, do backup e da nuvem.
 const GROQ = 'traco.groq';
-export function groqKey() { try { return localStorage.getItem(GROQ) || ''; } catch { return ''; } }
-export function setGroqKey(k) { try { k ? localStorage.setItem(GROQ, k.trim()) : localStorage.removeItem(GROQ); } catch {} }
+export function groqKey() { if (keyHook.get) return keyHook.get('groq'); try { return localStorage.getItem(GROQ) || ''; } catch { return ''; } }
 export async function groqTranscribe(blob, lang, key = groqKey()) {
   const fd = new FormData();
   const type = (blob.type || 'audio/mp4').split(';')[0];

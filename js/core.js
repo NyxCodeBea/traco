@@ -499,6 +499,8 @@ export function stopSpeaking() {
 }
 export let lastVoice = '';
 export async function speak(text, lang, rate = 1) {
+  // trava de gravação esquecida (gravação que já acabou): solta, senão nenhum som toca mais
+  if (recActive && !(activeRec && activeRec.stream && activeRec.stream.active)) recActive = false;
   if (!text || recActive) return;
   // mandarim mais lento: frase bem mais devagar, palavra solta um pouco
   if (lang === 'zh') rate = Math.max(0.5, rate * (isShort(text, lang) ? 0.85 : 0.75));
@@ -508,7 +510,10 @@ export async function speak(text, lang, rate = 1) {
   const cached = await cacheGet(ak(text, lang));
   if (cached || geminiKey() || (lang === 'en' && localVoice.make && localStorage.getItem('traco.localvoice') !== 'off') || (audioCloud.get && localStorage.getItem('traco.cloud'))) {
     const slow = setTimeout(() => document.dispatchEvent(new CustomEvent('traco:loading-audio')), 700);
-    const mp3 = await geminiAudio(text, lang);
+    // nunca espera muito: se o áudio não chega em 5 s, fala com a voz do aparelho agora
+    // (o áudio continua sendo preparado e fica guardado para a próxima vez)
+    let tmo; const mp3 = await Promise.race([geminiAudio(text, lang).catch(() => null), new Promise(res => { tmo = setTimeout(() => res(null), cached ? 15000 : 5000); })]);
+    clearTimeout(tmo);
     clearTimeout(slow);
     if (my !== speakSeq) return; // ela já tocou em outra coisa: não tocar este por cima
     if (mp3 && await playSrc('data:audio/mpeg;base64,' + mp3, rate)) { lastVoice = 'gemini'; return; }
@@ -525,6 +530,7 @@ export async function playRecording(blob) {
 // ---------- gravação ----------
 // Gravação. Enquanto grava, nada mais mexe no som (senão o iPhone corta a gravação).
 export let recActive = false;
+let activeRec = null;
 export class Recorder {
   // raw: sem filtro de ruído e de eco, para medir a melodia da voz (o filtro deforma a altura do som)
   constructor(opts = {}) { this.raw = !!opts.raw; this.stream = null; this.rec = null; this.chunks = []; this.url = null; this.blob = null; }
@@ -541,7 +547,7 @@ export class Recorder {
     // se o iPhone parar a gravação sozinho, guarda o que já foi gravado
     this.rec.onstop = () => { if (recActive) { this.cut = true; this.finish(); } };
     this.rec.start();
-    recActive = true;
+    recActive = true; activeRec = this;
     this.t0 = Date.now();
   }
   finish() {
@@ -600,7 +606,18 @@ function friendlyError(status, msg) {
   if (status >= 500) return 'O Gemini está instável agora. Tente de novo em alguns minutos.';
   return 'Não deu para falar com o Gemini. Confira a internet e tente de novo.';
 }
+// respostas mais rápidas: pede ao modelo para responder sem "pensar" antes (correções, chat, transcrição).
+// Se o modelo não aceitar essa opção, lembra e não pede mais.
+const NOTHINK = 'traco.gemini.nothink';
 async function gfetch(path, body, override) {
+  if (body && /:generateContent$/.test(path) && !(body.generationConfig && body.generationConfig.responseModalities) && localStorage.getItem(NOTHINK) !== 'no') {
+    const fast = { ...body, generationConfig: { ...(body.generationConfig || {}), thinkingConfig: { thinkingBudget: 0 } } };
+    try { return await gfetchRaw(path, fast, override); }
+    catch (e) { if (e.status === 400 && /think/i.test(e.raw || '')) { try { localStorage.setItem(NOTHINK, 'no'); } catch {} } else throw e; }
+  }
+  return gfetchRaw(path, body, override);
+}
+async function gfetchRaw(path, body, override) {
   const key = override || geminiKey();
   if (!key) throw new Error('Cole sua chave do Gemini em Progresso para usar a conversa.');
   let res;

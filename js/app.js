@@ -28,7 +28,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '4.4.0';
+const APP_VERSION = '4.5.0';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -244,7 +244,7 @@ function viewToday(main) {
     ${mistakesCard()}
     ${immersionCard()}
     ${['en', 'zh'].filter(testDue).map(l => `<button class="hard-card" data-test="${l}"><span class="ic t-butter">${ICON.sparkle}</span><span style="min-width:0"><b class="one-line">Teste da semana: ${l === 'zh' ? 'mandarim' : 'inglês'}</b><span class="muted small one-line">5 minutos para ver o seu nível</span></span><span class="go">${ICON.arrow}</span></button>`).join('')}
-    ${hardDue().length ? `<button class="hard-card" id="hardgo"><span class="ic t-rose">${ICON.mic}</span><span style="min-width:0"><b class="one-line">Palavras difíceis</b><span class="muted small one-line">${hardDue().length} para treinar a pronúncia</span></span><span class="go">${ICON.arrow}</span></button>` : ''}
+    ${hardDue(langOfDay()).length ? `<button class="hard-card" id="hardgo"><span class="ic t-rose">${ICON.mic}</span><span style="min-width:0"><b class="one-line">Palavras difíceis</b><span class="muted small one-line">${hardDue(langOfDay()).length} de ${LANG_NAME[langOfDay()]} para treinar a pronúncia</span></span><span class="go">${ICON.arrow}</span></button>` : ''}
     <h2 class="section-title">Atalhos</h2>
     <div class="quick">
       <button data-go="revisar"><span class="ic t-lav">${ICON.cards}</span>Flashcards</button>
@@ -1341,7 +1341,7 @@ function startSession(mode, opts = {}) {
     : mode === 'chat' ? opts.lang
     : mode === 'chattext' ? 'en'
     : mode === 'read' ? opts.lang
-    : mode === 'hard' ? ((hardDue()[0] || {}).lang || 'en')
+    : mode === 'hard' ? langOfDay()
     : ['shadow', 'shadow-one'].includes(mode) ? 'en'
     : ['tones', 'learn', 'write', 'phrases', 'ear', 'toneSpeak', 'pieces', 'memory', 'recall'].includes(mode) ? 'zh' : langOfDay();
   const steps = [];
@@ -1398,7 +1398,7 @@ function startSession(mode, opts = {}) {
   if (mode === 'mono') steps.push({ kind: 'mono', lang, topic: opts.topic });
   if (mode === 'drill') steps.push({ kind: 'drill', lang, items: opts.items, title: opts.title, seenKey: opts.seenKey });
   if (mode === 'fillers') steps.push({ kind: 'drill', lang, title: 'Frases curinga', seenKey: 'fillerSeen', items: pickLeastSeen(lang === 'zh' ? FILLERS_ZH : FILLERS_EN, 'fillerSeen', 4).map(f => lang === 'zh' ? { text: f[0], py: f[1], pt: f[2] } : { text: f[0], pt: f[1] }) });
-  if (mode === 'hard') steps.push({ kind: 'hard', items: hardDue().slice(0, 8) });
+  if (mode === 'hard') steps.push({ kind: 'hard', items: hardDue(langOfDay()).slice(0, 8) });
   if (mode === 'read') steps.push({ kind: 'read', lang: opts.lang, id: opts.id });
   if (mode === 'chattext') steps.push({ kind: 'chattext', lang: 'en', topic: opts.topic || 'Livre' });
   if (mode === 'phrases') steps.push({ kind: 'phrases', phrases: pickLeastSeen([...(load().zhMine || []), ...ZH_PHRASES], 'zhPhraseSeen', 3) });
@@ -2029,7 +2029,7 @@ function todayAudioItems() {
   const s = load(), z = s.zhNext;
   const items = [
     ...HSK1.slice(z, z + MIN_ZH_PER_DAY + 2).map(w => [w[0], 'zh']),
-    ...hardDue().map(h => [h.t, h.lang]),
+    ...hardDue(langOfDay()).map(h => [h.t, h.lang]),
     ...['en', 'zh'].flatMap(l => sentencePool(l).slice(0, 12).flatMap(x => [[x.text, l], ...x.tokens.map(t => [t, l])])),
     ...pickLeastSeen(shadowPool(), 'shadowSeen', 4).map(p => [p[0], 'en']),
     ...pickLeastSeen([...(s.zhMine || []), ...ZH_PHRASES], 'zhPhraseSeen', 4).map(p => [p[0], 'zh']),
@@ -2729,8 +2729,10 @@ function speakCard() {
   if ((load().speakLog || {})[dayKey()]) return '';
   return `<button class="hard-card" id="spk1"><span class="ic t-peach">${ICON.mic}</span><span style="min-width:0"><b class="one-line">1 minuto falando sozinha</b><span class="muted small one-line">Com as frases que você já sabe</span></span><span class="go">${ICON.arrow}</span></button>`;
 }
+// sem perguntar: o idioma é sempre o do dia (foco em uma coisa por vez)
 function langPick(body, title, sub, onPick) {
-  const def = langOfDay();
+  const l = langOfDay(); document.getElementById('session').dataset.lang = l; S.lang = l; onPick(l); return;
+  const def = l;
   body.innerHTML = `<div class="s-kicker">${esc(title)}</div><h2>Em qual idioma?</h2><p class="muted">${esc(sub)}</p>
     <div class="s-actions" style="display:grid;gap:10px"><button class="btn lang" data-pl="${def}">${LANG_NAME[def]}</button><button class="btn soft" data-pl="${def === 'zh' ? 'en' : 'zh'}">${LANG_NAME[def === 'zh' ? 'en' : 'zh']}</button></div>`;
   $$('[data-pl]', body).forEach(b => b.onclick = () => { const l = b.dataset.pl; document.getElementById('session').dataset.lang = l; S.lang = l; onPick(l); });

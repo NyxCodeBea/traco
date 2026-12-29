@@ -500,10 +500,13 @@ a.btn,a.chip{text-decoration:none;display:flex;align-items:center;justify-conten
 .pieces-quiz{grid-template-columns:repeat(3,1fr)}
 /* melodia */
 .tone-target{display:flex;align-items:center;justify-content:center;gap:16px;margin:12px 0}
+.tone-target .big-hz{font-family:var(--hanzi);font-size:72px;line-height:1.1;font-weight:500}
 .pitch-svg{width:100%;display:block;margin:6px 0 10px}
 .pitch-svg .p-bg{fill:#fff}
 .pitch-svg .p-ideal{fill:none;stroke:#C9B8EE;stroke-width:6;stroke-dasharray:10 8;stroke-linecap:round;stroke-linejoin:round}
 .pitch-svg .p-mine{fill:none;stroke:var(--lang);stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
+.pitch-svg .p-dot{fill:var(--lang);stroke:var(--card,#fff);stroke-width:2}
+.mx-under{display:flex;justify-content:center;align-items:center;gap:8px;margin-top:10px;color:var(--muted)}
 .tone-grid.two{grid-template-columns:1fr 1fr}
 .hz-o{text-align:center;justify-content:center}
 .tone-mean{font-weight:700;color:var(--ink);margin-top:6px}

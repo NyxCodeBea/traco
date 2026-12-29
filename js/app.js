@@ -3,7 +3,7 @@ import { EN_READING, ZH_READING, ZH_EXTRA } from './reading.js';
 import {
   load, update, dayKey, langOfDay, addCard, removeCard, dueCards, dueCount, grade, RATING,
   cardStats, markNew, newToday, finishDay, streak, trackAcc, pace, speak, canSpeak, Recorder, charLoader,
-  exportBackup, importBackup, geminiKey, geminiTest, forgetGeminiModel, geminiChat, geminiSearchJson, geminiVideoJson, ytId, ytExists, geminiModel, gfetchExport, stopSpeaking, prefetchAudio,
+  exportBackup, importBackup, geminiKey, geminiTest, forgetGeminiModel, geminiChat, geminiSearchJson, geminiVideoJson, ytId, ytExists, geminiModel, gfetchExport, stopSpeaking, prefetchAudio, setAudioSession,
 } from './core.js';
 import * as cloud from './cloud.js';
 import * as vault from './vault.js';
@@ -15,7 +15,7 @@ import { THEMES, THEME_DAYS, EXTRA_ROLES } from './themes.js';
 import { VOCAB, IPA } from './vocab.js';
 import { myName, personalize, cleanName } from './name.js';
 import { PIECES, CHAR_STORY, pieceInfo, PIECE_HOW, SOUND_HINT } from './pieces.js';
-import { pitchTrack, contour, guessTone, contourSvg } from './pitch.js';
+import { pitchTrack, contour, guessTone, contourSvg, livePitch, liveSvg, audioCtx } from './pitch.js';
 import { ZH_SOUNDS, mouthSvg, soundsOf, soundById } from './mouth.js';
 import { toMono16k } from './ai.js';
 import { checkPron, transcribe, pinyinText, compare, localVoiceOn, setLocalVoice, groqKey, groqTranscribe } from './ai.js';
@@ -28,7 +28,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '4.0.0';
+const APP_VERSION = '4.1.0';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -498,7 +498,7 @@ function zhTonesTab(sub) {
     <p class="muted small" style="margin-bottom:16px">Toque num tom para ouvir: mā 👩 mãe, má 🌿 cânhamo, mǎ 🐴 cavalo, mà 😠 bronca. O mesmo som com outra melodia vira outra palavra.</p>
     <div class="list" style="margin-bottom:14px">
       <button class="row" id="ear"><span class="ic t-mint">${ICON.wave}</span><span class="grow"><span class="title one-line">Treino de ouvido · nível ${earLevel() + 1} de ${EAR_LEVELS.length}</span><div class="sub">${esc(EAR_LEVELS[earLevel()].name)}: começa com tons bem diferentes e vai juntando.</div></span><span style="color:var(--lang)">›</span></button>
-      <button class="row" id="tspk"><span class="ic t-rose">${ICON.mic}</span><span class="grow"><span class="title one-line">Falar o tom</span><div class="sub">O app desenha a melodia da sua voz por cima da certa.${s.toneSpeak ? ` Acertos: ${s.toneSpeak.ok} de ${s.toneSpeak.n}.` : ''}</div></span><span style="color:var(--lang)">›</span></button>
+      <button class="row" id="tspk"><span class="ic t-rose">${ICON.mic}</span><span class="grow"><span class="title one-line">Área do tom</span><div class="sub">Fale e veja a sua voz virar desenho: sobe, desce, curva ou fica reta.${s.toneSpeak ? ` Acertos: ${s.toneSpeak.ok} de ${s.toneSpeak.n}.` : ''}</div></span><span style="color:var(--lang)">›</span></button>
     </div>
     <button class="btn soft" id="go">Teste rápido: 8 tons misturados</button>
     <div class="stat-row"><div class="stat"><span class="ic t-mint">${ICON.check}</span><b>${pct === null ? '–' : pct + '%'}</b><span>de acertos</span></div><div class="stat"><span class="ic t-rose">${ICON.wave}</span><b>${s.toneTotal}</b><span>tons treinados</span></div></div>`;
@@ -506,7 +506,7 @@ function zhTonesTab(sub) {
   $$('[data-say]', sub).forEach(b => b.onclick = () => sayBtn(b, ma[+b.dataset.say - 1], 'zh', 0.8));
   $('#go', sub).onclick = () => startSession('tones');
   $('#ear', sub).onclick = () => startSession('ear');
-  $('#tspk', sub).onclick = () => startSession('toneSpeak');
+  $('#tspk', sub).onclick = () => startSession('toneSpeak', { draw: true });
 }
 
 function zhCharsTab(sub) {
@@ -1350,7 +1350,7 @@ function startSession(mode, opts = {}) {
   if (mode === 'shadow-one') steps.push({ kind: 'shadow', phrases: [opts.phrase] });
   if (mode === 'tones') steps.push({ kind: 'tones', n: 8 });
   if (mode === 'ear') steps.push({ kind: 'ear', lvl: opts.lvl != null ? opts.lvl : earLevel() });
-  if (mode === 'toneSpeak') steps.push({ kind: 'toneSpeak' });
+  if (mode === 'toneSpeak') steps.push({ kind: 'toneSpeak', draw: !!(opts && opts.draw) });
   if (mode === 'pieces') steps.push({ kind: 'pieces' });
   if (mode === 'memory') steps.push({ kind: 'memory' });
   if (mode === 'learn') steps.push({ kind: 'learn', n: Math.max(1, Math.min(opts.n || 1, HSK1.length - load().zhNext)) });
@@ -1555,11 +1555,11 @@ function writeChar(holder, char, { onDone, animateFirst = true, level = null }) 
   const lvlN = level == null ? (animateFirst ? 0 : writeLevel(char)) : level;
   const L = WRITE_LEVELS[lvlN];
   animateFirst = L.anim;
-  let mistakes = 0;
+  let mistakes = 0, helped = false;
   holder.innerHTML = `<div class="write-wrap"><div class="tzg">${tzgSvg()}<div class="writer" id="wr"></div></div></div>
     <p class="write-level"><b>${esc(L.name)}</b> · ${esc(L.hint)}</p>
     <div class="stroke-exp" id="wexp" aria-live="polite"></div><div class="write-hint" id="wh" aria-live="polite"></div>
-    <div class="two-btn"><button class="btn soft small-btn" id="wagain">Ver os traços de novo</button><button class="btn soft small-btn" id="wskip">Pular este</button></div>
+    <div class="two-btn"><button class="btn soft small-btn" id="wagain">${lvlN >= 2 ? 'Não lembro, me mostra' : 'Ver os traços de novo'}</button><button class="btn soft small-btn" id="wskip">Pular este</button></div>
     <button class="link-btn" id="wwhy" style="margin-top:10px">Por que essa ordem?</button>`;
   const box = $('#wr', holder);
   const size = box.clientWidth || 300;
@@ -1575,7 +1575,7 @@ function writeChar(holder, char, { onDone, animateFirst = true, level = null }) 
   const quiz = () => {
     $('#wh', holder).textContent = 'Agora você: escreva com o dedo, traço por traço.';
     if (lvlN < 3) say(0, 'Comece pelo '); else $('#wexp', holder).innerHTML = '';
-    if (!L.outline) { try { w.hideOutline(); } catch {} }
+    if (!L.outline && !helped) { try { w.hideOutline(); } catch {} }
     w.quiz({
       showHintAfterMisses: L.miss,
       onMistake: d => { mistakes++; $('#wh', holder).textContent = 'Quase. Veja qual traço vem agora:'; say(d.strokeNum); },
@@ -1604,7 +1604,8 @@ function writeChar(holder, char, { onDone, animateFirst = true, level = null }) 
   let done = false;
   const finish = skipped => { if (done) return; done = true; cancelled = true; onDone(mistakes, !!skipped); };
   $('#wskip', holder).onclick = () => { cancelled = true; try { w.cancelQuiz(); } catch {} finish(true); };
-  $('#wagain', holder).onclick = () => { cancelled = true; try { w.cancelQuiz(); } catch {} setTimeout(animate, 50); };
+  // não lembrou: mostra os traços de novo e deixa copiar por cima do contorno (não conta como "sozinha")
+  $('#wagain', holder).onclick = () => { cancelled = true; try { w.cancelQuiz(); } catch {} if (lvlN >= 2) { helped = true; mistakes = Math.max(mistakes, 3); } setTimeout(animate, 50); };
   $('#wwhy', holder).onclick = openStrokeRules;
   if (animateFirst) animate(); else expP.then(quiz);
   return w;
@@ -2149,7 +2150,7 @@ function mEx(body, o) {
   if (o.audio) { const b = $('#mx-say'); if (b) { b.onclick = () => sayBtn(b, o.audio[0], o.audio[1], o.audio[2] || 1); if (o.autoplay !== false) sayBtn(b, o.audio[0], o.audio[1], o.audio[2] || 1); } }
   const finish = (result, shown) => {
     if (finished) return; finished = true;
-    const final = result === 'wrong' ? 'wrong' : (hints || tries > 1 || o.lvl < 2) ? 'ok' : 'solo';
+    const final = result === 'wrong' ? 'wrong' : (result === 'help' || hints || tries > 1 || o.lvl < 2) ? 'ok' : 'solo';
     if (o.record !== false && o.id) metodo.record(o.id, o.practice && final !== 'wrong' ? 'ok' : final, o.lvl);
     area.querySelectorAll('button, input').forEach(b => { if (!b.classList.contains('keep')) b.disabled = true; });
     const right = final !== 'wrong';
@@ -2169,32 +2170,62 @@ function mEx(body, o) {
   };
   const speakArea = () => {
     area.innerHTML = `<div class="m-mic"><button class="btn lang rs-btn" id="mx-rec">${ICON.mic} Falar</button>
-      <button class="link-btn keep" id="mx-noVoice">Não dá para falar agora</button></div>`;
+      <div class="mx-under"><button class="link-btn keep" id="mx-dunno">Não sei</button><span aria-hidden="true">·</span><button class="link-btn keep" id="mx-noVoice">Não dá para falar agora</button></div></div>`;
     let rec = null;
-    $('#mx-noVoice').onclick = () => { o.kind = 'self'; selfArea(); };
+    $('#mx-dunno').onclick = () => { stopRec(); finish('wrong', true); };
+    $('#mx-noVoice').onclick = () => { stopRec(); o.kind = 'self'; selfArea(); };
+    const stopRec = () => { if (rec) { try { rec.stop(); } catch {} rec = null; S.rec = null; } };
+    const model = () => { if (o.lang && o.target) speak(o.target, o.lang, o.lang === 'zh' ? 0.85 : 0.95); };
     $('#mx-rec').onclick = async () => {
       const b = $('#mx-rec');
       if (!rec) {
         if (!Recorder.supported()) { o.kind = 'self'; return selfArea(); }
-        rec = new Recorder(); S.rec = rec;
+        rec = new Recorder({ raw: o.lang === 'zh' }); S.rec = rec;
         try { await rec.start(); } catch { rec = null; S.rec = null; toast('Permita o microfone, ou toque em "Não dá para falar agora".'); return; }
         b.classList.add('live'); b.innerHTML = `${ICON.stop} Parar`; return;
       }
       b.disabled = true; b.textContent = 'Ouvindo...'; await rec.stop(); const blob = rec.blob; rec = null; S.rec = null; tries++;
-      let ok = false, heard = '';
+      // quanto de voz chegou (para não dizer "não ouvi" quando ela falou)
+      let pcm = null, energy = 0; try { pcm = await toMono16k(blob); let q = 0; for (let k = 0; k < pcm.length; k++) q += pcm[k] * pcm[k]; energy = Math.sqrt(q / Math.max(1, pcm.length)); } catch {}
+      let ok = false, heard = '', silent = false;
       try {
         if (o.lang === 'zh') { const r = await checkPron(blob, o.target, 'zh'); ok = !!r.ok; heard = r.heard || ''; }
         else { const r = await transcribe(blob, 'en'); heard = r.text || ''; ok = enHeardOk(heard, o.target); }
-      } catch (e) { heard = ''; if (e && e.silent) { fb.innerHTML = `<div class="fb soft"><b>Não ouvi a sua voz.</b><p class="small">Fale perto do microfone e tente de novo.</p></div>`; b.disabled = false; b.classList.remove('live'); b.innerHTML = `${ICON.mic} Falar`; tries--; return; } }
+      } catch (e) { silent = !!(e && e.silent); }
       if (ok) return finish('right');
-      b.classList.remove('live'); b.innerHTML = `${ICON.mic} Falar`; b.disabled = false;
-      fb.innerHTML = `<div class="fb soft"><b>Quase.</b>${heard ? `<p class="small">Eu ouvi: ${esc(heard)}</p>` : ''}<p class="small">Tente de novo, ou peça uma pista.</p></div>`;
+      b.classList.remove('live'); b.innerHTML = `${ICON.mic} Falar de novo`; b.disabled = false;
+      const third = tries >= 3;
+      if (third) setTimeout(model, 300); // 3 tentativas: vem o áudio para ouvir e imitar
+      const listen = `<div class="two-btn" style="margin-top:8px"><button class="btn soft small-btn keep" id="mx-mine">Ouvir a minha voz</button><button class="btn soft small-btn keep" id="mx-model">Ouvir o certo</button></div>`;
+      if ((silent || !heard) && energy > 0.008) {
+        // a voz chegou, mas o reconhecedor não entendeu as palavras: comparar ouvindo
+        let toneTxt = '';
+        const tn = toneNum(o.lang === 'zh' ? o.pinyin || '' : '');
+        if (o.lang === 'zh' && [...o.target].length === 1 && tn >= 1 && tn <= 4 && pcm) { const g = guessTone(contour(pitchTrack(pcm))); if (g.tone) toneTxt = g.tone === tn ? `O tom saiu certo: ${TONE_INFO[tn].name}.` : `O tom saiu parecido com o ${TONE_INFO[g.tone].name}. Deveria ser o ${TONE_INFO[tn].name}: ${TONE_INFO[tn].hint}`; }
+        fb.innerHTML = `<div class="fb soft"><b>Ouvi você, mas não consegui entender as palavras.</b><p class="small">${third ? 'Ouça o certo e compare com a sua voz.' : 'Isso acontece muito com sílabas curtas. Compare ouvindo:'}</p>${toneTxt ? `<p class="small">${esc(toneTxt)}</p>` : ''}${listen}
+          <div class="two-btn" style="margin-top:8px"><button class="btn lang small-btn keep" id="mx-same">Ficou igual</button><button class="btn ghost small-btn keep" id="mx-diff">Ficou diferente</button></div></div>`;
+        const url = URL.createObjectURL(blob);
+        $('#mx-mine').onclick = () => { const au = new Audio(url); au.play().catch(() => {}); };
+        $('#mx-model').onclick = model;
+        $('#mx-same').onclick = () => { hints = Math.max(hints, 1); finish('right'); };
+        $('#mx-diff').onclick = () => { fb.innerHTML = `<div class="fb soft"><b>Sem problema.</b><p class="small">Ouça mais uma vez e tente imitar, ou toque em "Não sei".</p></div>`; model(); ladder(); };
+        return;
+      }
+      if (silent || !heard) {
+        fb.innerHTML = `<div class="fb soft"><b>Não ouvi a sua voz.</b><p class="small">Fale perto do microfone, um pouco mais alto e devagar.${third ? ' Ouça o certo e tente imitar.' : ''}</p></div>`;
+        ladder(); return;
+      }
+      fb.innerHTML = `<div class="fb soft"><b>${third ? 'Ouça com atenção e tente imitar.' : 'Quase.'}</b><p class="small">Eu ouvi: ${esc(heard)}</p>${listen}<p class="small">Tente de novo, peça uma pista ou toque em "Não sei".</p></div>`;
+      const url = URL.createObjectURL(blob);
+      $('#mx-mine').onclick = () => { const au = new Audio(url); au.play().catch(() => {}); };
+      $('#mx-model').onclick = model;
       ladder();
     };
   };
   const selfArea = () => {
     area.innerHTML = `<p class="muted small" style="text-align:center;margin:6px 0">Responda em voz alta. Depois toque em Conferir.</p>`;
-    acts.innerHTML = `<button class="btn lang" id="mx-check">Conferir</button>${(o.hints || []).length > hints ? `<button class="btn ghost" id="mx-h">${hints === 0 ? 'Quero uma pista' : 'Pista maior'}</button>` : ''}`;
+    acts.innerHTML = `<button class="btn lang" id="mx-check">Conferir</button>${(o.hints || []).length > hints ? `<button class="btn ghost" id="mx-h">${hints === 0 ? 'Quero uma pista' : 'Pista maior'}</button>` : ''}<button class="btn ghost" id="mx-dunno">Não sei</button>`;
+    $('#mx-dunno').onclick = () => finish('wrong', true);
     const hb = $('#mx-h'); if (hb) hb.onclick = () => { hintBox.innerHTML = `<p>💡 ${o.hints[hints]}</p>`; hints++; selfArea(); };
     $('#mx-check').onclick = () => {
       fb.innerHTML = `<div class="fb soft"><b>Resposta:</b><div style="margin-top:6px">${o.answerHtml || ''}</div></div>`;
@@ -2213,6 +2244,10 @@ function mEx(body, o) {
   } else if (o.kind === 'speak') speakArea();
   else if (o.kind === 'self') selfArea();
   else if (o.kind === 'custom') o.mount(area, r => finish(r));
+}
+function toneNum(py) {
+  const t = String(py || '').normalize('NFC');
+  if (/[āēīōūǖ]/.test(t)) return 1; if (/[áéíóúǘ]/.test(t)) return 2; if (/[ǎěǐǒǔǚ]/.test(t)) return 3; if (/[àèìòùǜ]/.test(t)) return 4; return 5;
 }
 const audioBtn = `<div class="audio-row" style="margin:10px 0"><button class="round" id="mx-say" aria-label="Ouvir">${ICON.play}</button></div>`;
 const pick3 = (right, pool) => shuffle([{ label: right, right: true }, ...shuffle([...new Set(pool)].filter(x => x && x !== right)).slice(0, 2).map(label => ({ label, right: false }))]);
@@ -2271,7 +2306,7 @@ function itemTask(it, kick, onDone, { practice = false, test = false } = {}) {
   const ctx = zhContexts(hz), cx = ctx.length ? ctx[(it.ctx || 0) % ctx.length] : null;
   const ctxHtml = cx ? `<p class="muted small">Em: <span style="font-family:var(--hanzi)">${esc(cx[0])}</span> · ${esc(cx[2])}</p>` : '';
   const story = (CHAR_STORY[hz[0]] || {}).s || '';
-  const base = { id: it.id, lvl, lang: 'zh', target: hz, answerHtml: ans + ctxHtml, practice, onDone, explain: `${hz} (${py}) quer dizer “${pt}”.${story ? ' ' + story : ''}` };
+  const base = { id: it.id, lvl, lang: 'zh', target: hz, pinyin: py, answerHtml: ans + ctxHtml, practice, onDone, explain: `${hz} (${py}) quer dizer “${pt}”.${story ? ' ' + story : ''}` };
   if (it.link === 'ouvir') {
     const k = kick.replace('</div>', ' · ouvir e dizer o significado</div>');
     if (lvl < 2) return mEx($('#s-body'), T({ ...base, kind: 'choose', kicker: k, audio: [hz, 'zh', 0.85], prompt: `${audioBtn}${lvl === 1 ? `<p class="py" style="text-align:center">${esc(py)}</p>` : ''}<p class="muted small">O que você ouviu?</p>`, options: pick3(pt, HSK1.slice(0, Math.max(load().zhNext, 12)).map(x => x[2])) }));
@@ -2286,11 +2321,14 @@ function itemTask(it, kick, onDone, { practice = false, test = false } = {}) {
   }
   // escrever de memória: cópia com contorno, depois dica rápida, depois sem modelo
   const k = kick.replace('</div>', ' · lembrar e escrever</div>');
-  const wl = lvl === 0 ? 1 : lvl === 1 ? 2 : 3;
+  // a escrita nunca pula etapas: usa o nível que ela já conquistou neste caractere
+  const wlOf = ch => Math.min(writeLevel(ch), lvl === 0 ? 1 : lvl === 1 ? 2 : 3);
   return mEx($('#s-body'), T({ ...base, kind: 'custom', kicker: k, audio: [hz, 'zh', 0.85], autoplay: true, prompt: `<h2 style="text-align:center"><span class="py">${esc(py)}</span> · ${esc(pt)}</h2>${audioBtn}`,
     mount: (area, done) => { const chars = [...hz]; let i = 0, bad = false, worst = 0;
-      const one = () => { if (i >= chars.length) return done(bad ? 'wrong' : 'right'); area.innerHTML = `<p class="muted small" style="text-align:center">${chars.length > 1 ? `Caractere ${i + 1} de ${chars.length}` : ''}</p><div id="mwb"></div>`;
-        writeChar($('#mwb', area), chars[i], { level: wl, onDone: (m, skipped) => { if (skipped || m >= 6) bad = true; worst = Math.max(worst, m); i++; one(); } }); };
+      let low = false;
+      const one = () => { if (i >= chars.length) return done(bad ? 'wrong' : low ? 'help' : 'right'); area.innerHTML = `<p class="muted small" style="text-align:center">${chars.length > 1 ? `Caractere ${i + 1} de ${chars.length}` : ''}</p><div id="mwb"></div>`;
+        const wl = wlOf(chars[i]); if (wl < 3) low = true;
+        writeChar($('#mwb', area), chars[i], { level: wl, onDone: (m, skipped) => { if (skipped || m >= 6) bad = true; if (m >= 3) low = true; worst = Math.max(worst, m); i++; one(); } }); };
       one(); } }));
 }
 
@@ -2368,8 +2406,8 @@ function zhNewStep(body, t, w, go) {
     return one();
   }
   if (t === 'less') { const it = metodo.item(ids[1]); return itemTask({ ...it, lvl: 1 }, phaseKick(4, 'menos ajuda'), () => go(), { practice: true }); }
-  // sem ajuda: escrever de memória e ouvir para dizer o significado
-  const order = [{ ...metodo.item(ids[2]), lvl: 2 }, { ...metodo.item(ids[0]), lvl: 2 }];
+  // sem ajuda no mesmo dia: só ouvir e dizer o significado (escrever de memória fica para outro dia, por partes)
+  const order = [{ ...metodo.item(ids[0]), lvl: 2 }];
   let j = 0; const nx = () => { if (j >= order.length) return go(); itemTask(order[j++], phaseKick(4, 'sem ajuda'), nx, { practice: false }); };
   return nx();
 }
@@ -2515,9 +2553,10 @@ function stepRecall(body, step) {
     const ch = chars[i], [hz, py, pt] = wordWith(ch);
     const pos = hz.length > 1 ? ` (o ${[...hz].indexOf(ch) + 1}º de ${hz.length})` : '';
     body.innerHTML = `<div class="s-kicker">${step.when === 'night' ? 'Revisão da noite' : 'Revisão de domingo'}: ${i + 1} de ${chars.length}</div>
-      <h2>De memória: <span class="py">${esc(py)}</span></h2><p class="muted">${esc(pt)}${esc(pos)} · <button class="link-btn" id="rsay">ouvir</button></p><div id="wbox" style="margin-top:14px"></div>`;
+      <h2>${writeLevel(ch) >= 3 ? 'De memória' : 'Escreva'}: <span class="py">${esc(py)}</span></h2><p class="muted">${esc(pt)}${esc(pos)} · <button class="link-btn" id="rsay">ouvir</button></p><div id="wbox" style="margin-top:14px"></div>`;
     $('#rsay').onclick = e => sayBtn(e.currentTarget, hz, 'zh', 0.85);
-    writeChar($('#wbox'), ch, { level: 3, onDone: (m, skipped) => { const okk = !skipped && m <= 2; res.push({ ch, ok: okk }); const mid = `zh:${hz}:escrever`; if (metodo.item(mid)) metodo.record(mid, okk ? 'solo' : 'wrong', 2); i++; go(); } });
+    const wl0 = writeLevel(ch);
+    writeChar($('#wbox'), ch, { level: wl0, onDone: (m, skipped) => { const okk = !skipped && m <= 2; res.push({ ch, ok: okk }); const mid = `zh:${hz}:escrever`; if (metodo.item(mid)) metodo.record(mid, !okk ? 'wrong' : wl0 >= 3 ? 'solo' : 'ok', wl0 >= 3 ? 2 : wl0 >= 2 ? 1 : 0); i++; go(); } });
   };
   const end = () => {
     const wrong = res.filter(r => !r.ok).map(r => r.ch), right = res.length - wrong.length;
@@ -2748,62 +2787,97 @@ function stepEar(body, step) {
       <h2>Qual tom você ouviu?</h2><p class="muted small">${esc(L.hint)}</p>
       <div class="audio-row" style="margin:22px 0"><div class="audio-item"><button class="round" id="say" aria-label="Ouvir">${ICON.play}</button><div class="round-label">Ouvir</div></div><div class="audio-item"><button class="round" id="slow" aria-label="Devagar">${ICON.slow}</button><div class="round-label">Devagar</div></div></div>
       <div class="tone-grid${L.tones.length === 2 ? ' two' : ''}">${L.tones.map(t => `<button class="tone-btn" data-t="${t}"><svg viewBox="0 0 56 30"><path d="${TONE_PATH[t]}"/></svg><b>${TONE_INFO[t].name}</b><span>${TONE_INFO[t].hint}</span></button>`).join('')}</div>
-      <div class="feedback" id="fb" aria-live="polite"></div><div class="s-actions" id="acts"></div>`;
+      <div class="feedback" id="fb" aria-live="polite"></div><div class="s-actions" id="acts"><button class="btn ghost" id="dunno">Não sei</button></div>`;
     $('#say').onclick = e => sayBtn(e.currentTarget, hz, 'zh');
     $('#slow').onclick = e => sayBtn(e.currentTarget, hz, 'zh', 0.6);
+
     sayBtn($('#say'), hz, 'zh');
-    $$('[data-t]').forEach(b => b.onclick = () => {
-      if ($('#acts').children.length) return;
-      const ok = +b.dataset.t === tone; if (ok) right++; trackAcc(ok);
-      b.classList.add(ok ? 'right' : 'wrong'); if (!ok) $(`[data-t="${tone}"]`).classList.add('right');
-      $('#fb').innerHTML = `<p>${ok ? 'Isso.' : `Era o ${TONE_INFO[tone].name}.`}</p><span class="hz">${esc(hz)}</span><span class="py">${esc(py)}</span>${toneMean(hz) ? `<p class="tone-mean">${esc(hz)} ${esc(py)} = ${esc(toneMean(hz))}</p>` : ''}`;
+    let answered = false;
+    const answer = b => {
+      if (answered) return; answered = true;
+      const ok = !!b && +b.dataset.t === tone; if (ok) right++; trackAcc(ok);
+      if (b) b.classList.add(ok ? 'right' : 'wrong'); if (!ok) $(`[data-t="${tone}"]`).classList.add('right');
+      if (!b) setTimeout(() => sayBtn($('#slow'), hz, 'zh', 0.6), 300);
+      $('#fb').innerHTML = `<p>${ok ? 'Isso.' : `Era o ${TONE_INFO[tone].name}.${b ? '' : ' Escute de novo, devagar.'}`}</p><span class="hz">${esc(hz)}</span><span class="py">${esc(py)}</span>${toneMean(hz) ? `<p class="tone-mean">${esc(hz)} ${esc(py)} = ${esc(toneMean(hz))}</p>` : ''}`;
       $('#acts').innerHTML = `<button class="btn ghost" id="again">Ouvir de novo</button><button class="btn lang" id="nx">Próximo</button>`;
       $('#again').onclick = e => sayBtn(e.currentTarget, hz, 'zh', 0.7);
       $('#nx').onclick = () => { k++; ask(); };
-    });
+    };
+    $$('[data-t]').forEach(b => b.onclick = () => answer(b));
+    $('#dunno').onclick = () => answer(null);
   };
   ask();
 }
 
-// falar o tom: a curva da voz dela por cima da curva certa
+// falar o tom: a linha da voz dela vai sendo desenhada ao vivo por cima da forma certa
 function stepToneSpeak(body, step) {
   document.getElementById('session').dataset.lang = 'zh';
-  const items = step.items || shuffle(TONE_SETS.slice(0, 4).flat()).slice(0, 6);
+  const items = step.items || (step.draw ? [...TONE_SETS[0].slice(0, 4), ...shuffle(TONE_SETS.slice(1, 4).flat()).slice(0, 4)] : shuffle(TONE_SETS.slice(0, 4).flat()).slice(0, 6));
   prefetchAudio(items.map(x => [x[0], 'zh']));
   let k = 0;
   const show = () => {
     if (k >= items.length) return next();
     const [hz, py, tone] = items[k];
-    body.innerHTML = `<div class="s-kicker">Falar o tom: ${k + 1} de ${items.length}</div>
+    let fails = 0;
+    body.innerHTML = `<div class="s-kicker">${step.draw ? 'Área do tom' : 'Falar o tom'}: ${k + 1} de ${items.length}</div>
       <div class="tone-target"><span class="big-hz">${esc(hz)}</span><span><b class="py" style="font-size:1.6rem">${esc(py)}</b>${toneMean(hz) ? `<span class="tone-mean" style="display:block">${esc(toneMean(hz))}</span>` : ''}<span class="muted small">${TONE_INFO[tone].name}: ${esc(TONE_INFO[tone].hint)}</span></span></div>
-      <div id="pg">${contourSvg(null, tone)}</div>
-      <p class="muted small" style="text-align:center;margin:-4px 0 10px">Tracejado: como deve ser. Linha cheia: a sua voz.</p>
-      <div class="audio-row" style="margin:6px 0 12px"><button class="round" id="say" aria-label="Ouvir">${ICON.play}</button></div>
+      <div id="pg">${liveSvg([], tone)}</div>
+      <p class="muted small" style="text-align:center;margin:-4px 0 10px">Tracejado: a forma certa. A linha cheia é a sua voz, desenhada enquanto você fala.</p>
+      <div class="audio-row" style="margin:6px 0 12px"><div class="audio-item"><button class="round" id="say" aria-label="Ouvir">${ICON.play}</button><div class="round-label">Ouvir</div></div><div class="audio-item"><button class="round" id="slow" aria-label="Devagar">${ICON.slow}</button><div class="round-label">Devagar</div></div></div>
       <button class="btn lang rs-btn" id="trec">${ICON.mic} Falar</button>
       <div id="tfb" aria-live="polite"></div>
-      <div class="s-actions"><button class="btn ghost" id="nx">${k + 1 < items.length ? 'Próxima sílaba' : 'Concluir'}</button></div>`;
+      <div class="s-actions"><button class="btn ghost" id="nx">${k + 1 < items.length ? 'Pular esta' : 'Concluir'}</button></div>`;
     $('#say').onclick = e => sayBtn(e.currentTarget, hz, 'zh');
+    $('#slow').onclick = e => sayBtn(e.currentTarget, hz, 'zh', 0.6);
     sayBtn($('#say'), hz, 'zh');
-    $('#nx').onclick = () => { k++; show(); };
-    let rec = null, tmr = null;
-    const stop = async () => {
-      clearTimeout(tmr);
+    const goOn = () => { cleanup(); k++; show(); };
+    $('#nx').onclick = goOn;
+    let stream = null, rec = null, stopLive = () => {}, tmr = null, busy = false, points = [], track = [], t0 = 0;
+    const endBare = () => { if (!rec && stream) { stream.getTracks().forEach(t => t.stop()); setAudioSession('playback'); } stream = null; };
+    const cleanup = () => { clearTimeout(tmr); stopLive(); stopLive = () => {}; busy = false; if (rec) { const r = rec; rec = null; r.stop().catch(() => {}); } endBare(); if (S) S.rec = null; };
+    const finishRec = async () => {
+      if (!busy) return; busy = false; clearTimeout(tmr); stopLive(); stopLive = () => {};
       const b = $('#trec'); b.disabled = true; b.innerHTML = 'Medindo a melodia...'; b.classList.remove('live');
-      await rec.stop(); const blob = rec.blob; rec = null; if (S) S.rec = null;
-      let g = { tone: 0, why: 'Não ouvi a sua voz.' }, c = null;
-      try { const a = await toMono16k(blob); c = contour(pitchTrack(a)); g = guessTone(c); } catch {}
-      $('#pg').innerHTML = contourSvg(c, tone);
+      let blob = null;
+      if (rec) { const r = rec; rec = null; try { await r.stop(); blob = r.blob; } catch {} }
+      endBare(); if (S) S.rec = null;
+      let c = null;
+      try { if (blob && blob.size) c = contour(pitchTrack(await toMono16k(blob))); } catch {}
+      if (!c) c = contour(track); // sem gravação: usa a melodia medida ao vivo
+      const g = guessTone(c);
+      if (c) $('#pg').innerHTML = contourSvg(c, tone);
       const ok = g.tone === tone; trackAcc(ok);
       update(s => { s.toneSpeak = s.toneSpeak || { n: 0, ok: 0 }; s.toneSpeak.n++; if (ok) s.toneSpeak.ok++; });
-      $('#tfb').innerHTML = `<div class="fb ${ok ? 'good' : 'bad'}"><b>${ok ? 'Isso! Saiu o ' + TONE_INFO[tone].name : g.tone ? 'Saiu parecido com o ' + TONE_INFO[g.tone].name : 'Tente de novo'}</b><p class="small">${esc(g.why)} ${ok ? '' : esc(TONE_TIP[tone])}</p></div>`;
+      if (!ok) fails++;
+      const third = !ok && fails >= 3;
+      $('#tfb').innerHTML = `<div class="fb ${ok ? 'good' : 'bad'}"><b>${ok ? 'Isso! Saiu o ' + TONE_INFO[tone].name : third ? 'Ouça com atenção e imite' : g.tone ? 'Saiu parecido com o ' + TONE_INFO[g.tone].name : 'Tente de novo'}</b><p class="small">${esc(g.why)} ${ok ? '' : esc(TONE_TIP[tone])}</p>${third ? '<p class="small">Vou tocar o som certo devagar. Escute a melodia e fale igual.</p>' : ''}</div>`;
+      if (third) { fails = 0; setTimeout(() => sayBtn($('#slow'), hz, 'zh', 0.6), 400); }
+      if (ok) $('#nx').textContent = k + 1 < items.length ? 'Próxima sílaba' : 'Concluir';
       b.disabled = false; b.innerHTML = `${ICON.mic} Falar de novo`;
     };
     $('#trec').onclick = async () => {
-      if (rec) return stop();
-      rec = new Recorder({ raw: true }); if (S) S.rec = rec;
-      try { await rec.start(); } catch { rec = null; return toast('Permita o microfone para gravar.'); }
+      if (busy) return finishRec();
+      stopSpeaking();
+      const ac = audioCtx(); // nasce no toque (exigência do iPhone)
+      try {
+        if (Recorder.supported()) { rec = new Recorder({ raw: true }); await rec.start(); stream = rec.stream; }
+        else { setAudioSession('play-and-record'); stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
+      } catch { rec = null; endBare(); if (ac) ac.close().catch(() => {}); return toast('Permita o microfone para gravar. Se não der agora, toque em "Pular esta".'); }
+      busy = true; points = []; track = []; t0 = performance.now();
+      if (S) S.rec = { release: () => cleanup() };
+      $('#tfb').innerHTML = '';
       $('#trec').innerHTML = `${ICON.stop} Pronto`; $('#trec').classList.add('live');
-      tmr = setTimeout(() => { if (rec) stop(); }, 2500);
+      let draw = 0;
+      stopLive = livePitch(stream, hzv => {
+        const t = (performance.now() - t0) / 1000;
+        track.push(hzv);
+        const prev = points.filter(p => p.st != null);
+        let st = null;
+        if (hzv) { const ref = prev.length ? prev[0].hz0 : hzv; st = 12 * Math.log2(hzv / ref); if (prev.length && Math.abs(st - prev[prev.length - 1].st) > 7) st = prev[prev.length - 1].st; }
+        points.push({ t, st, hz0: prev.length ? prev[0].hz0 : hzv });
+        if (++draw % 2 === 0) { const pg = $('#pg'); if (pg) pg.innerHTML = liveSvg(points, tone); }
+      }, ac);
+      tmr = setTimeout(() => finishRec(), 2500);
     };
   };
   show();

@@ -81,3 +81,68 @@ export function contourSvg(c, tone) {
     ${mine ? `<polyline points="${mine}" class="p-mine"/>` : ''}
   </svg>`;
 }
+
+// ---- ao vivo: mede a altura da voz enquanto ela fala e avisa a cada quadro (Hz; 0 = sem voz)
+// o iPhone só deixa o som tocar/medir se o "contexto de áudio" nascer no toque: crie com audioCtx() no clique
+export function audioCtx() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  try { const c = new AC(); c.resume().catch(() => {}); return c; } catch { return null; }
+}
+export function livePitch(stream, onFrame, given) {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC || !stream) return () => {};
+  let ctx, src, an, raf = 0, stopped = false, last = 0;
+  try {
+    ctx = given || new AC(); src = ctx.createMediaStreamSource(stream);
+    an = ctx.createAnalyser(); an.fftSize = 2048; src.connect(an);
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  } catch { return () => {}; }
+  const buf = new Float32Array(an.fftSize);
+  const step = Math.max(1, Math.round(ctx.sampleRate / 16000)), sr = ctx.sampleRate / step;
+  const n = Math.floor(buf.length / step), a = new Float32Array(n);
+  const lo = Math.floor(sr / 450), hi = Math.floor(sr / 75);
+  const tick = t => {
+    if (stopped) return;
+    raf = requestAnimationFrame(tick);
+    if (t - last < 33) return; last = t;
+    an.getFloatTimeDomainData(buf);
+    let mean = 0; for (let i = 0; i < n; i++) { a[i] = buf[i * step]; mean += a[i]; } mean /= n;
+    let e = 0; for (let i = 0; i < n; i++) { a[i] -= mean; e += a[i] * a[i]; }
+    const rms = Math.sqrt(e / n);
+    if (rms < 0.012) return onFrame(0, rms);
+    const win = n - hi; let best = 0, bk = 0, c0 = 0;
+    for (let j = 0; j < win; j++) c0 += a[j] * a[j];
+    for (let k = lo; k <= hi; k++) { let c = 0; for (let j = 0; j < win; j++) c += a[j] * a[j + k]; if (c > best) { best = c; bk = k; } }
+    onFrame(best > 0.45 * c0 && bk ? sr / bk : 0, rms);
+  };
+  raf = requestAnimationFrame(tick);
+  return () => { stopped = true; cancelAnimationFrame(raf); try { src.disconnect(); } catch {} try { ctx.close(); } catch {} };
+}
+
+// desenho ao vivo: a linha da voz vai aparecendo por cima da forma certa (tracejada)
+export function liveSvg(points, tone, secs = 2.5) {
+  const W = 300, H = 140, pad = 14;
+  const y = v => Math.max(4, Math.min(H - 4, H / 2 - v * 12));
+  const ideal = IDEAL[tone] || IDEAL[1];
+  const ip = ideal.map((v, k) => `${pad + k * (W - 2 * pad) / (ideal.length - 1)},${y(v)}`).join(' ');
+  // começa a linha dela na altura em que a forma certa começa
+  const voiced = points.filter(p => p.st != null);
+  const base = voiced.length ? voiced.slice(0, 3).reduce((s, p) => s + p.st, 0) / Math.min(3, voiced.length) : 0;
+  const t0 = voiced.length ? voiced[0].t : 0;
+  const span = Math.max(0.6, Math.min(secs, (voiced.length ? voiced[voiced.length - 1].t - t0 : 0) + 0.3));
+  let segs = [], cur = [];
+  points.forEach(p => {
+    if (p.st == null) { if (cur.length) segs.push(cur); cur = []; return; }
+    if (p.t < t0) return;
+    cur.push(`${(pad + Math.min(1, (p.t - t0) / span) * (W - 2 * pad)).toFixed(1)},${y(p.st - base + ideal[0]).toFixed(1)}`);
+  });
+  if (cur.length) segs.push(cur);
+  const dot = segs.length ? segs[segs.length - 1][segs[segs.length - 1].length - 1].split(',') : null;
+  return `<svg viewBox="0 0 ${W} ${H}" class="pitch-svg" role="img" aria-label="Desenho da sua voz">
+    <rect x="0" y="0" width="${W}" height="${H}" rx="16" class="p-bg"/>
+    <polyline points="${ip}" class="p-ideal"/>
+    ${segs.map(s => `<polyline points="${s.join(' ')}" class="p-mine"/>`).join('')}
+    ${dot ? `<circle cx="${dot[0]}" cy="${dot[1]}" r="6" class="p-dot"/>` : ''}
+  </svg>`;
+}

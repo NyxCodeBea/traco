@@ -501,6 +501,7 @@ a.btn,a.chip{text-decoration:none;display:flex;align-items:center;justify-conten
 /* melodia */
 .tone-target{display:flex;align-items:center;justify-content:center;gap:16px;margin:12px 0}
 .tone-target .big-hz{font-family:var(--hanzi);font-size:72px;line-height:1.1;font-weight:500}
+.t-level{height:6px;border-radius:6px;background:var(--lang-soft,#f3dbe7);margin:-4px 14px 10px;overflow:hidden}.t-level span{display:block;height:100%;width:0;background:var(--lang);border-radius:6px;transition:width .08s}
 .pitch-svg{width:100%;display:block;margin:6px 0 10px}
 .pitch-svg .p-bg{fill:#fff}
 .pitch-svg .p-ideal{fill:none;stroke:#C9B8EE;stroke-width:6;stroke-dasharray:10 8;stroke-linecap:round;stroke-linejoin:round}

@@ -28,7 +28,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '4.1.0';
+const APP_VERSION = '4.2.0';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -235,6 +235,7 @@ function viewToday(main) {
     <div class="note"><p class="script">${cheer}</p>${ICON.flower}</div>
     ${themeCard()}
     ${zhTodayCard()}
+    <button class="hard-card" id="toneArea"><span class="ic t-rose">${ICON.wave}</span><span style="min-width:0"><b class="one-line">Área do tom</b><span class="muted small one-line">Fale e veja a sua voz virar desenho</span></span><span class="go">${ICON.arrow}</span></button>
     ${nightCard()}
     ${sundayCard()}
     ${speakCard()}
@@ -260,6 +261,7 @@ function viewToday(main) {
   prefetchAudio(lang === 'zh' ? [[wordOfDay()[0], 'zh']] : [[pickLeastSeen(shadowPool(), 'shadowSeen', 1)[0][0], 'en']]);
   $('#start', main).onclick = () => startSession('daily');
   $$('[data-test]', main).forEach(b => b.onclick = () => startSession('test', { lang: b.dataset.test }));
+  const ta = $('#toneArea', main); if (ta) ta.onclick = () => startSession('toneSpeak', { draw: true });
   const wd = $('#wdue', main); if (wd) wd.onclick = () => startSession('write', { words: writeDue() });
   const z3 = $('#zh3', main); if (z3) z3.onclick = () => startSession('learn', { n: MIN_ZH_PER_DAY - newToday('zh') });
   const hg = $('#hardgo', main); if (hg) hg.onclick = () => startSession('hard');
@@ -2822,6 +2824,7 @@ function stepToneSpeak(body, step) {
     body.innerHTML = `<div class="s-kicker">${step.draw ? 'Área do tom' : 'Falar o tom'}: ${k + 1} de ${items.length}</div>
       <div class="tone-target"><span class="big-hz">${esc(hz)}</span><span><b class="py" style="font-size:1.6rem">${esc(py)}</b>${toneMean(hz) ? `<span class="tone-mean" style="display:block">${esc(toneMean(hz))}</span>` : ''}<span class="muted small">${TONE_INFO[tone].name}: ${esc(TONE_INFO[tone].hint)}</span></span></div>
       <div id="pg">${liveSvg([], tone)}</div>
+      <div class="t-level" aria-hidden="true"><span id="tlvl"></span></div>
       <p class="muted small" style="text-align:center;margin:-4px 0 10px">Tracejado: a forma certa. A linha cheia é a sua voz, desenhada enquanto você fala.</p>
       <div class="audio-row" style="margin:6px 0 12px"><div class="audio-item"><button class="round" id="say" aria-label="Ouvir">${ICON.play}</button><div class="round-label">Ouvir</div></div><div class="audio-item"><button class="round" id="slow" aria-label="Devagar">${ICON.slow}</button><div class="round-label">Devagar</div></div></div>
       <button class="btn lang rs-btn" id="trec">${ICON.mic} Falar</button>
@@ -2858,17 +2861,19 @@ function stepToneSpeak(body, step) {
     $('#trec').onclick = async () => {
       if (busy) return finishRec();
       stopSpeaking();
-      const ac = audioCtx(); // nasce no toque (exigência do iPhone)
       try {
         if (Recorder.supported()) { rec = new Recorder({ raw: true }); await rec.start(); stream = rec.stream; }
         else { setAudioSession('play-and-record'); stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
-      } catch { rec = null; endBare(); if (ac) ac.close().catch(() => {}); return toast('Permita o microfone para gravar. Se não der agora, toque em "Pular esta".'); }
+      } catch { rec = null; endBare(); return toast('Permita o microfone para gravar. Se não der agora, toque em "Pular esta".'); }
       busy = true; points = []; track = []; t0 = performance.now();
       if (S) S.rec = { release: () => cleanup() };
       $('#tfb').innerHTML = '';
       $('#trec').innerHTML = `${ICON.stop} Pronto`; $('#trec').classList.add('live');
-      let draw = 0;
-      stopLive = livePitch(stream, hzv => {
+      let draw = 0, heardVoice = false;
+      const ac = audioCtx(stream);
+      stopLive = livePitch(stream, (hzv, lvl) => {
+        const bar = $('#tlvl'); if (bar) bar.style.width = Math.round((lvl || 0) * 100) + '%';
+        if (hzv) heardVoice = true;
         const t = (performance.now() - t0) / 1000;
         track.push(hzv);
         const prev = points.filter(p => p.st != null);
@@ -2948,16 +2953,27 @@ function stepMemory(body, step) {
 }
 // ================================================================ tema da semana
 const daysBetween = (a, b) => Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5);
+// semana do tema: só passa para a próxima depois de 7 dias SEGUIDOS fazendo o tema.
+// Pulou um dia: continua no mesmo tema e a contagem recomeça do dia 1.
 function themeNow() {
+  const today = dayKey(), yest = addDaysKey(today, -1);
+  let t = load().theme, changed = false;
+  if (!t || t.v !== 2) { t = { v: 2, i: 0, days: [] }; changed = true; } // 4.2.0: todos voltam para a primeira semana
+  const last = t.days[t.days.length - 1];
+  if (last && last !== today && last !== yest) { t = { ...t, days: [] }; changed = true; }
+  else if (t.days.length >= 7 && last !== today) { t = { v: 2, i: (t.i + 1) % THEMES.length, days: [] }; changed = true; }
+  if (changed) { const nt = t; update(s => { s.theme = nt; }); }
+  const lastNow = t.days[t.days.length - 1];
+  const day = Math.min(6, lastNow === today ? t.days.length - 1 : t.days.length);
+  return { theme: THEMES[t.i], day, act: THEME_DAYS[day], doneToday: lastNow === today, streak: t.days.length };
+}
+function addDaysKey(k, n) { const d = new Date(k + 'T12:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
+function countThemeDay() {
   const today = dayKey();
-  let t = load().theme;
-  if (!t) { t = { i: 0, start: today }; update(s => { s.theme = t; }); }
-  if (daysBetween(t.start, today) >= 7) { t = { i: (t.i + 1) % THEMES.length, start: today }; update(s => { s.theme = t; }); }
-  const day = Math.min(6, Math.max(0, daysBetween(t.start, today)));
-  return { theme: THEMES[t.i], day, act: THEME_DAYS[day] };
+  update(s => { const t = s.theme && s.theme.v === 2 ? s.theme : { v: 2, i: 0, days: [] }; if (t.days[t.days.length - 1] !== today) t.days = [...t.days, today]; s.theme = t; });
 }
 function themeDone(themeId, lang) { return ((load().themeDone || {})[themeId] || {})[lang] || {}; }
-function markThemeDone(themeId, lang, act) { update(s => { s.themeDone = s.themeDone || {}; const t = s.themeDone[themeId] = s.themeDone[themeId] || {}; (t[lang] = t[lang] || {})[act] = new Date().toISOString(); }); }
+function markThemeDone(themeId, lang, act) { countThemeDay(); update(s => { s.themeDone = s.themeDone || {}; const t = s.themeDone[themeId] = s.themeDone[themeId] || {}; (t[lang] = t[lang] || {})[act] = new Date().toISOString(); }); }
 function themeItems(theme, lang) { return theme[lang].expr.map(e => lang === 'zh' ? { text: e[0], py: e[1], pt: e[2] } : { text: e[0], pt: e[1] }); }
 function startThemeAct(theme, lang, act) {
   const o = { lang, themeMark: { id: theme.id, act } };
@@ -2976,20 +2992,18 @@ function themeCard() {
 }
 function viewTheme(main) {
   const lang = location.hash.includes('zh') ? 'zh' : location.hash.includes('en') ? 'en' : langOfDay();
-  const { theme, day } = themeNow();
+  const { theme, day, doneToday } = themeNow();
   const done = themeDone(theme.id, lang);
-  main.innerHTML = `<div class="screen-head"><h1 class="one-line">${theme.icon} ${esc(theme.title)}</h1><p>Tema da semana · dia ${day + 1} de 7</p></div>
+  main.innerHTML = `<div class="screen-head"><h1 class="one-line">${theme.icon} ${esc(theme.title)}</h1><p>Tema da semana · dia ${day + 1} de 7${doneToday ? ' · hoje já conta ✓' : ''}</p></div>
     <div class="chips" style="margin-bottom:14px"><a class="chip" aria-pressed="${lang === 'en'}" href="#/tema-en">Inglês</a><a class="chip" aria-pressed="${lang === 'zh'}" href="#/tema-zh">Mandarim</a></div>
-    <p class="muted small" style="margin-bottom:12px">Uma semana inteira no mesmo assunto: cada dia usa o que você viu no dia anterior. Pode fazer na ordem ou repetir o que quiser.</p>
+    <p class="muted small" style="margin-bottom:12px">Uma semana no mesmo assunto. O próximo tema só chega depois de 7 dias seguidos. Se pular um dia, o tema continua e a contagem volta para o dia 1.</p>
     <div class="list">${THEME_DAYS.map((d, i) => `<button class="row theme-row${i === day ? ' today' : ''}" data-act="${d.id}"><span class="t-day${done[d.id] ? ' ok' : ''}">${done[d.id] ? '✓' : i + 1}</span><span class="grow"><span class="title one-line">${esc(d.title)}${i === day ? ' · hoje' : ''}</span><div class="sub">${esc(d.what)}</div></span><span style="color:var(--lang)">›</span></button>`).join('')}</div>
     <h2 class="section-title">Expressões da semana</h2>
-    <div class="list">${themeItems(theme, lang).map((x, i) => `<div class="row"><button class="round small" data-tx="${i}" aria-label="Ouvir">${ICON.play}</button><span class="grow"><span class="title"${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(x.text)}</span>${x.py ? `<div class="py small">${esc(x.py)}</div>` : ''}<div class="sub">${esc(x.pt)}</div></span></div>`).join('')}</div>
-    <button class="link-btn" id="tnext" style="margin-top:14px">Trocar para o próximo tema</button>`;
+    <div class="list">${themeItems(theme, lang).map((x, i) => `<div class="row"><button class="round small" data-tx="${i}" aria-label="Ouvir">${ICON.play}</button><span class="grow"><span class="title"${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(x.text)}</span>${x.py ? `<div class="py small">${esc(x.py)}</div>` : ''}<div class="sub">${esc(x.pt)}</div></span></div>`).join('')}</div>`;
   $$('[data-act]', main).forEach(b => b.onclick = () => startThemeAct(theme, lang, b.dataset.act));
   const items = themeItems(theme, lang);
   $$('[data-tx]', main).forEach(b => b.onclick = () => sayBtn(b, items[+b.dataset.tx].text, lang, lang === 'zh' ? 0.85 : 1));
   prefetchAudio(items.map(x => [x.text, lang]));
-  $('#tnext', main).onclick = () => { update(s => { s.theme = { i: ((s.theme || { i: 0 }).i + 1) % THEMES.length, start: dayKey() }; }); render(); };
 }
 function stepThemeListen(body, step) {
   const lang = step.lang; document.getElementById('session').dataset.lang = lang;

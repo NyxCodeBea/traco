@@ -6,7 +6,7 @@ export function pitchTrack(a, sr = 16000) {
   const hop = Math.round(sr * 0.01), win = Math.round(sr * 0.04);
   const lo = Math.floor(sr / 450), hi = Math.floor(sr / 75);
   let peak = 0; for (let i = 0; i < a.length; i++) peak = Math.max(peak, Math.abs(a[i]));
-  const gate = Math.max(0.02, peak * 0.12);
+  const gate = Math.max(0.003, peak * 0.12); // microfone baixo (iPhone sem ganho automático) também conta
   const out = [];
   for (let i = 0; i + win + hi < a.length; i += hop) {
     let mean = 0, rms = 0;
@@ -83,18 +83,23 @@ export function contourSvg(c, tone) {
 }
 
 // ---- ao vivo: mede a altura da voz enquanto ela fala e avisa a cada quadro (Hz; 0 = sem voz)
-// o iPhone só deixa o som tocar/medir se o "contexto de áudio" nascer no toque: crie com audioCtx() no clique
-export function audioCtx() {
+// contexto de áudio criado DEPOIS do microfone ligado e na mesma taxa dele:
+// no iPhone, um contexto criado antes, em outra taxa, deixa a medição (e às vezes a gravação) muda
+export function audioCtx(stream) {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return null;
-  try { const c = new AC(); c.resume().catch(() => {}); return c; } catch { return null; }
+  let rate = 0; try { rate = stream.getAudioTracks()[0].getSettings().sampleRate || 0; } catch {}
+  try { const c = rate ? new AC({ sampleRate: rate }) : new AC(); c.resume().catch(() => {}); return c; }
+  catch { try { const c = new AC(); c.resume().catch(() => {}); return c; } catch { return null; } }
 }
 export function livePitch(stream, onFrame, given) {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC || !stream) return () => {};
-  let ctx, src, an, raf = 0, stopped = false, last = 0;
+  let ctx, src, an, raf = 0, stopped = false, last = 0, floor = 1, frames = 0, peak = 0;
+  // mede numa cópia do microfone, para não atrapalhar a gravação
+  let mine = stream; try { mine = stream.clone(); } catch {}
   try {
-    ctx = given || new AC(); src = ctx.createMediaStreamSource(stream);
+    ctx = given || new AC(); src = ctx.createMediaStreamSource(mine);
     an = ctx.createAnalyser(); an.fftSize = 2048; src.connect(an);
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
   } catch { return () => {}; }
@@ -110,14 +115,16 @@ export function livePitch(stream, onFrame, given) {
     let mean = 0; for (let i = 0; i < n; i++) { a[i] = buf[i * step]; mean += a[i]; } mean /= n;
     let e = 0; for (let i = 0; i < n; i++) { a[i] -= mean; e += a[i] * a[i]; }
     const rms = Math.sqrt(e / n);
-    if (rms < 0.012) return onFrame(0, rms);
+    frames++; if (frames < 8 || rms < floor) floor = Math.min(floor, rms); peak = Math.max(peak, rms);
+    const lvl = Math.min(1, rms / Math.max(0.02, peak));
+    if (rms < Math.max(0.003, floor * 2.5)) return onFrame(0, lvl);
     const win = n - hi; let best = 0, bk = 0, c0 = 0;
     for (let j = 0; j < win; j++) c0 += a[j] * a[j];
     for (let k = lo; k <= hi; k++) { let c = 0; for (let j = 0; j < win; j++) c += a[j] * a[j + k]; if (c > best) { best = c; bk = k; } }
-    onFrame(best > 0.45 * c0 && bk ? sr / bk : 0, rms);
+    onFrame(best > 0.45 * c0 && bk ? sr / bk : 0, lvl);
   };
   raf = requestAnimationFrame(tick);
-  return () => { stopped = true; cancelAnimationFrame(raf); try { src.disconnect(); } catch {} try { ctx.close(); } catch {} };
+  return () => { stopped = true; cancelAnimationFrame(raf); try { src.disconnect(); } catch {} try { ctx.close(); } catch {} if (mine !== stream) try { mine.getTracks().forEach(t => t.stop()); } catch {} };
 }
 
 // desenho ao vivo: a linha da voz vai aparecendo por cima da forma certa (tracejada)

@@ -149,6 +149,14 @@ export function dropLink() { pendingLink = null; }
 const maxNum = (a, b) => Math.max(Number(a) || 0, Number(b) || 0);
 function mergeObjMax(a = {}, b = {}) { const o = { ...a }; for (const k in b) o[k] = (typeof b[k] === 'string' && typeof o[k] === 'string') ? (o[k] > b[k] ? o[k] : b[k]) : o[k] === undefined ? b[k] : (typeof o[k] === 'number' ? maxNum(o[k], b[k]) : o[k]); return o; }
 function cardScore(c) { return [(c?.fsrs?.reps) || 0, String(c?.fsrs?.last_review || '')]; }
+// tema da semana: vale o formato novo (v2); entre dois, o tema mais adiantado e a sequência mais recente
+function mergeTheme(x, y) {
+  const v = t => t && t.v === 2 && Array.isArray(t.days);
+  if (!v(x)) return v(y) ? y : x; if (!v(y)) return x;
+  if (x.i !== y.i) return x.i > y.i ? x : y;
+  const lx = x.days[x.days.length - 1] || '', ly = y.days[y.days.length - 1] || '';
+  return lx > ly || (lx === ly && x.days.length >= y.days.length) ? x : y;
+}
 export function merge(a, b) {
   if (!b) return a; if (!a) return b;
   const o = { ...b, ...a };
@@ -160,6 +168,7 @@ export function merge(a, b) {
     const [rx, lx] = cardScore(x), [ry, ly] = cardScore(y);
     o.cards[id] = rx > ry || (rx === ry && lx >= ly) ? x : y;
   }
+  o.theme = mergeTheme(a.theme, b.theme);
   o.days = { ...b.days };
   for (const k in a.days) { const x = a.days[k], y = o.days[k]; o.days[k] = y ? { secs: maxNum(x.secs, y.secs), langs: [...new Set([...(x.langs || []), ...(y.langs || [])])] } : x; }
   o.newLog = { ...b.newLog };

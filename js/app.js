@@ -28,7 +28,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '4.2.0';
+const APP_VERSION = '4.3.0';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -235,6 +235,7 @@ function viewToday(main) {
     <div class="note"><p class="script">${cheer}</p>${ICON.flower}</div>
     ${themeCard()}
     ${zhTodayCard()}
+    <button class="hard-card" id="cadHome"><span class="ic t-mint">${ICON.brush}</span><span style="min-width:0"><b class="one-line">Caderno de escrita</b><span class="muted small one-line">Cubra, vá tirando o contorno, escreva sozinha</span></span><span class="go">${ICON.arrow}</span></button>
     <button class="hard-card" id="toneArea"><span class="ic t-rose">${ICON.wave}</span><span style="min-width:0"><b class="one-line">Área do tom</b><span class="muted small one-line">Fale e veja a sua voz virar desenho</span></span><span class="go">${ICON.arrow}</span></button>
     ${nightCard()}
     ${sundayCard()}
@@ -262,6 +263,7 @@ function viewToday(main) {
   $('#start', main).onclick = () => startSession('daily');
   $$('[data-test]', main).forEach(b => b.onclick = () => startSession('test', { lang: b.dataset.test }));
   const ta = $('#toneArea', main); if (ta) ta.onclick = () => startSession('toneSpeak', { draw: true });
+  const ch = $('#cadHome', main); if (ch) ch.onclick = () => { const L = HSK1.slice(0, load().zhNext); const cs = [...new Set(L.flatMap(w => [...w[0]]))].slice(-3).reverse(); if (!cs.length) { toast('Aprenda a primeira palavra no mandarim para abrir o caderno.'); return; } startSession('caderno', { chars: cs }); };
   const wd = $('#wdue', main); if (wd) wd.onclick = () => startSession('write', { words: writeDue() });
   const z3 = $('#zh3', main); if (z3) z3.onclick = () => startSession('learn', { n: MIN_ZH_PER_DAY - newToday('zh') });
   const hg = $('#hardgo', main); if (hg) hg.onclick = () => startSession('hard');
@@ -521,6 +523,9 @@ function zhCharsTab(sub) {
     <p class="muted small" style="margin-top:8px;text-align:center">${s.zhNext} de ${HSK1.length} palavras do HSK 1</p>
     <div class="game-row"><button class="game-btn" id="zmem"><span>🃏</span><b>Jogo da memória</b></button><button class="game-btn" id="zpieces"><span>🧩</span><b>Aula e jogo das peças</b></button></div>
     <button class="btn soft" id="zbuild" style="margin-top:10px">Montar frases com os cartões</button>
+    <h2 class="section-title">Caderno de escrita</h2>
+    <p class="muted small" style="margin:-4px 0 10px">Como um caderno de caligrafia: primeiro você cobre o contorno, ele vai sumindo, e no fim escreve sozinha.</p>
+    <div class="cad-shelf">${learned.length ? [...new Set(learned.flatMap(w => [...w[0]]))].reverse().map(ch => { const c = (s.caderno || {})[ch] || {}; return `<button class="cad-chip${c.best >= CAD_CELLS ? ' full' : ''}" data-cad="${esc(ch)}"><span class="hz">${esc(ch)}</span><span class="cad-n">${Math.min(c.best || 0, CAD_CELLS)}/${CAD_CELLS}</span></button>`; }).join('') : '<p class="muted small">Aprenda a primeira palavra para abrir o caderno.</p>'}</div>
     <h2 class="section-title">Para escrever de novo</h2>
     <div class="list">${learned.length ? learned.map(([hz, py, pt], i) => `<button class="row" data-w="${i}"><span class="hz">${esc(hz)}</span><span class="grow"><span class="py">${esc(py)}</span><div class="sub">${esc(pt)}</div></span><span class="chev">${ICON.chev}</span></button>`).reverse().join('') : '<div class="empty"><b>Nenhuma palavra ainda</b>Comece pela primeira: 你, você.</div>'}</div>`;
   $('#learn', sub).onclick = () => {
@@ -528,6 +533,7 @@ function zhCharsTab(sub) {
     startSession('learn');
   };
   $$('[data-w]', sub).forEach(b => b.onclick = () => startSession('write', { word: HSK1[+b.dataset.w] }));
+  $$('[data-cad]', sub).forEach(b => b.onclick = () => startSession('caderno', { chars: [b.dataset.cad] }));
 }
 
 function zhPhrasesTab(sub) {
@@ -682,6 +688,27 @@ function keyCard(box, n) {
   const kd = $('#kd-' + n, box); if (kd) kd.onclick = () => { if (!confirm(`Apagar a chave do ${i.name}? Ela sai da sua conta e de todos os aparelhos. Para usar de novo, você vai precisar colar uma chave.`)) return; vault.removeKey(n); if (n === 'gemini') forgetGeminiModel(); cloud.syncNow(); toast('Chave apagada'); render(); };
 }
 
+// quanto cresceu em cada parte: total "aprendido" (lembrou sozinha em 3 dias) e o que entrou nesta semana
+function trackHtml(s) {
+  const its = Object.values(metodo.items());
+  const wk = addDaysKey(dayKey(), -6), pwk = addDaysKey(dayKey(), -13);
+  const learnedOn = it => it.learned && it.solo && it.solo.length ? it.solo[Math.min(2, it.solo.length - 1)] : '';
+  const area = (name, ic, list, extra = '') => {
+    const tot = list.filter(it => it.learned).length, now = list.filter(it => learnedOn(it) >= wk).length, prev = list.filter(it => { const d = learnedOn(it); return d >= pwk && d < wk; }).length;
+    const going = list.filter(it => !it.learned).length;
+    const trend = now > prev ? `<span class="trk-up">▲ ${now} nesta semana</span>` : now ? `<span>${now} nesta semana</span>` : `<span class="muted">nada novo nesta semana</span>`;
+    return `<div class="trk"><span class="ic ${ic}">${name[1]}</span><span class="grow"><b class="one-line">${name[0]}: ${tot} aprendidos</b><span class="small">${trend}${prev ? ` · semana passada ${prev}` : ''} · ${going} em treino${extra}</span></span></div>`;
+  };
+  const cad = Object.values(s.caderno || {}), sheets = cad.reduce((a, c) => a + (c.sheets || 0), 0);
+  const wl = Object.values(s.writeLvl || {}), alone = wl.filter(w => w.lvl >= 3).length;
+  return `<div class="card trk-card">
+    ${area(['Vocabulário de inglês', 'Aa'], 't-sky', its.filter(it => it.lang === 'en' && it.type === 'word'))}
+    ${area(['Verbos e gramática', '⟳'], 't-lav', its.filter(it => it.type === 'verb'))}
+    ${area(['Caracteres: ouvir', '耳'], 't-rose', its.filter(it => it.link === 'ouvir'))}
+    ${area(['Caracteres: falar', '口'], 't-peach', its.filter(it => it.link === 'som'))}
+    ${area(['Escrita', '笔'], 't-mint', its.filter(it => it.link === 'escrever'), ` · ${alone} escreve de memória · ${sheets} ${sheets === 1 ? 'folha' : 'folhas'} do caderno`)}
+  </div>`;
+}
 function viewProgress(main) {
   const s = load();
   const st = cardStats();
@@ -706,6 +733,8 @@ function viewProgress(main) {
       <div class="stat"><span class="ic t-lav">${ICON.mic}</span><b>${s.shadowDone}</b><span>frases de shadowing</span></div>
       <div class="stat"><span class="ic t-butter">${ICON.chat}</span><b>${Object.keys(s.diary).length}</b><span>dias de diário</span></div>
     </div>
+    <h2 class="section-title">Acompanhamento</h2>
+    ${trackHtml(s)}
     <h2 class="section-title">Como está a sua memória</h2>
     ${(() => { const row = (l, nm) => { const x = metodo.snapshot(l), L = Object.values(metodo.items()).filter(it => it.lang === l && it.learned).length;
         return `<div class="mem-row"><b class="one-line">${nm}</b><div class="buckets small-b"><div class="bk b-ok"><b>${x.sozinha}</b><span>lembro sozinha</span></div><div class="bk b-mid"><b>${x.ajuda}</b><span>com ajuda</span></div><div class="bk b-no"><b>${x.nao}</b><span>ainda não</span></div></div><p class="muted small">${L} aprendidos de verdade (3 dias lembrando sozinha).</p></div>`; };
@@ -1357,6 +1386,7 @@ function startSession(mode, opts = {}) {
   if (mode === 'memory') steps.push({ kind: 'memory' });
   if (mode === 'learn') steps.push({ kind: 'learn', n: Math.max(1, Math.min(opts.n || 1, HSK1.length - load().zhNext)) });
   if (mode === 'write') (opts.words || [opts.word]).forEach(word => steps.push({ kind: 'write', word }));
+  if (mode === 'caderno') steps.push({ kind: 'caderno', chars: opts.chars, word: opts.word });
   if (mode === 'chat') steps.push({ kind: 'chat', lang: opts.lang, topic: opts.topic, scenario: opts.scenario });
   if (mode === 'build') steps.push({ kind: 'build', lang: opts.lang, mode: opts.mode, items: opts.items || pickSentences(opts.lang, 5) });
   if (mode === 'themeListen') steps.push({ kind: 'themeListen', lang: opts.lang, items: opts.items, title: opts.title });
@@ -1426,7 +1456,7 @@ function showStep() {
   const step = S.steps[S.i];
   const body = $('#s-body');
   body.innerHTML = '';
-  ({ review: stepReview, tones: stepTones, learn: stepLearn, write: stepWrite, shadow: stepShadow, phrases: stepPhrases, diary: stepDiary, checkpoint: stepCheckpoint, done: stepDone, chat: stepVoice, chattext: stepChat, read: stepRead, hard: stepHard, listen: stepListen, mono: stepMono, drill: stepDrill, vocab: stepVocab, build: stepBuild, test: stepTest, themeListen: stepThemeListen, themeMark: stepThemeMark, quick: stepQuick, mistakes: stepMistakes, ear: stepEar, toneSpeak: stepToneSpeak, pieces: stepPieces, memory: stepMemory, recall: stepRecall, mlembrar: stepMLembrar, mnovo: stepMNovo, mverbo: stepMVerbo, mpar: stepMPar, mfechar: stepMFechar, speakmin: stepSpeakMin, handsfree: stepHandsFree })[step.kind](body, step);
+  ({ review: stepReview, tones: stepTones, learn: stepLearn, write: stepWrite, shadow: stepShadow, phrases: stepPhrases, diary: stepDiary, checkpoint: stepCheckpoint, done: stepDone, chat: stepVoice, chattext: stepChat, read: stepRead, hard: stepHard, listen: stepListen, mono: stepMono, drill: stepDrill, vocab: stepVocab, build: stepBuild, test: stepTest, themeListen: stepThemeListen, themeMark: stepThemeMark, quick: stepQuick, mistakes: stepMistakes, ear: stepEar, toneSpeak: stepToneSpeak, pieces: stepPieces, memory: stepMemory, recall: stepRecall, mlembrar: stepMLembrar, mnovo: stepMNovo, mverbo: stepMVerbo, mpar: stepMPar, mfechar: stepMFechar, speakmin: stepSpeakMin, handsfree: stepHandsFree, caderno: stepCaderno })[step.kind](body, step);
   body.scrollTop = 0;
 }
 
@@ -1613,6 +1643,101 @@ function writeChar(holder, char, { onDone, animateFirst = true, level = null }) 
   return w;
 }
 
+// ================================================================ caderno de escrita
+// Folha como nos cadernos de caligrafia: quadro com o caractere, a ordem dos traços em sequência
+// e 3 linhas de quadradinhos: cobrir o contorno escuro, cobrir o contorno clarinho, escrever sozinha.
+const CAD_ROWS = [
+  { name: 'Cubra o contorno', outline: true, light: false, miss: 1 },
+  { name: 'Contorno clarinho', outline: true, light: true, miss: 2 },
+  { name: 'Agora sozinha', outline: false, light: false, miss: 3 },
+];
+const CAD_PER_ROW = 5, CAD_CELLS = CAD_ROWS.length * CAD_PER_ROW;
+const charJson = ch => fetch(`hanzi/${ch.codePointAt(0).toString(16)}.json`).then(r => r.json());
+function strokeSteps(d, size) {
+  // desenhos pequenos com 1, 2, 3... traços, como "一 二 チ 天" no caderno
+  return d.strokes.map((_, n) => `<svg viewBox="0 0 1024 1024" width="${size}" height="${size}" class="cad-step" aria-hidden="true"><g transform="translate(0,900) scale(1,-1)">${d.strokes.map((p, i) => i <= n ? `<path d="${p}" class="${i === n ? 'now' : ''}"/>` : '').join('')}</g></svg>`).join('');
+}
+function stepCaderno(body, step) {
+  document.getElementById('session').dataset.lang = 'zh';
+  const chars = step.chars;
+  let ci = 0;
+  const page = async () => {
+    if (ci >= chars.length) return next();
+    const ch = chars[ci];
+    const w = HSK1.find(x => x[0] === ch) || HSK1.find(x => x[0].includes(ch)) || [ch, '', ''];
+    const learned = HSK1.slice(0, load().zhNext).filter(x => x[0].includes(ch) && x[0] !== ch).slice(0, 3);
+    let py = w[1], ptx = w[2];
+    if (w[0] !== ch) { const sy = String(w[1]).split(/\s+/), k = [...w[0]].indexOf(ch); py = sy.length === [...w[0]].length && k >= 0 ? sy[k] : ''; ptx = `em ${w[0]}: ${w[2]}`; }
+    let d = null; try { d = await charJson(ch); } catch {}
+    const st = (load().caderno || {})[ch] || {};
+    let done = []; // resultado de cada quadradinho nesta folha: 'ok' | 'meh'
+    body.innerHTML = `<div class="s-kicker">Caderno de escrita${chars.length > 1 ? `: ${ci + 1} de ${chars.length}` : ''}</div>
+      <div class="cad-head">
+        <div class="cad-big"><div class="tzg">${tzgSvg()}<div id="cbig"></div></div></div>
+        <div class="cad-info"><b class="py" style="font-size:1.5rem">${esc(py)}</b><span class="cad-pt">${esc(ptx)}</span>
+          ${learned.length ? `<div class="cad-words">${learned.map(x => `<span><b>${esc(x[0])}</b> ${esc(x[2])}</span>`).join('')}</div>` : ''}
+          <button class="link-btn keep" id="cplay">${ICON.play} Ouvir</button></div>
+      </div>
+      ${d ? `<div class="cad-steps" aria-label="Ordem dos traços">${strokeSteps(d, 34)}</div>` : ''}
+      <div class="write-wrap cad-pad" id="cpad"><div class="tzg">${tzgSvg()}<div class="writer" id="cwr"></div></div></div>
+      <p class="write-level" id="cmsg"></p>
+      <div class="cad-sheet" id="csheet"></div>
+      <div class="two-btn"><button class="btn soft small-btn" id="cshow">Ver os traços</button><button class="btn soft small-btn" id="cnext">${ci + 1 < chars.length ? 'Próxima folha' : 'Fechar o caderno'}</button></div>`;
+    drawStatic($('#cbig'), ch, 92);
+    $('#cplay').onclick = e => sayBtn(e.currentTarget, ch, 'zh', 0.8);
+    $('#cnext').onclick = () => { ci++; page(); };
+    const sheet = () => {
+      $('#csheet').innerHTML = CAD_ROWS.map((r, ri) => `<div class="cad-row"><span class="cad-rlabel one-line">${r.name}</span><div class="cad-cells">${Array.from({ length: CAD_PER_ROW }, (_, k) => {
+        const i = ri * CAD_PER_ROW + k, res = done[i], now = i === done.length;
+        return `<div class="cad-cell${now ? ' now' : ''}${res ? ' ' + res : ''}${r.light ? ' light' : ''}${!r.outline ? ' blank' : ''}" data-ci="${i}">${tzgSvg()}${res || r.outline ? `<span class="cad-g">${esc(ch)}</span>` : ''}</div>`;
+      }).join('')}</div></div>`).join('');
+    };
+    let writer = null;
+    const size = Math.min(230, ($('#cwr').clientWidth || 230));
+    const cell = () => {
+      sheet();
+      const i = done.length;
+      if (i >= CAD_CELLS) {
+        $('#cpad').hidden = true; $('#cshow').hidden = true;
+        const good = done.filter(x => x === 'ok').length;
+        $('#cmsg').innerHTML = `<b>Folha completa!</b> · ${good} de ${CAD_CELLS} sem tropeço. ${good >= 12 ? 'Amanhã a escrita sobe um passo.' : 'Amanhã a mesma folha deixa mais firme.'}`;
+        update(s => { s.caderno = s.caderno || {}; const c = s.caderno[ch] || {}; c.best = Math.max(c.best || 0, CAD_CELLS); c.sheets = (c.sheets || 0) + 1; c.day = dayKey(); s.caderno[ch] = c; s.written = (s.written || 0) + 1; });
+        bumpWrite(ch, good >= 12 ? 0 : 3);
+        $('#cnext').classList.replace('soft', 'lang');
+        return;
+      }
+      const r = CAD_ROWS[Math.floor(i / CAD_PER_ROW)];
+      $('#cmsg').innerHTML = `<b>${esc(r.name)}</b> · quadradinho ${i % CAD_PER_ROW + 1} de ${CAD_PER_ROW}`;
+      $('#cwr').innerHTML = '';
+      let miss = 0;
+      writer = window.HanziWriter.create($('#cwr'), ch, {
+        width: size, height: size, padding: size * 0.06, showOutline: r.outline, showCharacter: false, charDataLoader: charLoader,
+        strokeColor: cssVar('--ink'), outlineColor: r.light ? 'rgba(120,110,150,.13)' : cssVar('--line'), drawingColor: cssVar('--ink'),
+        highlightColor: cssVar('--lang'), drawingWidth: 22,
+      });
+      writer.quiz({
+        showHintAfterMisses: r.miss,
+        onMistake: () => { miss++; },
+        onComplete: () => {
+          done.push(miss <= 1 ? 'ok' : 'meh');
+          update(s => { s.caderno = s.caderno || {}; const c = s.caderno[ch] || {}; c.best = Math.max(c.best || 0, done.length); s.caderno[ch] = c; });
+          setTimeout(cell, miss <= 1 ? 350 : 700);
+        },
+      });
+    };
+    $('#cshow').onclick = () => { if (!writer) return; try { writer.cancelQuiz(); } catch {} writer.showOutline(); writer.animateCharacter({ onComplete: () => { cell(); } }); };
+    // folha nova: primeiro a animação, uma vez
+    $('#cmsg').innerHTML = '<b>Veja a ordem dos traços</b> · depois é a sua vez';
+    sheet();
+    $('#cwr').innerHTML = '';
+    const demo = window.HanziWriter.create($('#cwr'), ch, { width: size, height: size, padding: size * 0.06, showOutline: true, showCharacter: false, charDataLoader: charLoader, strokeColor: cssVar('--lang'), outlineColor: cssVar('--line'), strokeAnimationSpeed: 0.9, delayBetweenStrokes: 300 });
+    writer = demo;
+    demo.animateCharacter({ onComplete: () => setTimeout(cell, 500) });
+    if (st.best >= CAD_CELLS) $('#cmsg').innerHTML += ' · você já completou esta folha antes';
+  };
+  page();
+}
+
 function stepLearn(body, step) {
   document.getElementById('session').dataset.lang = 'zh';
   { const z = load().zhNext; prefetchAudio(HSK1.slice(z, z + step.n).map(w => [w[0], 'zh'])); }
@@ -1757,7 +1882,7 @@ function practiceBlock(container, { text, sub, lang, label, onSeen, onResult, ha
           ${r.tips.length ? `<ul>${r.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
           ${saved.length ? `<p class="fb-save">Guardei para treinar depois: <b${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(saved.join(', '))}</b></p>` : ''}
           ${soundBtns(r, lang)}
-          <p class="fb-by">${r.note ? esc(r.note) : 'Corrigido ' + (r.by === 'Groq' ? 'pelo Groq' : 'no aparelho')}</p>`;
+          <p class="fb-by">${r.note ? esc(r.note) : 'Corrigido ' + (r.by === 'Groq' ? 'pelo Groq' : r.by === 'Gemini' ? 'pelo Gemini' : 'no aparelho')}</p>`;
       } catch (err) {
         fb.className = 'fb bad'; fb.innerHTML = `<b>Não deu para corrigir agora.</b><p class="small">${esc(err.message || 'Tente de novo.')} Enquanto isso, use o Comparar para ouvir os dois.</p>`;
       }
@@ -3535,7 +3660,7 @@ function stepMono(body, step) {
         if (lang === 'en') { for (const x of items) if (!s.customShadow.some(p => p[0] === x.correct)) s.customShadow.unshift([x.correct, '']); }
         else { s.zhMine = s.zhMine || []; for (const x of items) if (!s.zhMine.some(p => p[0] === x.correct)) s.zhMine.unshift([x.correct, x.pinyin || '', x.pt || '']); }
       });
-      out.innerHTML = `<p class="muted small" style="margin:6px 0 10px">Transcrito ${tr.by === 'Groq' ? 'pelo Groq' : 'no aparelho'}. A versão certa entrou nas suas frases de treino.</p>
+      out.innerHTML = `<p class="muted small" style="margin:6px 0 10px">Transcrito ${tr.by === 'Groq' ? 'pelo Groq' : tr.by === 'Gemini' ? 'pelo Gemini' : 'no aparelho'}. A versão certa entrou nas suas frases de treino.</p>
         <div class="fixes">${items.map(x => `<div class="fix">${x.said && x.said.trim() !== x.correct.trim() ? `<p class="muted small"><s>${esc(x.said)}</s></p>` : ''}<p class="fx-c"${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(x.correct)}</p>${x.pinyin ? `<p class="py small">${esc(x.pinyin)}</p>` : ''}${x.pt ? `<p class="muted small">${esc(x.pt)}</p>` : ''}${x.note ? `<p class="muted small">${esc(x.note)}</p>` : ''}</div>`).join('')}</div>`;
       $('#nx').textContent = 'Treinar falando a versão certa'; $('#nx').className = 'btn lang';
       $('#nx').onclick = () => { S.steps.splice(S.i + 1, 0, { kind: 'drill', lang, title: 'Versão certa', items: items.map(x => ({ text: x.correct, py: x.pinyin, pt: x.pt, wrong: x.said && x.said.trim() !== x.correct.trim() ? x.said : '' })) }); next(); };

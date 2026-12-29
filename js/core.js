@@ -649,26 +649,48 @@ export async function geminiChat(system, history) {
 }
 
 // ---------- correção da pronúncia ----------
-// Manda a gravação para o Gemini ouvir e comparar com a frase. Volta {ok, score, heard, tips[]}.
-export async function checkPronunciation(blob, text, lang) {
+// O Gemini ouve a gravação (em WAV 16 kHz, formato que ele sempre aceita) e julga a pronúncia.
+function wavB64(pcm) {
+  const n = pcm.length, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+  // volume normalizado: microfone baixo do iPhone também fica claro
+  let peak = 0; for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(pcm[i]));
+  const g = peak > 0.001 ? Math.min(20, 0.9 / peak) : 1;
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, pcm[i] * g)) * 32767, true);
+  const u = new Uint8Array(buf); let str = '';
+  for (let i = 0; i < u.length; i += 8192) str += String.fromCharCode.apply(null, u.subarray(i, i + 8192));
+  return btoa(str);
+}
+const gTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('O Gemini demorou demais.')), ms))]);
+// pcm: Float32Array mono 16 kHz. Volta {ok, score, heard, tips[]}; heard vazio = não ouviu voz
+export async function checkPronunciation(pcm, text, lang) {
   const model = await geminiModel();
-  const buf = new Uint8Array(await blob.arrayBuffer());
-  let str = ''; for (let i = 0; i < buf.length; i += 8192) str += String.fromCharCode.apply(null, buf.subarray(i, i + 8192));
-  const mime = (blob.type || 'audio/mp4').split(';')[0];
   const target = lang === 'zh'
-    ? `Mandarin Chinese: "${text}". Judge each syllable's initial, final and TONE (1st, 2nd, 3rd, 4th, neutral). Tone errors count as errors.`
-    : `British English: "${text}". Judge words, clarity, stress and rhythm. A Brazilian accent is fine if every word is clear and correct.`;
-  const system = `You are a strict but kind pronunciation teacher for a Brazilian beginner. You will hear a recording of the student trying to say a sentence in ${target}
-Listen carefully to the AUDIO. Do not assume she said it right: if the audio is silent, noise, another sentence, or a word is missing or wrong, it is NOT correct.
-Answer ONLY with JSON: {"ok": boolean (true only if a native teacher would accept it), "score": integer 0-100, "heard": "what you actually heard, written in the target language${lang === 'zh' ? ' with pinyin and tone marks' : ''}", "tips": ["up to 3 short, concrete tips in Brazilian Portuguese, naming the exact word or syllable and what to change; empty if perfect"]}`;
-  const data = await gfetch(`/models/${model}:generateContent`, {
+    ? `Mandarin Chinese: "${text}". Judge each syllable's initial, final and TONE (1st, 2nd, 3rd, 4th, neutral). A clear tone error is an error. Be fair with a beginner: small accent is fine if every syllable and tone is recognisable.`
+    : `British English: "${text}". Judge whether every word is clearly and correctly said. A Brazilian accent is fine if each word is clear.`;
+  const system = `You are a fair pronunciation teacher for a Brazilian beginner. You will hear a short recording of the student trying to say, in ${target}
+Listen to the AUDIO itself. If it is silent or only noise, return heard "". If she said a different word or skipped a word, it is NOT ok.
+Answer ONLY with JSON: {"ok": boolean, "score": integer 0-100, "heard": "what you actually heard, in the target language${lang === 'zh' ? ' (simplified characters) followed by pinyin with tone marks' : ''}", "tips": ["up to 2 short, concrete tips in Brazilian Portuguese naming the exact syllable or word and what to change; empty if ok"]}`;
+  const data = await gTimeout(gfetch(`/models/${model}:generateContent`, {
     systemInstruction: { parts: [{ text: system }] },
-    contents: [{ role: 'user', parts: [{ inlineData: { mimeType: mime, data: btoa(str) } }, { text: 'Evaluate my pronunciation of: ' + text }] }],
-    generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
-  });
+    contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'audio/wav', data: wavB64(pcm) } }, { text: 'Target: ' + text }] }],
+    generationConfig: { responseMimeType: 'application/json', temperature: 0.1 },
+  }), 20000);
   const raw = (data.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').trim();
   const j = JSON.parse(raw.replace(/^```(json)?|```$/g, ''));
-  return { ok: !!j.ok, score: Math.max(0, Math.min(100, Math.round(Number(j.score) || 0))), heard: String(j.heard || ''), tips: (Array.isArray(j.tips) ? j.tips : []).map(String).slice(0, 3) };
+  return { ok: !!j.ok, score: Math.max(0, Math.min(100, Math.round(Number(j.score) || 0))), heard: String(j.heard || '').trim(), tips: (Array.isArray(j.tips) ? j.tips : []).map(String).slice(0, 2) };
+}
+// transcreve uma fala (inglês ou mandarim) com o Gemini
+export async function geminiTranscribe(pcm, lang) {
+  const model = await geminiModel();
+  const data = await gTimeout(gfetch(`/models/${model}:generateContent`, {
+    systemInstruction: { parts: [{ text: `Transcribe exactly what the speaker says, in ${lang === 'zh' ? 'Mandarin Chinese with simplified characters' : 'English'}. Do not fix mistakes or add words. If there is no speech, answer with an empty string. Answer only with the transcription.` }] },
+    contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'audio/wav', data: wavB64(pcm) } }, { text: 'Transcribe.' }] }],
+    generationConfig: { temperature: 0 },
+  }), 30000);
+  return (data.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').trim().replace(/^["“]|["”]$/g, '');
 }
 
 // Baixa de uma vez os áudios de uma lista [[texto, idioma]]; para no primeiro erro de cota.

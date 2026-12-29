@@ -600,3 +600,43 @@ body.locked .tabbar { display: none; }
 .mem-row + .mem-row { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 .m-prompt .big-hz, .lesson-card .big-hz { font-family: var(--hanzi); font-size: 76px; line-height: 1.1; font-weight: 500; }
 .lesson-card { text-align: center; }
+
+/* ---------- caderno de escrita (estilo caderno de caligrafia) ---------- */
+.cad-shelf{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}
+.cad-chip{display:flex;flex-direction:column;align-items:center;gap:2px;width:58px;padding:8px 0 6px;border-radius:14px;border:1.5px solid #cfe3f2;background:#f6fbff;color:var(--ink)}
+.cad-chip .hz{font-family:var(--hanzi);font-size:26px;line-height:1.1}
+.cad-chip .cad-n{font-size:11px;color:var(--muted)}
+.cad-chip.full{border-color:var(--lang);background:var(--lang-soft,#fbe7f0)}
+.cad-head{display:flex;gap:14px;align-items:center;background:#fff;border:2px solid #f2c6dc;border-radius:18px;padding:10px 12px;margin:6px 0 10px}
+.cad-big{width:96px;flex:none}
+.cad-big .tzg{width:96px;height:96px;background:#fdeef5;border:1.5px solid #e9a9c8;border-radius:6px}
+.cad-big .guides line{stroke:#e9a9c8}
+.cad-info{display:flex;flex-direction:column;gap:3px;min-width:0}
+.cad-pt{font-weight:600}
+.cad-words{display:flex;flex-direction:column;gap:1px;font-size:13px;color:var(--muted)}
+.cad-words b{font-family:var(--hanzi);color:var(--ink);font-weight:500}
+.cad-steps{display:flex;flex-wrap:wrap;gap:4px;padding:6px 8px;margin-bottom:10px;background:#fffaf0;border-radius:12px;border:1px dashed #ecd9a8}
+.cad-step path{fill:#b9b2c8}.cad-step path.now{fill:var(--lang)}
+.cad-sheet{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.cad-rlabel{display:block;font-size:12px;color:var(--muted);margin:0 0 3px 2px}
+.cad-cells{display:grid;grid-template-columns:repeat(5,1fr);border:1.5px solid #9cc9e6;border-radius:6px;overflow:hidden;background:#fff}
+.cad-cell{position:relative;aspect-ratio:1;border-right:1px solid #9cc9e6;display:grid;place-items:center}
+.cad-cell:last-child{border-right:0}
+.cad-cell .guides{position:absolute;inset:0;width:100%;height:100%}
+.cad-cell .guides line{stroke:#cfe5f3;stroke-dasharray:3 3;stroke-width:.8}
+.cad-g{position:relative;font-family:var(--hanzi);font-size:clamp(26px,9vw,40px);color:#c9c4d6;line-height:1}
+.cad-cell.light .cad-g{color:#e7e4ee}
+.cad-cell.ok .cad-g,.cad-cell.meh .cad-g{color:var(--ink)}
+.cad-cell.meh .cad-g{color:#c98a3c}
+.cad-cell.now{background:var(--lang-soft,#fbe7f0);box-shadow:inset 0 0 0 2px var(--lang)}
+.cad-pad{margin-top:4px}
+.cad-big #cbig{position:absolute;inset:0}
+.trk-card{display:flex;flex-direction:column;gap:12px}
+.trk{display:flex;gap:12px;align-items:center}
+.trk .ic{flex:none;font-family:var(--hanzi);font-weight:700}
+.trk .grow{display:flex;flex-direction:column;min-width:0}
+.trk .small{color:var(--muted);font-size:13px}
+.trk-up{color:#2e9b6a;font-weight:700}
+.cad-pad{max-width:230px;margin:0 auto 2px}
+.cad-info .link-btn svg{width:16px;height:16px;vertical-align:-3px}
+.cad-head{padding:8px 12px}

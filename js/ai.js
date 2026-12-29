@@ -1,5 +1,5 @@
 // Ponte com as IAs grátis do aparelho (ai-worker.js): voz britânica e correção da pronúncia.
-import { localVoice, pcmFinishMp3, keyHook } from './core.js';
+import { localVoice, pcmFinishMp3, keyHook, geminiKey, checkPronunciation, geminiTranscribe } from './core.js';
 
 let worker = null, seq = 0;
 const waiting = new Map();
@@ -121,6 +121,15 @@ export async function groqTranscribe(blob, lang, key = groqKey()) {
 export async function checkPron(blob, text, lang, onProgress) {
   if (!blob || !blob.size) return { ...SILENT_TIP, by: '', diag: await recInfo(null) };
   const silentOut = async () => ({ ...SILENT_TIP, by: '', diag: await recInfo(blob) });
+  // 1º o Gemini: ele ouve a gravação sabendo a frase certa e entende sílabas curtas e sotaque de iniciante
+  if (geminiKey()) {
+    try {
+      const pcm = await toMono16k(blob);
+      const g = await checkPronunciation(pcm, text, lang);
+      if (!g.heard.replace(/[\s.,!?。，！？]/g, '')) return silentOut();
+      return { ...g, by: 'Gemini' };
+    } catch (e) { /* sem cota ou sem internet: segue para o Groq ou o aparelho */ }
+  }
   if (groqKey()) {
     try {
       const heard = await groqTranscribe(blob, lang);
@@ -142,8 +151,9 @@ export async function checkPron(blob, text, lang, onProgress) {
 export async function transcribe(blob, lang, onProgress) {
   if (!blob || !blob.size) throw new Error('A gravação não chegou. Grave de novo.');
   const silent = async () => Object.assign(new Error('Não ouvi a sua voz. Grave de novo, falando perto do microfone.'), { silent: true, diag: await recInfo(blob) });
-  if (groqKey()) { try { const t = await groqTranscribe(blob, lang); if (t.replace(/[\s.,!?。，！？]/g, '')) return { text: t, by: 'Groq' }; } catch (e) { /* cai para o aparelho */ } }
+  if (groqKey()) { try { const t = await groqTranscribe(blob, lang); if (t.replace(/[\s.,!?。，！？]/g, '')) return { text: t, by: 'Groq' }; } catch (e) { /* tenta o Gemini */ } }
   const audio = await toMono16k(blob);
+  if (geminiKey()) { try { const t = await geminiTranscribe(audio, lang); if (t.replace(/[\s.,!?。，！？]/g, '')) return { text: t, by: 'Gemini' }; } catch (e) { /* cai para o aparelho */ } }
   const r = await call({ type: 'asr', audio, lang, long: true }, { timeout: 120000, onProgress: p => { announce(p); onProgress && onProgress(p); }, transfer: [audio.buffer] });
   if (!String(r.text || '').replace(/[\s.,!?。，！？]/g, '')) throw await silent();
   return { text: r.text, by: 'aparelho' };

@@ -118,7 +118,15 @@ export async function groqTranscribe(blob, lang, key = groqKey()) {
 }
 
 // Corrige a pronúncia: Groq (mais preciso) quando há chave; senão, ou se ele falhar, o Whisper do aparelho.
-export async function checkPron(blob, text, lang, onProgress) {
+// nunca fica preso em "Ouvindo a sua gravação": com 35 s sem resposta, desiste e avisa
+export function checkPron(blob, text, lang, onProgress) {
+  let t;
+  return Promise.race([
+    checkPronInner(blob, text, lang, onProgress),
+    new Promise((_, rej) => { t = setTimeout(() => rej(new Error('A correção demorou demais (internet lenta ou IA sem resposta).')), 35000); }),
+  ]).finally(() => clearTimeout(t));
+}
+async function checkPronInner(blob, text, lang, onProgress) {
   if (!blob || !blob.size) return { ...SILENT_TIP, by: '', diag: await recInfo(null) };
   const silentOut = async () => ({ ...SILENT_TIP, by: '', diag: await recInfo(blob) });
   // 1º o Gemini: ele ouve a gravação sabendo a frase certa e entende sílabas curtas e sotaque de iniciante

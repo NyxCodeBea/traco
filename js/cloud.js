@@ -169,6 +169,15 @@ export function merge(a, b) {
     o.cards[id] = rx > ry || (rx === ry && lx >= ly) ? x : y;
   }
   o.theme = mergeTheme(a.theme, b.theme);
+  { // caderno: por caractere, fica o mais adiantado (mais folhas completas; depois mais quadradinhos)
+    const ca = a.caderno || {}, cb = b.caderno || {}, cc = {};
+    for (const k of new Set([...Object.keys(ca), ...Object.keys(cb)])) {
+      const x = ca[k], y = cb[k]; if (!x || !y) { cc[k] = x || y; continue; }
+      const sx = x.sheets || 0, sy = y.sheets || 0;
+      cc[k] = sx !== sy ? (sx > sy ? x : y) : ((x.cells || []).length >= (y.cells || []).length ? x : y);
+    }
+    o.caderno = cc;
+  }
   o.days = { ...b.days };
   for (const k in a.days) { const x = a.days[k], y = o.days[k]; o.days[k] = y ? { secs: maxNum(x.secs, y.secs), langs: [...new Set([...(x.langs || []), ...(y.langs || [])])] } : x; }
   o.newLog = { ...b.newLog };

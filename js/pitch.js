@@ -153,3 +153,16 @@ export function liveSvg(points, tone, secs = 2.5) {
     ${dot ? `<circle cx="${dot[0]}" cy="${dot[1]}" r="6" class="p-dot"/>` : ''}
   </svg>`;
 }
+
+// nota de 0 a 100: quanto a linha da voz se parece com a forma certa do tom
+// (as duas na mesma altura média; conta a diferença ponto a ponto, em semitons)
+export const TONE_PASS = 60;
+export function toneScore(c, tone) {
+  const ideal = IDEAL[tone];
+  if (!c || c.length < 6 || !ideal) return 0;
+  const N = 20, at = (arr, x) => { const p = x * (arr.length - 1), i = Math.floor(p), f = p - i; return i + 1 < arr.length ? arr[i] * (1 - f) + arr[i + 1] * f : arr[arr.length - 1]; };
+  const m = Array.from({ length: N }, (_, k) => at(c, k / (N - 1))), id = Array.from({ length: N }, (_, k) => at(ideal, k / (N - 1)));
+  const mm = m.reduce((a, b) => a + b, 0) / N, mi = id.reduce((a, b) => a + b, 0) / N;
+  const rmse = Math.sqrt(m.reduce((a, v, k) => a + ((v - mm) - (id[k] - mi)) ** 2, 0) / N);
+  return Math.max(0, Math.min(100, Math.round(100 * (1 - rmse / 3.5))));
+}

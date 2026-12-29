@@ -640,3 +640,10 @@ body.locked .tabbar { display: none; }
 .cad-pad{max-width:230px;margin:0 auto 2px}
 .cad-info .link-btn svg{width:16px;height:16px;vertical-align:-3px}
 .cad-head{padding:8px 12px}
+.t-score{margin-bottom:8px}
+.t-bar{position:relative;height:10px;border-radius:8px;background:#f1e8f6;overflow:visible;margin-top:6px}
+.t-bar span{display:block;height:100%;border-radius:8px;background:var(--lang)}
+.t-bar i{position:absolute;top:-4px;width:2px;height:18px;background:var(--ink);opacity:.5}
+.theme-row.locked{opacity:.45}
+.theme-row.locked .t-day{background:#eee8f3}
+.soft-note{background:#fff7e8;border:1px solid #f1dfb5;color:var(--ink);font-size:14px;padding:12px 14px;border-radius:14px}

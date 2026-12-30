@@ -96,19 +96,20 @@ export function addCard(id, kind, ref) {
   update(s => {
     if (s.cards[id]) return;
     const c = F.createEmptyCard(new Date());
-    s.cards[id] = { id, kind, ref, fsrs: c };
+    s.cards[id] = { id, kind, ref, fsrs: c, born: new Date().toISOString() };
   });
 }
 export function removeCard(id) { update(s => { delete s.cards[id]; }); }
-export function dueCards(limit = 15, now = new Date()) {
+// lang: só os cartões do idioma do dia ('en' ou 'zh'); sem lang, todos
+export function dueCards(limit = 15, now = new Date(), lang) {
   const s = load();
   return Object.values(s.cards)
-    .filter(c => new Date(c.fsrs.due) <= now)
+    .filter(c => new Date(c.fsrs.due) <= now && (!lang || c.kind === lang))
     .sort((a, b) => new Date(a.fsrs.due) - new Date(b.fsrs.due))
     .slice(0, limit);
 }
-export function dueCount(now = new Date()) {
-  return Object.values(load().cards).filter(c => new Date(c.fsrs.due) <= now).length;
+export function dueCount(now = new Date(), lang) {
+  return Object.values(load().cards).filter(c => new Date(c.fsrs.due) <= now && (!lang || c.kind === lang)).length;
 }
 // acertos recentes (últimos 40), para deixar a dificuldade na medida: nem fácil demais, nem difícil demais
 export function trackAcc(ok) { update(s => { s.acc = [...(s.acc || []), ok ? 1 : 0].slice(-40); }); }

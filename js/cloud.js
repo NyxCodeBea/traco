@@ -161,6 +161,8 @@ export function merge(a, b) {
   if (!b) return a; if (!a) return b;
   const o = { ...b, ...a };
   o.created = [a.created, b.created].filter(Boolean).sort()[0];
+  // cartões zerados num aparelho não voltam pela nuvem: vale o reinício mais recente
+  o.cardsReset = [a.cardsReset, b.cardsReset].filter(Boolean).sort().pop();
   o.cards = { ...b.cards };
   for (const id in a.cards) {
     const x = a.cards[id], y = o.cards[id];
@@ -168,6 +170,7 @@ export function merge(a, b) {
     const [rx, lx] = cardScore(x), [ry, ly] = cardScore(y);
     o.cards[id] = rx > ry || (rx === ry && lx >= ly) ? x : y;
   }
+  if (o.cardsReset) for (const id in o.cards) if (!(o.cards[id].born > o.cardsReset)) delete o.cards[id];
   o.theme = mergeTheme(a.theme, b.theme);
   { // caderno: por caractere, fica o mais adiantado (mais folhas completas; depois mais quadradinhos)
     const ca = a.caderno || {}, cb = b.caderno || {}, cc = {};

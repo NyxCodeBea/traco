@@ -28,7 +28,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '4.9.0';
+const APP_VERSION = '4.10.0';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -136,7 +136,18 @@ function viewName(main) {
   $('#nmf', main).onsubmit = e => { e.preventDefault(); const n = cleanName($('#nmi', main).value); if (!n) return; update(s => { s.name = n; }); render(); };
 }
 // o método acompanha tudo o que ela já estudou (inclusive o que chega da nuvem)
-function syncMethod() { try { parecidos.applyOrder(); metodo.migrate(HSK1, load().enWords, load().cards, window.FSRS.State.Review); } catch (e) { console.warn('método', e); } }
+function syncMethod() {
+  try { parecidos.applyOrder(); metodo.migrate(HSK1, load().enWords, load().cards, window.FSRS.State.Review); } catch (e) { console.warn('método', e); }
+  // 4.10: flashcards zerados uma vez (ela ainda está aprendendo os caracteres)
+  // e os caracteres marcados como "aprendidos" só porque vieram dos flashcards antigos (sem 3 dias lembrando sozinha) voltam para o treino
+  if (!load().cardsReset) update(s => {
+    s.cards = {}; s.cardsReset = new Date().toISOString();
+    const its = (s.met || {}).items || {}, t = dayKey();
+    Object.values(its).forEach(it => { if (it.lang === 'zh' && it.learned && (it.solo || []).length < 3) { it.learned = false; it.step = 0; it.seen = new Date().toISOString(); if (it.due > t) it.due = t; } });
+  });
+  // caractere só vira flashcard depois de "aprendido" (lembrou sozinha em 3 dias diferentes)
+  try { Object.values(metodo.items()).forEach(it => { if (it.lang === 'zh' && it.link === 'ouvir' && it.learned && !load().cards['zh-' + it.ref]) addCard('zh-' + it.ref, 'zh', it.ref); }); } catch {}
+}
 core.dueHook.get = () => metodo.backlog();
 function render() {
   if (!cloud.account()) { const main = $('#main'); main.innerHTML = ''; viewLocked(main); window.scrollTo(0, 0); return; }
@@ -195,7 +206,7 @@ function viewToday(main) {
   const lang = langOfDay();
   const today = new Date();
   const s = load();
-  const due = dueCount();
+  const due = dueCount(new Date(), langOfDay());
   const st = streak();
   const doneToday = !!s.days[dayKey()];
   const hour = today.getHours();
@@ -229,7 +240,7 @@ function viewToday(main) {
   const cheer = CHEERS[dayNumberLocal(today) % CHEERS.length];
   // pendências do dia (o sininho leva até elas)
   const extras = [nightCard(), sundayCard(), writeDueCard(), mistakesCard(), immersionCard(),
-    ...['en', 'zh'].filter(testDue).map(l => `<button class="hard-card" data-test="${l}"><span class="ic t-butter">${ICON.sparkle}</span><span style="min-width:0"><b class="one-line">Teste da semana: ${l === 'zh' ? 'mandarim' : 'inglês'}</b><span class="muted small one-line">5 minutos para ver o seu nível</span></span><span class="go">${ICON.arrow}</span></button>`),
+    ...[langOfDay()].filter(testDue).map(l => `<button class="hard-card" data-test="${l}"><span class="ic t-butter">${ICON.sparkle}</span><span style="min-width:0"><b class="one-line">Teste da semana: ${l === 'zh' ? 'mandarim' : 'inglês'}</b><span class="muted small one-line">5 minutos para ver o seu nível</span></span><span class="go">${ICON.arrow}</span></button>`),
     hardDue(langOfDay()).length ? `<button class="hard-card" id="hardgo"><span class="ic t-rose">${ICON.mic}</span><span style="min-width:0"><b class="one-line">Palavras difíceis</b><span class="muted small one-line">${hardDue(langOfDay()).length} de ${LANG_NAME[langOfDay()]} para treinar a pronúncia</span></span><span class="go">${ICON.arrow}</span></button>` : '',
     zhTodayCard(), audioBadgeHtml()].filter(Boolean);
   const alerts = extras.filter(x => !/Vídeos liberam/.test(x)).length;
@@ -248,7 +259,7 @@ function viewToday(main) {
       <span class="hero-go">${ICON.arrow}</span>
       <img src="img/panda.svg" alt="" class="hero-pic">
     </button>
-    <div class="pill-row"><button class="pill" id="swap">Hoje prefiro ${LANG_NAME[other]}</button><button class="pill" id="light">🎧 Dia corrido</button><button class="pill" id="badday">🌧️ Dia ruim</button></div>
+    <div class="pill-row"><button class="pill" id="swap">Hoje prefiro ${LANG_NAME[other]}</button><button class="pill" id="light">${TI.head}Dia corrido</button><button class="pill" id="badday">${TI.cloud}Dia ruim</button></div>
     ${homeTiles(lang)}
     <div class="sec-head"><h2 class="one-line">Continue aprendendo</h2><a href="#/progresso">Ver tudo</a></div>
     ${continueCard(lang)}
@@ -259,11 +270,22 @@ function viewToday(main) {
     <div class="things">
       ${[['revisar', 'lav', ICON.cards, 'Flashcards', 'Revisar os cartões do dia'], ['tons', 'rose', ICON.wave, 'Tons', 'Treinar os 4 tons'], ['escrever', 'mint', ICON.brush, 'Escrever', 'Caracteres e caderno'],
         ['conversa', 'butter', ICON.chat, 'Conversa', 'Falar com o Gemini'], ['mono', 'peach', ICON.mic, 'Monólogo', 'Falar sobre um tema'], ['curinga', 'lav', ICON.sparkle, 'Curingas', 'Frases que salvam a conversa'],
-        ['maos', 'mint', '🎧', 'Mãos ocupadas', 'Ouvir e repetir sem tocar'], ['fala1', 'rose', ICON.mic, '1 minuto', 'Falando sozinha']]
+        ['maos', 'mint', TI.head, 'Mãos ocupadas', 'Ouvir e repetir sem tocar'], ['fala1', 'rose', ICON.mic, '1 minuto', 'Falando sozinha']]
         .map(([g, c, ic, t, sub]) => `<button class="thing" data-go="${g}"><span class="th-ic t-${c}">${ic}</span><span class="grow"><b class="one-line">${t}</b><small class="one-line">${sub}</small></span><span class="th-play">${ICON.play}</span></button>`).join('')}
     </div>
     <p class="script dash-cheer">${cheer}</p>`;
-  const bell = $('#bell', main); bell.onclick = () => { const al = $('#alerts', main); if (al) al.scrollIntoView({ behavior: 'smooth', block: 'start' }); else toast('Nada pendente agora. Tudo em dia!'); };
+  // sininho: abre a lista do que precisa de atenção; tocar num item leva direto até ele
+  const bell = $('#bell', main); bell.onclick = () => {
+    const items = $$('#alerts + .stack > *', main).filter(x => x.matches('button, [role="button"], .hard-card') && !/Vídeos liberam/.test(x.textContent));
+    const el = document.createElement('div'); el.className = 'soundsheet';
+    el.innerHTML = `<div class="soundsheet-in"><div class="snd-top"><b class="one-line">Para você agora</b><button class="close-x" aria-label="Fechar">×</button></div>
+      ${items.length ? `<div class="bell-list">${items.map((x, i) => { const t = (x.querySelector('b') || x).textContent.trim(), sub = (x.querySelector('.small, small, .sub') || {}).textContent || ''; return `<button class="bell-it" data-i="${i}"><span class="grow"><b class="one-line">${esc(t)}</b><small class="one-line">${esc(sub.trim())}</small></span><span class="bell-go">›</span></button>`; }).join('')}</div>`
+        : '<p class="muted" style="margin:6px 0 4px">Nada pendente agora. Tudo em dia!</p>'}</div>`;
+    document.body.appendChild(el);
+    const close = () => el.remove();
+    $('.close-x', el).onclick = close; el.onclick = e => { if (e.target === el) close(); };
+    $$('.bell-it', el).forEach(b => b.onclick = () => { close(); items[+b.dataset.i].click(); });
+  };
   const cw = $('#contWord', main); if (cw) cw.onclick = e => { if (e.target.closest('#wsay')) return; if (lang === 'zh') { const cs = cadNext(); if (cs.length) startSession('caderno', { chars: cs }); } else location.hash = '#/ingles'; };
   prefetchAudio(lang === 'zh' ? [[wordOfDay()[0], 'zh']] : [[pickLeastSeen(shadowPool(), 'shadowSeen', 1)[0][0], 'en']]);
   $('#start', main).onclick = () => startSession('daily');
@@ -295,6 +317,17 @@ function viewToday(main) {
     if (g === 'conversa') { subTab[lang === 'zh' ? 'mandarim' : 'ingles'] = 'conversa'; location.hash = lang === 'zh' ? '#/mandarim' : '#/ingles'; }
   });
 }
+// ícones dos blocos (SVG, traço único)
+const TI = {
+  theme: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 9.5h16M8.5 3v4M15.5 3v4M8 13.5h3M8 16.5h6"/></svg>',
+  brush: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M3.5 12h17M12 3.5v17" stroke-dasharray="1.6 2.2" stroke-width="1.2"/><path d="M8 16.5c3-.5 3.6-5.6 8.6-8.2"/></svg>',
+  wave: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M3 12.5c2-5.5 3.6-5.5 5.2 0s3.6 5.5 5.2 0 3.4-5.5 5-.6 1.6 2 2.6 1.6"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6"/></svg>',
+  chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-6l-4 4v-4a3 3 0 0 1-3-3z"/><path d="M9 10h.01M12 10h.01M15 10h.01" stroke-width="2.6" stroke-linecap="round"/></svg>',
+  video: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="3"/><path d="M16 10.5l5-3v9l-5-3z"/></svg>',
+  head: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.6"/><rect x="17" y="14" width="4" height="6" rx="1.6"/></svg>',
+  cloud: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 15a4 4 0 0 1-.4-8 5.5 5.5 0 0 1 10.6 1.6A3.5 3.5 0 0 1 17 15z"/><path d="M8 18.5l-.8 1.8M12 18.5l-.8 1.8M16 18.5l-.8 1.8"/></svg>',
+};
 const BELL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>';
 // "Continue aprendendo": a palavra do dia com a barra do quanto já avançou
 function continueCard(lang) {
@@ -313,15 +346,15 @@ function homeTiles(lang) {
   const { theme, day, act, doneToday: themeOk } = themeNow();
   const spoke = !!(load().speakLog || {})[dayKey()];
   const tile = (id, color, icon, title, sub, done) => `<button class="tile c-${color}${done ? ' done' : ''}" id="${id}"><span class="tile-ic">${icon}</span><b class="one-line">${title}</b><span class="tile-sub">${sub}</span><span class="tile-go">${done ? '✓' : ICON.arrow}</span></button>`;
-  const t = [tile('tileTheme', 'lav', theme.icon, 'Tema da semana', `Dia ${day + 1}: ${esc(act.title)}`, themeOk)];
+  const t = [tile('tileTheme', 'lav', TI.theme, 'Tema da semana', `Dia ${day + 1}: ${esc(act.title)}`, themeOk)];
   if (lang === 'zh') {
-    t.push(tile('cadHome', 'mint', '✍️', 'Caderno', 'Cubra e escreva sozinha'));
-    t.push(tile('toneArea', 'rose', '〰️', 'Área do tom', 'Veja a voz virar desenho'));
+    t.push(tile('cadHome', 'mint', TI.brush, 'Caderno', 'Cubra e escreva sozinha'));
+    t.push(tile('toneArea', 'rose', TI.wave, 'Área do tom', 'Veja a voz virar desenho'));
   } else {
-    t.push(tile('tileTalk', 'mint', '💬', 'Conversa', 'Fale com o Gemini'));
-    t.push(tile('tileVideo', 'rose', '🎬', 'Vídeo do dia', 'Ouvir de verdade'));
+    t.push(tile('tileTalk', 'mint', TI.chat, 'Conversa', 'Fale com o Gemini'));
+    t.push(tile('tileVideo', 'rose', TI.video, 'Vídeo do dia', 'Ouvir de verdade'));
   }
-  t.push(tile('spk1', 'butter', '🎙️', '1 minuto', 'Falando sozinha', spoke));
+  t.push(tile('spk1', 'butter', TI.mic, '1 minuto', 'Falando sozinha', spoke));
   return `<div class="tiles">${t.join('')}</div>`;
 }
 // conquistas: aparecem coloridas quando você chega lá
@@ -338,7 +371,7 @@ function badgesHtml(s) {
 function dayNumberLocal(d) { return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); }
 
 function viewReview(main) {
-  const due = dueCount();
+  const due = dueCount(new Date(), langOfDay());
   const st = cardStats();
   const next = Object.values(load().cards).map(c => new Date(c.fsrs.due)).filter(d => d > new Date()).sort((a, b) => a - b)[0];
   main.innerHTML = `
@@ -762,6 +795,58 @@ function trackHtml(s) {
     ${area(['Escrita', '笔'], 't-mint', its.filter(it => it.link === 'escrever'), ` · ${alone} escreve de memória · ${sheets} ${sheets === 1 ? 'folha' : 'folhas'} do caderno`)}
   </div>`;
 }
+// painel de progresso: sequência, números da semana, minutos por dia, mês, cada parte e memória
+function progressDash(s) {
+  const days = s.days || {}, today = new Date(); today.setHours(12, 0, 0, 0);
+  const key = d => dayKey(d), add = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+  const monday = add(today, -((today.getDay() + 6) % 7));
+  const week = Array.from({ length: 7 }, (_, i) => add(monday, i)), prevWeek = week.map(d => add(d, -7));
+  const mins = d => Math.round(((days[key(d)] || {}).secs || 0) / 60);
+  const wMin = week.reduce((a, d) => a + mins(d), 0), pMin = prevWeek.reduce((a, d) => a + mins(d), 0);
+  // recorde de dias seguidos
+  const ks = Object.keys(days).sort(); let best = 0, run = 0, last = null;
+  ks.forEach(k => { const d = new Date(k + 'T12:00'); run = last && Math.round((d - last) / 864e5) === 1 ? run + 1 : 1; best = Math.max(best, run); last = d; });
+  const stk = streak(); best = Math.max(best, stk);
+  const its = Object.values(metodo.items()), learned = its.filter(it => it.learned).length, learnedWeek = its.filter(it => it.learned && (it.solo || [])[2] >= key(monday)).length;
+  const p = pace(), acc = p.rate == null ? null : Math.round(p.rate * 100);
+  const max = Math.max(10, ...week.map(mins));
+  const wd = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
+  const bars = week.map((d, i) => { const r = days[key(d)] || {}, m = mins(d), lang = (r.langs || [])[0] || langOfDay(d);
+    return `<div class="pg-bar${key(d) === key(today) ? ' now' : ''}"><span class="pg-bv">${m || ''}</span><i class="${m ? lang : ''}" style="height:${Math.max(4, Math.round(100 * m / max))}%"></i><small>${wd[i]}</small></div>`; }).join('');
+  // mês
+  const m0 = new Date(today.getFullYear(), today.getMonth(), 1), dim = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
+  const lead = (m0.getDay() + 6) % 7, monthName = (n => n[0].toUpperCase() + n.slice(1))(m0.toLocaleDateString('pt-BR', { month: 'long' })) + ' ' + m0.getFullYear();
+  const cal = [...Array(lead).fill('<span></span>'), ...Array.from({ length: dim }, (_, i) => { const d = new Date(today.getFullYear(), today.getMonth(), i + 1, 12); const k = key(d), on = !!days[k];
+    const prev = on && days[key(add(d, -1))] && d.getDay() !== 1, next = on && days[key(add(d, 1))] && d.getDay() !== 0;
+    return `<span class="${on ? 'on' : ''}${on && !prev ? ' st' : ''}${on && !next ? ' en' : ''}${k === key(today) ? ' td' : ''}">${i + 1}</span>`; })].join('');
+  const row = (ic, c, title, sub, pct, val, color) => `<div class="pg-row"><span class="ic ${c}">${ic}</span><span class="grow"><b class="one-line">${title}</b><span class="pg-track"><i style="width:${Math.max(3, Math.min(100, pct))}%;background:${color}"></i></span><small class="one-line">${sub}</small></span><b class="pg-val">${val}</b></div>`;
+  const part = f => { const l = its.filter(f); return [l.filter(x => x.learned).length, l.length]; };
+  const [zl, zt] = part(it => it.lang === 'zh' && it.link === 'ouvir'), [el, et] = part(it => it.lang === 'en' && it.type === 'word'), [vl, vt] = part(it => it.type === 'verb'), [wl, wt] = part(it => it.link === 'escrever');
+  const lv = ['A1', 'A2', 'B1', 'B2', 'C1'], li = Math.max(0, lv.indexOf(s.enLevel || 'A1'));
+  const memBar = l => { const x = metodo.snapshot(l), t = x.sozinha + x.ajuda + x.nao || 1; return `<div class="pg-mem"><b class="one-line">${l === 'zh' ? 'Mandarim' : 'Inglês'}</b><div class="pg-seg"><i style="width:${100 * x.sozinha / t}%;background:var(--sage-c)"></i><i style="width:${100 * x.ajuda / t}%;background:var(--sun-c)"></i><i style="width:${100 * x.nao / t}%;background:var(--rose-c)"></i></div><small>${x.sozinha} sozinha · ${x.ajuda} com ajuda · ${x.nao} ainda não</small></div>`; };
+  return `
+    <div class="pg-head"><h1 class="one-line">Progresso</h1><p>Semana de ${week[0].getDate()}/${week[0].getMonth() + 1} a ${week[6].getDate()}/${week[6].getMonth() + 1}</p></div>
+    <section class="card pg-streak">
+      <div class="pg-big"><b>${stk}</b><span>${stk === 1 ? 'dia seguido' : 'dias seguidos'}</span><small>recorde: ${best}</small></div>
+      <div class="pg-week">${week.map((d, i) => { const on = !!days[key(d)], td = key(d) === key(today); return `<div class="${on ? 'on' : ''}${td ? ' td' : ''}"><span>${on ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>' : td ? d.getDate() : ''}</span>${wd[i]}</div>`; }).join('')}</div>
+    </section>
+    <div class="pg-kpis">
+      <div class="card pg-k"><small>Nesta semana</small><b>${wMin >= 60 ? `${Math.floor(wMin / 60)}h ${wMin % 60}` : wMin + ' min'}</b><em class="${wMin >= pMin ? 'up' : 'down'}">${wMin >= pMin ? '+' : '−'}${Math.abs(wMin - pMin)} min</em></div>
+      <div class="card pg-k"><small>Aprendidos</small><b>${learned}</b><em class="up">+${learnedWeek} na semana</em></div>
+      <div class="card pg-k"><small>Acertos</small><b>${acc == null ? '—' : acc + '%'}</b><em class="${acc == null ? '' : acc >= 60 ? 'up' : 'down'}">${acc == null ? 'ainda pouco' : acc >= 60 && acc <= 85 ? 'na medida' : acc > 85 ? 'fácil demais' : 'difícil'}</em></div>
+    </div>
+    <section class="card pg-card"><div class="pg-ch"><b>Minutos por dia</b><span class="pg-lg"><i class="zh"></i>mandarim <i class="en"></i>inglês</span></div><div class="pg-bars">${bars}</div></section>
+    <section class="card pg-card"><div class="pg-ch"><b>${monthName}</b><small>${Object.keys(days).filter(k => k.startsWith(key(m0).slice(0, 7))).length} dias de treino</small></div>
+      <div class="pg-cal">${['s', 't', 'q', 'q', 's', 's', 'd'].map(x => `<em>${x}</em>`).join('')}${cal}</div></section>
+    <section class="card pg-card"><div class="pg-ch"><b>Cada parte</b><small>aprendido = lembrou sozinha em 3 dias</small></div>
+      ${row('<span style="font-family:var(--hanzi)">文</span>', 't-rose', 'Mandarim · HSK 1', `${s.zhNext} de ${HSK1.length} palavras vistas · ${zl} aprendidas`, 100 * s.zhNext / HSK1.length, Math.round(100 * s.zhNext / HSK1.length) + '%', 'var(--rose-c)')}
+      ${row(ICON.brush, 't-mint', 'Escrita', `${wl} de memória · ${wt - wl} em treino`, wt ? 100 * wl / wt : 0, wl, 'var(--sage-c)')}
+      ${row('<b style="font-size:13px">Aa</b>', 't-lav', 'Inglês · rumo ao B2', `nível ${lv[li]} · ${el} palavras aprendidas`, 100 * (li + 1) / 4, lv[li], 'var(--lil-c)')}
+      ${row(ICON.chat, 't-butter', 'Verbos e gramática', `${vl} aprendidos · ${vt - vl} em treino`, vt ? 100 * vl / vt : 0, vl, 'var(--sun-c)')}
+      ${row(ICON.wave, 't-peach', 'Tons', `melhor nota na Área do tom`, s.toneBest || 0, (s.toneBest || 0) + '%', 'var(--peach-c)')}
+    </section>
+    <section class="card pg-card"><div class="pg-ch"><b>Memória</b><small>como você lembra hoje</small></div>${memBar('zh')}${memBar('en')}</section>`;
+}
 function viewProgress(main) {
   const s = load();
   const st = cardStats();
@@ -777,21 +862,12 @@ function viewProgress(main) {
     cells.push(`<i class="${cls}"></i>`);
   }
   main.innerHTML = `
-    <div class="screen-head"><h1>Progresso</h1><p>${daysDone ? `${daysDone} ${daysDone === 1 ? 'dia' : 'dias'} de treino, ${mins} min no total.` : 'Seu primeiro treino aparece aqui.'}</p></div>
-    <div class="stat-row" style="margin-top:0">
-      <div class="stat"><span class="ic t-peach">${ICON.flame}</span><b>${streak()}</b><span>dias seguidos</span></div>
-      <div class="stat"><span class="ic t-rose" style="font-family:var(--hanzi);font-size:20px">文</span><b>${s.zhNext}</b><span>palavras de mandarim</span></div>
-      <div class="stat"><span class="ic t-mint">${ICON.brush}</span><b>${s.written}</b><span>caracteres escritos</span></div>
-      <div class="stat"><span class="ic t-sky" style="font-weight:900;font-size:16px">Aa</span><b>${s.enWords.length}</b><span>palavras de inglês</span></div>
-      <div class="stat"><span class="ic t-lav">${ICON.mic}</span><b>${s.shadowDone}</b><span>frases de shadowing</span></div>
-      <div class="stat"><span class="ic t-butter">${ICON.chat}</span><b>${Object.keys(s.diary).length}</b><span>dias de diário</span></div>
+    ${progressDash(s)}
+    <div class="sec-head"><h2 class="one-line">Mais números</h2></div>
+    <div class="pg-nums card">
+      ${[[ICON.brush, 't-mint', s.written, 'caracteres escritos'], [ICON.mic, 't-lav', s.shadowDone, 'frases de shadowing'], [ICON.chat, 't-butter', Object.keys(s.diary).length, 'dias de diário'], [ICON.cards, 't-rose', st.total, 'flashcards']]
+        .map(([ic, c, n, t]) => `<div class="pg-num"><span class="ic ${c}">${ic}</span><b>${n}</b><small>${t}</small></div>`).join('')}
     </div>
-    <h2 class="section-title">Acompanhamento</h2>
-    ${trackHtml(s)}
-    <h2 class="section-title">Como está a sua memória</h2>
-    ${(() => { const row = (l, nm) => { const x = metodo.snapshot(l), L = Object.values(metodo.items()).filter(it => it.lang === l && it.learned).length;
-        return `<div class="mem-row"><b class="one-line">${nm}</b><div class="buckets small-b"><div class="bk b-ok"><b>${x.sozinha}</b><span>lembro sozinha</span></div><div class="bk b-mid"><b>${x.ajuda}</b><span>com ajuda</span></div><div class="bk b-no"><b>${x.nao}</b><span>ainda não</span></div></div><p class="muted small">${L} aprendidos de verdade (3 dias lembrando sozinha).</p></div>`; };
-      return `<div class="list" style="padding:16px;margin-bottom:12px">${row('en', 'Inglês')}${row('zh', 'Mandarim')}</div>`; })()}
     <h2 class="section-title">Seu ritmo</h2>
     ${(() => { const p = pace(); const nm = (load().mistakes || []).length;
       return `<div class="list" style="padding:16px;margin-bottom:12px"><h3 class="one-line" style="margin:0 0 4px">${esc(p.label)}</h3>
@@ -1399,7 +1475,7 @@ function startSession(mode, opts = {}) {
     : ['tones', 'learn', 'write', 'phrases', 'ear', 'toneSpeak', 'pieces', 'memory', 'recall'].includes(mode) ? 'zh' : langOfDay();
   const steps = [];
   if (mode === 'review') {
-    const due = dueCards(15);
+    const due = dueCards(15, new Date(), langOfDay());
     if (due.length) steps.push({ kind: 'review', queue: due.map(c => c.id) });
   }
   // dia ruim: só a revisão do método, no máximo 8 e 5 minutos
@@ -1817,10 +1893,10 @@ function stepCaderno(body, step) {
 // Primeiro explica os 4 sinais; depois o jogo: ler o sinal e dizer o tom, achar o sinal do tom, e (nível 3) ouvir e achar a escrita.
 const MARKS = { 1: '\u0304', 2: '\u0301', 3: '\u030C', 4: '\u0300' };
 const MARK_INFO = {
-  1: { sign: 'ā', shape: 'uma linha reta', why: 'A voz fica alta e reta, como a linha.' },
-  2: { sign: 'á', shape: 'um risquinho que sobe', why: 'A voz sobe, como quando perguntamos "hã?".' },
+  1: { sign: 'ā', shape: 'linha reta', why: 'A voz fica alta e reta, como a linha.' },
+  2: { sign: 'á', shape: 'risco que sobe', why: 'A voz sobe, como quando perguntamos "hã?".' },
   3: { sign: 'ǎ', shape: 'um V', why: 'A voz desce e depois sobe, igual ao desenho do V.' },
-  4: { sign: 'à', shape: 'um risquinho que desce', why: 'A voz cai forte, como uma ordem: "Já!".' },
+  4: { sign: 'à', shape: 'risco que desce', why: 'A voz cai forte, como uma ordem: "Já!".' },
 };
 function marksLevel() { return Math.min(2, (load().marks || {}).level || 0); }
 // troca o sinal de uma sílaba (hǎo -> hāo, háo, hào)
@@ -1855,7 +1931,7 @@ function stepMarksIntro(body) {
     <p class="muted small" style="margin-top:10px">Toque em cada um para ouvir. O sinal vai em cima do a ou do e; se não tiver, no o de "ou"; senão, na última vogal.</p>
     <div class="s-actions"><button class="btn lang" id="nx">Começar o jogo</button></div>`;
   const ma = ['妈', '麻', '马', '骂'];
-  $$('[data-mk]', body).forEach(b => b.onclick = () => sayBtn(b, ma[+b.dataset.mk - 1], 'zh', 0.8));
+  $$('[data-mk]', body).forEach(b => b.onclick = () => { b.classList.add('playing'); speak(ma[+b.dataset.mk - 1], 'zh', 0.8).finally(() => b.classList.remove('playing')); });
   $('#nx').onclick = () => { update(s => { s.marks = { ...(s.marks || {}), seen: true }; }); next(); };
 }
 function stepMarks(body) {
@@ -1871,7 +1947,7 @@ function stepMarks(body) {
     let ask = '', opts = '';
     if (it.kind === 'ler') {
       ask = `<h1 class="mk-q">Qual é o tom?</h1><p class="muted">Olhe o sinal em cima da vogal.</p><div class="mk-stage"><span class="mk-syl">${esc(it.py)}</span></div>`;
-      opts = [1, 2, 3, 4].map(t => `<button class="mk-op" data-a="${t}">${toneCurve(t)}<b>${t}º tom</b></button>`).join('');
+      opts = [1, 2, 3, 4].map(t => `<button class="mk-op" data-a="${t}">${toneCurve(t)}<b>${t}º</b></button>`).join('');
     } else if (it.kind === 'achar') {
       ask = `<h1 class="mk-q">Qual está no ${it.t}º tom?</h1><p class="muted">${esc(MARK_INFO[it.t].why)}</p><div class="mk-stage">${toneCurve(it.t, 84, 48, 'var(--lang)')}</div>`;
       opts = shuffle([1, 2, 3, 4]).map(t => `<button class="mk-op" data-a="${t}"><span class="mk-w">${esc(withTone(it.py, t))}</span></button>`).join('');
@@ -2037,7 +2113,7 @@ function stepLearn(body, step) {
     const writeNext = () => {
       if (ci >= chars.length) {
         update(s => { s.zhNext++; s.zhLearnedOn = s.zhLearnedOn || {}; chars.forEach(c => { if (!s.zhLearnedOn[c]) s.zhLearnedOn[c] = dayKey(); }); });
-        addCard('zh-' + hz, 'zh', hz);
+        /* o flashcard do caractere só nasce quando ele for aprendido */
         ['ouvir', 'som', 'escrever'].forEach(l => metodo.ensure(`zh:${hz}:${l}`, { lang: 'zh', type: 'link', link: l, ref: hz }));
         markNew('zh');
         learnedNow++;
@@ -2836,7 +2912,7 @@ function zhNewStep(body, t, w, go) {
   if (t === 'teach') {
     // entender: a palavra dentro de uma frase curta do nível dela
     update(s => { s.zhNext++; s.zhLearnedOn = s.zhLearnedOn || {}; [...hz].forEach(c => { if (!s.zhLearnedOn[c]) s.zhLearnedOn[c] = dayKey(); }); });
-    addCard('zh-' + hz, 'zh', hz); markNew('zh');
+    markNew('zh');
     ids.forEach((id, i) => metodo.ensure(id, { lang: 'zh', type: 'link', link: ['ouvir', 'som', 'escrever'][i], ref: hz }));
     const ctx = zhContexts(hz)[0];
     body.innerHTML = `${phaseKick(3)}

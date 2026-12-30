@@ -969,3 +969,63 @@ html { scroll-behavior: auto; }
 .tile.c-butter .tile-ic svg { color: #4A3500; }
 .pill { display: inline-flex; align-items: center; gap: 6px; }
 .pill svg { width: 17px; height: 17px; }
+
+/* ---------- 4.11 rotina: proteções, férias, estudo de fora, habilidades, previsão, meta, porquê ---------- */
+.rot-sheet .rot-p { margin: 2px 0 12px; }
+.rot-l { display: block; font-size: 14px; margin: 14px 0 6px; }
+.rot-h { display: block; margin: -2px 0 6px; font-size: 12.5px; }
+.rot-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.rot-chips .chip { padding: 7px 13px; font-size: 14px; }
+.rot-step { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 8px; background: #F6F1F8; border-radius: 16px; padding: 4px; }
+.rot-step b { text-align: center; font-size: 16px; white-space: nowrap; }
+.rs-b { height: 40px; border: 0; border-radius: 12px; background: #fff; font-size: 22px; font-weight: 800; color: var(--ink); box-shadow: 0 2px 6px rgba(80, 50, 110, .08); }
+.rot-ta { width: 100%; box-sizing: border-box; border: 1.5px solid var(--line); border-radius: 14px; padding: 10px 12px; font: inherit; font-size: 15px; resize: vertical; min-height: 64px; background: #fff; color: var(--ink); }
+.rot-save { margin-top: 18px; }
+.rot-prow { display: grid; grid-template-columns: 28px minmax(0, 1fr) minmax(0, 150px); align-items: center; gap: 8px; margin-top: 8px; }
+.rot-prow .ic svg, .rot-sk .ic svg, .rot-fc .ic svg { width: 20px; height: 20px; }
+.rot-prow .rot-step b { font-size: 14px; }
+.rot-acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+.rot-acts .btn { min-height: 46px; font-size: 13.5px; padding: 0 10px; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rot-acts .btn svg, .rot-goal .btn svg { width: 17px; height: 17px; flex: none; }
+.rot-prot { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 0; line-height: 1.35; }
+.rot-prot svg { width: 18px; height: 18px; flex: none; color: var(--lil-c); margin-top: 1px; }
+.pg-week .pt span { background: #E7E1FA; color: #7A63D6; }
+.pg-week .vc span { background: #FDF1D2; color: #C99525; }
+.pg-cal span.pt { background: #EFEAFD; color: #7A63D6; border-radius: 15px; }
+.pg-cal span.vc { background: #FDF4DC; color: #B8871F; border-radius: 15px; }
+.pg-calleg { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; font-size: 12px; color: var(--muted); font-weight: 700; }
+.pg-calleg span { display: inline-flex; align-items: center; gap: 5px; }
+.pg-calleg i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
+.pg-calleg i.on { background: #FBE4EC; } .pg-calleg i.pt { background: #E2DBFB; } .pg-calleg i.vc { background: #FBEBC0; }
+.sk-d.pt span { background: #E7E1FA; color: #7A63D6; } .sk-d.vc span { background: #FDF1D2; color: #C99525; }
+.sk-d span svg { width: 15px; height: 15px; }
+.rg-num { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 8px; }
+.rg-num b { font-size: 26px; font-weight: 900; color: var(--ink); }
+.rg-num span { color: var(--muted); font-weight: 700; font-size: 14px; min-width: 0; }
+.rg-num em { margin-left: auto; font-style: normal; font-weight: 900; color: var(--rose-c); }
+.rg-num.small b { font-size: 19px; }
+.pg-track.big { height: 12px; margin-bottom: 8px; }
+.rot-goal small { display: block; }
+.rot-tabs { display: flex; gap: 6px; margin: 2px 0 10px; }
+.rot-tabs .chip { padding: 6px 13px; font-size: 13.5px; }
+.rot-sk { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 8px; align-items: center; margin: 9px 0; }
+.rot-skt { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.rot-skt b { font-size: 14px; } .rot-skt small { color: var(--muted); font-weight: 700; white-space: nowrap; }
+.rot-tip { display: flex; gap: 8px; align-items: flex-start; background: #FFF5EE; border-radius: 14px; padding: 10px 12px; margin: 10px 0 0; font-size: 13.5px; line-height: 1.35; }
+.rot-tip svg { width: 18px; height: 18px; flex: none; color: var(--peach-c); }
+.rot-fc { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 10px; align-items: start; margin: 10px 0; }
+.rot-fc .ic { width: 40px; height: 40px; border-radius: 14px; display: grid; place-items: center; }
+.rot-fc small { display: block; color: var(--muted); line-height: 1.35; margin-top: 2px; }
+.rot-fc .rot-fx { color: var(--ink); font-weight: 700; }
+.rot-note { display: block; font-size: 11.5px; line-height: 1.35; margin-top: 4px; }
+.rot-whyl, .rot-banner, .rot-quote { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; text-align: left; border: 0; background: none; padding: 8px 0; color: var(--ink); font: inherit; }
+.rot-whyl .ic, .rot-banner .ic, .rot-quote .ic { width: 40px; height: 40px; border-radius: 14px; display: grid; place-items: center; }
+.rot-whyl .ic svg, .rot-banner .ic svg, .rot-quote .ic svg { width: 20px; height: 20px; }
+.rot-whyl small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); font-size: 13px; line-height: 1.35; }
+.rot-whyl .go svg { width: 18px; height: 18px; color: var(--muted); }
+.rot-banner, .rot-quote { background: #fff; border-radius: 20px; padding: 10px 14px; margin: 12px 0 0; box-shadow: var(--shadow); grid-template-columns: 40px minmax(0, 1fr); }
+.rot-banner small, .rot-quote small { color: var(--muted); font-size: 12.5px; display: block; }
+.rq-t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 700; font-size: 14.5px; line-height: 1.35; font-style: italic; }
+.pg-ch b { white-space: nowrap; }
+.pg-ch small { min-width: 0; text-align: right; }
+.rot-prot { text-align: left; }

@@ -2,7 +2,7 @@ import { HSK1, ZH_PHRASES, TONE_SETS, TONE_INFO, EN_SHADOW, FILLERS_EN, FILLERS_
 import { EN_READING, ZH_READING, ZH_EXTRA } from './reading.js';
 import {
   load, update, dayKey, langOfDay, addCard, removeCard, dueCards, dueCount, grade, RATING,
-  cardStats, markNew, newToday, finishDay, streak, trackAcc, pace, speak, canSpeak, Recorder, charLoader,
+  cardStats, markNew, newToday, finishDay, streak, streakInfo, activeVacation, inVacation, logOutside, SKILLS, SKILL_NAME, skillOf, trackAcc, pace, speak, canSpeak, Recorder, charLoader,
   exportBackup, importBackup, geminiKey, geminiTest, forgetGeminiModel, geminiChat, geminiSearchJson, geminiVideoJson, ytId, ytExists, geminiModel, gfetchExport, stopSpeaking, prefetchAudio, setAudioSession,
 } from './core.js';
 import * as cloud from './cloud.js';
@@ -28,11 +28,12 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '4.10.0';
+const APP_VERSION = '4.11.0';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
 const LANG_NAME = { zh: 'mandarim', en: 'inglês' };
+const LANG_CAP = { zh: 'Mandarim', en: 'Inglês' };
 
 const ICON = {
   pause: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4.2" height="14" rx="1.4"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.4"/></svg>',
@@ -207,7 +208,9 @@ function viewToday(main) {
   const today = new Date();
   const s = load();
   const due = dueCount(new Date(), langOfDay());
-  const st = streak();
+  const sinfo = streakInfo(s), st = sinfo.streak;
+  if (sinfo.best > (s.bestStreak || 0)) update(x => { x.bestStreak = sinfo.best; });
+  const vac = activeVacation(s), why = whyQuote(s, lang);
   const doneToday = !!s.days[dayKey()];
   const hour = today.getHours();
   const hi = (hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite') + ', ' + myName() + '!';
@@ -235,14 +238,16 @@ function viewToday(main) {
     const rec = s.days[dayKey(d)];
     const isToday = dayKey(d) === dayKey(today);
     const cls = rec ? (rec.langs.length === 1 ? rec.langs[0] : langOfDay(d)) : '';
-    week.push(`<div class="sk-d${rec ? ' on ' + cls : ''}${isToday ? ' today' : ''}"><span>${rec ? '✓' : ''}</span>${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][d.getDay()]}</div>`);
+    const k = dayKey(d), pt = !rec && sinfo.protectedDays.has(k), vc = !rec && !pt && inVacation(k, s);
+    week.push(`<div class="sk-d${rec ? ' on ' + cls : ''}${isToday ? ' today' : ''}${pt ? ' pt' : ''}${vc ? ' vc' : ''}"><span>${rec ? '✓' : pt ? RI.shield : vc ? RI.sun : ''}</span>${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][d.getDay()]}</div>`);
   }
   const cheer = CHEERS[dayNumberLocal(today) % CHEERS.length];
   // pendências do dia (o sininho leva até elas)
   const extras = [nightCard(), sundayCard(), writeDueCard(), mistakesCard(), immersionCard(),
     ...[langOfDay()].filter(testDue).map(l => `<button class="hard-card" data-test="${l}"><span class="ic t-butter">${ICON.sparkle}</span><span style="min-width:0"><b class="one-line">Teste da semana: ${l === 'zh' ? 'mandarim' : 'inglês'}</b><span class="muted small one-line">5 minutos para ver o seu nível</span></span><span class="go">${ICON.arrow}</span></button>`),
     hardDue(langOfDay()).length ? `<button class="hard-card" id="hardgo"><span class="ic t-rose">${ICON.mic}</span><span style="min-width:0"><b class="one-line">Palavras difíceis</b><span class="muted small one-line">${hardDue(langOfDay()).length} de ${LANG_NAME[langOfDay()]} para treinar a pronúncia</span></span><span class="go">${ICON.arrow}</span></button>` : '',
-    zhTodayCard(), audioBadgeHtml()].filter(Boolean);
+    zhTodayCard(), audioBadgeHtml(),
+    !why ? `<button class="hard-card" data-rot="porque" data-lang="${lang}"><span class="ic t-rose">${RI.heart}</span><span style="min-width:0"><b class="one-line">Escreva o seu porquê</b><span class="muted small one-line">3 perguntas, 5 minutos: por que ${LANG_NAME[lang]}?</span></span><span class="go">${ICON.arrow}</span></button>` : ''].filter(Boolean);
   const alerts = extras.filter(x => !/Vídeos liberam/.test(x)).length;
   main.innerHTML = `
     <header class="dash-head">
@@ -259,6 +264,8 @@ function viewToday(main) {
       <span class="hero-go">${ICON.arrow}</span>
       <img src="img/panda.svg" alt="" class="hero-pic">
     </button>
+    ${vac ? `<button class="rot-banner" data-rot="ferias"><span class="ic t-butter">${RI.sun}</span><span class="grow"><b class="one-line">Você está de férias até ${fmtDayBR(vac.to)}</b><small class="one-line">A sequência e o tema ficam guardados</small></span></button>` : ''}
+    ${why ? `<button class="rot-quote" data-rot="porque" data-lang="${lang}"><span class="ic t-rose">${RI.heart}</span><span class="grow"><small>Lembre por que você começou</small><span class="rq-t">${esc(why)}</span></span></button>` : ''}
     <div class="pill-row"><button class="pill" id="swap">Hoje prefiro ${LANG_NAME[other]}</button><button class="pill" id="light">${TI.head}Dia corrido</button><button class="pill" id="badday">${TI.cloud}Dia ruim</button></div>
     ${homeTiles(lang)}
     <div class="sec-head"><h2 class="one-line">Continue aprendendo</h2><a href="#/progresso">Ver tudo</a></div>
@@ -270,7 +277,7 @@ function viewToday(main) {
     <div class="things">
       ${[['revisar', 'lav', ICON.cards, 'Flashcards', 'Revisar os cartões do dia'], ['tons', 'rose', ICON.wave, 'Tons', 'Treinar os 4 tons'], ['escrever', 'mint', ICON.brush, 'Escrever', 'Caracteres e caderno'],
         ['conversa', 'butter', ICON.chat, 'Conversa', 'Falar com o Gemini'], ['mono', 'peach', ICON.mic, 'Monólogo', 'Falar sobre um tema'], ['curinga', 'lav', ICON.sparkle, 'Curingas', 'Frases que salvam a conversa'],
-        ['maos', 'mint', TI.head, 'Mãos ocupadas', 'Ouvir e repetir sem tocar'], ['fala1', 'rose', ICON.mic, '1 minuto', 'Falando sozinha']]
+        ['maos', 'mint', TI.head, 'Mãos ocupadas', 'Ouvir e repetir sem tocar'], ['fala1', 'rose', ICON.mic, '1 minuto', 'Falando sozinha'], ['fora', 'butter', RI.plus, 'Estudo de fora', 'Registrar aula, vídeo ou livro']]
         .map(([g, c, ic, t, sub]) => `<button class="thing" data-go="${g}"><span class="th-ic t-${c}">${ic}</span><span class="grow"><b class="one-line">${t}</b><small class="one-line">${sub}</small></span><span class="th-play">${ICON.play}</span></button>`).join('')}
     </div>
     <p class="script dash-cheer">${cheer}</p>`;
@@ -289,6 +296,7 @@ function viewToday(main) {
   const cw = $('#contWord', main); if (cw) cw.onclick = e => { if (e.target.closest('#wsay')) return; if (lang === 'zh') { const cs = cadNext(); if (cs.length) startSession('caderno', { chars: cs }); } else location.hash = '#/ingles'; };
   prefetchAudio(lang === 'zh' ? [[wordOfDay()[0], 'zh']] : [[pickLeastSeen(shadowPool(), 'shadowSeen', 1)[0][0], 'en']]);
   $('#start', main).onclick = () => startSession('daily');
+  wireRot(main);
   $$('[data-test]', main).forEach(b => b.onclick = () => startSession('test', { lang: b.dataset.test }));
   const ta = $('#toneArea', main); if (ta) ta.onclick = () => startSession('toneSpeak', { draw: true });
   const ch = $('#cadHome', main); if (ch) ch.onclick = () => { const cs = cadNext(); if (!cs.length) { toast('Aprenda a primeira palavra no mandarim para abrir o caderno.'); return; } startSession('caderno', { chars: cs }); };
@@ -307,6 +315,7 @@ function viewToday(main) {
   $('#wsay', main).onclick = e => lang === 'zh' ? sayBtn(e.currentTarget, wordOfDay()[0], 'zh', 0.85) : sayBtn(e.currentTarget, pickLeastSeen(shadowPool(), 'shadowSeen', 1)[0][0], 'en');
   $$('[data-go]', main).forEach(b => b.onclick = () => {
     const g = b.dataset.go;
+    if (g === 'fora') { sheetOutside(render); return; }
     if (g === 'revisar') location.hash = '#/revisar';
     if (g === 'tons') startSession('tones');
     if (g === 'escrever') { subTab.mandarim = 'caracteres'; location.hash = '#/mandarim'; }
@@ -328,6 +337,172 @@ const TI = {
   head: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.6"/><rect x="17" y="14" width="4" height="6" rx="1.6"/></svg>',
   cloud: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 15a4 4 0 0 1-.4-8 5.5 5.5 0 0 1 10.6 1.6A3.5 3.5 0 0 1 17 15z"/><path d="M8 18.5l-.8 1.8M12 18.5l-.8 1.8M16 18.5l-.8 1.8"/></svg>',
 };
+
+// ---------- rotina (4.11): porquê, proteções e férias, estudo de fora, habilidades, previsão e meta do mês ----------
+const RI = {
+  shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l7 2.6v5.4c0 4.4-3 7.7-7 9-4-1.3-7-4.6-7-9V6.1z"/><path d="M9 12l2.2 2.2L15.5 10"/></svg>',
+  sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  target: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>',
+  heart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z"/></svg>',
+  flag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 21V4M5.5 4.5h11l-2 4 2 4h-11"/></svg>',
+  pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 19.5l1-4L15.8 5.2a2 2 0 0 1 2.9 2.9L8.5 18.5z"/></svg>',
+};
+const SK_IC = { escuta: ICON.wave, fala: ICON.mic, leitura: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 6.5C9.5 4.8 6.5 4.5 3.5 5v13c3-.5 6-.2 8.5 1.5 2.5-1.7 5.5-2 8.5-1.5V5c-3-.5-6-.2-8.5 1.5zM12 6.5v13"/></svg>', escrita: RI.pen, vocab: ICON.cards, gramatica: ICON.chat };
+const SK_COLOR = { escuta: 'var(--peach-c)', fala: 'var(--rose-c)', leitura: 'var(--lil-c)', escrita: 'var(--sage-c)', vocab: 'var(--sun-c)', gramatica: 'var(--lil-c)' };
+const DEFAULT_PLAN = { zh: { escuta: 30, fala: 30, leitura: 15, escrita: 30, vocab: 40, gramatica: 10 }, en: { escuta: 30, fala: 40, leitura: 25, escrita: 20, vocab: 25, gramatica: 20 } };
+const WHY_Q = [['porque', 'Por que você escolheu esse idioma?', 'O motivo que segura você quando a vontade acabar.'],
+  ['sonho', 'Qual é a cena dos seus sonhos nesse idioma?', 'Por exemplo: passar numa prova, morar fora, uma conversa longa. Escreva com detalhes.'],
+  ['sentir', 'Imagine você falando com uma pessoa nativa. Como você se sente?', 'Escreva como se já estivesse acontecendo.']];
+const EN_HOURS = { A1: 100, A2: 200, B1: 400, B2: 600, C1: 800 };
+function rKeyAdd(k, n) { const d = new Date(k + 'T12:00'); d.setDate(d.getDate() + n); return dayKey(d); }
+function weekKeysOf(k = dayKey()) { const d = new Date(k + 'T12:00'); const mon = rKeyAdd(k, -((d.getDay() + 6) % 7)); return Array.from({ length: 7 }, (_, i) => rKeyAdd(mon, i)); }
+function planOf(s, lang) { return { ...DEFAULT_PLAN[lang], ...(((s.plan || {})[lang] || {}).min || {}) }; }
+function skillMins(s, lang, keys) { const o = {}; SKILLS.forEach(k => o[k] = 0); keys.forEach(k => { const sk = (((s.days || {})[k] || {}).sk || {})[lang] || {}; for (const x in sk) o[x] = (o[x] || 0) + sk[x] / 60; }); return o; }
+function langMins(s, lang, keys) { return keys.reduce((a, k) => { const r = (s.days || {})[k]; if (!r) return a; const sk = (r.sk || {})[lang]; if (sk) return a + Object.values(sk).reduce((x, y) => x + y, 0) / 60; return a + ((r.langs || []).length === 1 && r.langs[0] === lang ? r.secs / 60 : 0); }, 0); }
+function fmtMin(m) { m = Math.round(m); return m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ' ' + (m % 60) : ''}` : `${m} min`; }
+function fmtDayBR(k) { const d = new Date(k + 'T12:00'); return d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' }).replace('.', ''); }
+function monthNameOf(k) { const n = new Date(k + 'T12:00').toLocaleDateString('pt-BR', { month: 'long' }); return n; }
+
+function rotSheet(title, body) {
+  const el = document.createElement('div'); el.className = 'soundsheet';
+  el.innerHTML = `<div class="soundsheet-in rot-sheet"><div class="snd-top"><b class="one-line">${esc(title)}</b><button class="close-x" aria-label="Fechar">×</button></div>${body}</div>`;
+  document.body.appendChild(el);
+  const close = () => el.remove();
+  $('.close-x', el).onclick = close; el.onclick = e => { if (e.target === el) close(); };
+  return { el, close };
+}
+function stepper(id, val, min, max, step, unit) {
+  return `<div class="rot-step" data-id="${id}" data-min="${min}" data-max="${max}" data-step="${step}"><button type="button" class="rs-b" data-d="-1" aria-label="Menos">−</button><b><span id="${id}">${val}</span> ${unit}</b><button type="button" class="rs-b" data-d="1" aria-label="Mais">+</button></div>`;
+}
+function wireSteppers(el) {
+  $$('.rot-step', el).forEach(w => $$('.rs-b', w).forEach(b => b.onclick = () => {
+    const v = $('#' + w.dataset.id, w), n = Math.max(+w.dataset.min, Math.min(+w.dataset.max, +v.textContent + (+b.dataset.d) * (+w.dataset.step)));
+    v.textContent = n;
+  }));
+}
+function chipsPick(el, sel) { $$(sel, el).forEach(c => c.onclick = () => $$(sel, el).forEach(x => x.setAttribute('aria-pressed', x === c))); }
+const picked = (el, sel) => ($(sel + '[aria-pressed="true"]', el) || {}).dataset || {};
+
+function sheetOutside(done) {
+  const lang = langOfDay();
+  const { el, close } = rotSheet('Registrar estudo de fora', `
+    <p class="muted small rot-p">Aula, vídeo, livro, série, conversa com alguém: conta no seu dia, nas horas e na sequência.</p>
+    <b class="rot-l">Idioma</b><div class="rot-chips">${['zh', 'en'].map(l => `<button class="chip ro-lang" data-v="${l}" aria-pressed="${l === lang}">${LANG_CAP[l]}</button>`).join('')}</div>
+    <b class="rot-l">O que você treinou</b><div class="rot-chips">${SKILLS.map((k, i) => `<button class="chip ro-sk" data-v="${k}" aria-pressed="${i === 0}">${SKILL_NAME[k]}</button>`).join('')}</div>
+    <b class="rot-l">Quando</b><div class="rot-chips"><button class="chip ro-day" data-v="0" aria-pressed="true">Hoje</button><button class="chip ro-day" data-v="1" aria-pressed="false">Ontem</button></div>
+    <b class="rot-l">Quanto tempo</b>${stepper('ro-min', 20, 5, 240, 5, 'min')}
+    <b class="rot-l">O que foi (se quiser)</b><textarea id="ro-what" class="rot-ta" rows="2" placeholder="Ex.: aula do curso, episódio de série, conversa no trabalho"></textarea>
+    <button class="btn lang rot-save" id="ro-save">Salvar estudo</button>`);
+  ['.ro-lang', '.ro-sk', '.ro-day'].forEach(s => chipsPick(el, s)); wireSteppers(el);
+  $('#ro-save', el).onclick = () => {
+    const min = +$('#ro-min', el).textContent, day = picked(el, '.ro-day').v === '1' ? rKeyAdd(dayKey(), -1) : dayKey();
+    logOutside({ lang: picked(el, '.ro-lang').v, skill: picked(el, '.ro-sk').v, min, what: $('#ro-what', el).value.trim(), day });
+    close(); toast(`${min} min salvos. Contam na sua sequência.`); done && done();
+  };
+}
+function sheetVacation(done) {
+  const s = load(), v = activeVacation(s);
+  if (v) {
+    const { el, close } = rotSheet('Você está de férias', `<p class="rot-p">Férias de ${fmtDayBR(v.from)} até ${fmtDayBR(v.to)}. A sua sequência e o tema da semana ficam guardados.</p>
+      <button class="btn lang rot-save" id="vc-end">Voltar das férias hoje</button>`);
+    $('#vc-end', el).onclick = () => { const t = dayKey(); update(x => { x.vacations = (x.vacations || []).map(y => y.at === v.at ? { ...y, to: y.from > t ? rKeyAdd(t, -1) : rKeyAdd(t, -1) } : y).filter(y => y.to >= y.from); }); close(); toast('Bem-vinda de volta!'); done && done(); };
+    return;
+  }
+  const { el, close } = rotSheet('Tirar férias', `<p class="muted small rot-p">Nos dias de férias, a sequência e o tema da semana não quebram. Se estudar mesmo assim, conta normal.</p>
+    <b class="rot-l">Começa</b><div class="rot-chips"><button class="chip vc-st" data-v="0" aria-pressed="true">Hoje</button><button class="chip vc-st" data-v="1" aria-pressed="false">Amanhã</button></div>
+    <b class="rot-l">Quantos dias</b>${stepper('vc-n', 3, 1, 14, 1, 'dias')}
+    <button class="btn lang rot-save" id="vc-save">Marcar férias</button>`);
+  chipsPick(el, '.vc-st'); wireSteppers(el);
+  $('#vc-save', el).onclick = () => { const from = rKeyAdd(dayKey(), +picked(el, '.vc-st').v), to = rKeyAdd(from, +$('#vc-n', el).textContent - 1);
+    update(x => { x.vacations = [...(x.vacations || []), { from, to, at: new Date().toISOString() }]; }); close(); toast(`Férias até ${fmtDayBR(to)}. Descanse!`); done && done(); };
+}
+function sheetGoal(done) {
+  const mk = dayKey().slice(0, 7), cur = (load().monthGoal || {})[mk] || 15;
+  const { el, close } = rotSheet(`Meta de ${monthNameOf(dayKey())}`, `<p class="muted small rot-p">Quantas horas você quer estudar neste mês? Conta tudo: o app e o estudo de fora.</p>
+    ${stepper('mg-h', cur, 1, 120, 1, 'horas')}<button class="btn lang rot-save" id="mg-save">Salvar meta</button>`);
+  wireSteppers(el);
+  $('#mg-save', el).onclick = () => { const h = +$('#mg-h', el).textContent; update(x => { x.monthGoal = { ...(x.monthGoal || {}), [mk]: h }; }); close(); toast('Meta salva.'); done && done(); };
+}
+function sheetPlan(lang, done) {
+  const p = planOf(load(), lang);
+  const { el, close } = rotSheet(`Plano da semana · ${LANG_CAP[lang]}`, `<p class="muted small rot-p">Minutos por semana em cada habilidade. O treino do dia já cobre um pouco de tudo; aqui você decide onde quer mais.</p>
+    ${SKILLS.map(k => `<div class="rot-prow"><span class="ic" style="color:${SK_COLOR[k]}">${SK_IC[k]}</span><b class="one-line">${SKILL_NAME[k]}</b>${stepper('pl-' + k, p[k], 0, 300, 5, 'min')}</div>`).join('')}
+    <button class="btn lang rot-save" id="pl-save">Salvar plano</button>`);
+  wireSteppers(el);
+  $('#pl-save', el).onclick = () => { const min = {}; SKILLS.forEach(k => min[k] = +$('#pl-' + k, el).textContent); update(x => { x.plan = { ...(x.plan || {}), [lang]: { min, at: new Date().toISOString() } }; }); close(); toast('Plano salvo.'); done && done(); };
+}
+function sheetWhy(lang, done) {
+  const w = ((load().why || {})[lang]) || {};
+  const { el, close } = rotSheet(`O seu porquê · ${LANG_CAP[lang]}`, `<p class="muted small rot-p">Leva uns 5 minutos. Quando bater a preguiça, o app mostra isso para você lembrar.</p>
+    ${WHY_Q.map(([k, q, h]) => `<b class="rot-l">${q}</b><small class="muted rot-h">${h}</small><textarea class="rot-ta" id="why-${k}" rows="3">${esc(w[k] || '')}</textarea>`).join('')}
+    <button class="btn lang rot-save" id="why-save">Salvar</button>`);
+  $('#why-save', el).onclick = () => { const o = { at: new Date().toISOString() }; WHY_Q.forEach(([k]) => o[k] = $('#why-' + k, el).value.trim());
+    if (!WHY_Q.some(([k]) => o[k])) { toast('Escreva pelo menos uma resposta.'); return; }
+    update(x => { x.why = { ...(x.why || {}), [lang]: o }; }); close(); toast('Guardado. Volte aqui quando precisar lembrar.'); done && done(); };
+}
+function whyQuote(s, lang) { const w = (s.why || {})[lang]; if (!w) return ''; return w.sonho || w.porque || w.sentir || ''; }
+
+// cartões do painel de progresso
+function goalCard(s) {
+  const k = dayKey(), mk = k.slice(0, 7), goal = (s.monthGoal || {})[mk];
+  const keys = Object.keys(s.days || {}).filter(x => x.startsWith(mk)), mins = keys.reduce((a, x) => a + (s.days[x].secs || 0) / 60, 0);
+  const last = new Date(+mk.slice(0, 4), +mk.slice(5, 7), 0).getDate(), left = last - +k.slice(8, 10) + 1;
+  if (!goal) return `<section class="card pg-card rot-goal"><div class="pg-ch"><b class="one-line">Meta de ${monthNameOf(k)}</b></div><p class="muted small" style="margin:0 0 10px">Você já estudou ${fmtMin(mins)} neste mês. Que tal uma meta?</p><button class="btn ghost" data-rot="meta">${RI.target}Definir a meta do mês</button></section>`;
+  const pct = Math.min(100, Math.round(100 * mins / (goal * 60))), rest = Math.max(0, goal * 60 - mins);
+  return `<section class="card pg-card rot-goal"><div class="pg-ch"><b class="one-line">Meta de ${monthNameOf(k)}</b><button class="link-btn" data-rot="meta">mudar</button></div>
+    <div class="rg-num"><b>${fmtMin(mins)}</b><span>de ${goal}h</span><em>${pct}%</em></div><span class="pg-track big"><i style="width:${Math.max(3, pct)}%;background:var(--rose-c)"></i></span>
+    <small class="muted">${rest ? `Faltam ${fmtMin(rest)} em ${left} ${left === 1 ? 'dia' : 'dias'}: uns ${fmtMin(Math.ceil(rest / left))} por dia.` : 'Meta batida! Que orgulho.'}</small></section>`;
+}
+function skillsCard(s, lang) {
+  const keys = weekKeysOf(), done = skillMins(s, lang, keys), plan = planOf(s, lang);
+  const tot = SKILLS.reduce((a, k) => a + done[k], 0), ptot = SKILLS.reduce((a, k) => a + plan[k], 0);
+  const low = SKILLS.filter(k => plan[k] > 0).sort((a, b) => done[a] / plan[a] - done[b] / plan[b])[0];
+  return `<section class="card pg-card rot-skills" data-lang="${lang}"><div class="pg-ch"><b class="one-line">Habilidades da semana</b><button class="link-btn" data-rot="plano" data-lang="${lang}">ajustar plano</button></div>
+    <div class="rot-tabs">${['zh', 'en'].map(l => `<button class="chip rs-tab" data-l="${l}" aria-pressed="${l === lang}">${LANG_CAP[l]}</button>`).join('')}</div>
+    <div class="rg-num small"><b>${fmtMin(tot)}</b><span>feitos de ${fmtMin(ptot)} planejados</span></div>
+    ${SKILLS.map(k => { const pc = plan[k] ? Math.round(100 * done[k] / plan[k]) : 0; return `<div class="rot-sk"><span class="ic" style="color:${SK_COLOR[k]}">${SK_IC[k]}</span><span class="grow"><span class="rot-skt"><b class="one-line">${SKILL_NAME[k]}</b><small>${Math.round(done[k])} / ${plan[k]} min</small></span><span class="pg-track"><i style="width:${Math.max(3, Math.min(100, pc))}%;background:${SK_COLOR[k]}"></i></span></span></div>`; }).join('')}
+    ${low && tot < ptot ? `<p class="rot-tip">${RI.flag}<span>Para equilibrar, puxe mais <b>${SKILL_NAME[low].toLowerCase()}</b> nos próximos dias.</span></p>` : ''}</section>`;
+}
+function forecastCard(s) {
+  const today = dayKey(), keys28 = Array.from({ length: 28 }, (_, i) => rKeyAdd(today, -i)), first = Object.keys(s.days || {}).sort()[0];
+  const enough = first && first <= rKeyAdd(today, -6), end = '2027-12-31', weeksLeft = Math.max(1, (new Date(end + 'T12:00') - new Date(today + 'T12:00')) / 6048e5);
+  const its = Object.values(metodo.items()), zhIts = its.filter(it => it.lang === 'zh' && it.link === 'ouvir');
+  const zl = zhIts.filter(it => it.learned).length, total = HSK1.length, zRate = zhIts.filter(it => it.learned && (it.solo || [])[2] >= keys28[27]).length / 4;
+  const lv = s.enLevel || 'A1', credit = EN_HOURS[lv] || 100, enH = langMins(s, 'en', Object.keys(s.days || {}).filter(k => !s.enLevelAt || k >= s.enLevelAt.slice(0, 10))) / 60;
+  const enLeft = Math.max(0, 600 - credit - enH), enRate = langMins(s, 'en', keys28) / 60 / 4;
+  const when = w => { const d = new Date(today + 'T12:00'); d.setDate(d.getDate() + Math.ceil(w * 7)); return { k: dayKey(d), txt: d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }) }; };
+  const line = (title, sub, ok, extra) => `<div class="rot-fc"><span class="ic ${ok === true ? 't-mint' : ok === false ? 't-peach' : 't-lav'}">${RI.flag}</span><span class="grow"><b class="one-line">${title}</b><small>${sub}</small>${extra ? `<small class="rot-fx">${extra}</small>` : ''}</span></div>`;
+  let zh, en;
+  if (!enough) zh = en = null;
+  if (zl >= total) zh = line('Mandarim básico (HSK 1)', 'Concluído!', true);
+  else if (enough && zRate > 0) { const w = when((total - zl) / zRate), ok = w.k <= end; zh = line('Mandarim básico (HSK 1)', `No seu ritmo, você chega em ${w.txt}.`, ok, ok ? 'Dentro da meta de 2027.' : `Para chegar até dez/2027: ${Math.ceil((total - zl) / weeksLeft)} palavras aprendidas por semana (hoje: ${zRate.toFixed(1).replace('.', ',')}).`); }
+  else zh = line('Mandarim básico (HSK 1)', enough ? `${zl} de ${total} palavras aprendidas. A previsão aparece quando a primeira palavra ficar aprendida (3 dias sozinha).` : 'A previsão aparece depois de 1 semana de treino.', null);
+  if (enLeft <= 0) en = line('Inglês B2', 'Você está no B2!', true);
+  else if (enough && enRate > 0) { const w = when(enLeft / enRate), ok = w.k <= end; en = line('Inglês B2', `No seu ritmo (${enRate.toFixed(1).replace('.', ',')} h por semana), você chega em ${w.txt}.`, ok, ok ? 'Dentro da meta de 2027.' : `Para chegar até dez/2027: uns ${Math.ceil(enLeft / weeksLeft * 60)} min de inglês por semana.`); }
+  else en = line('Inglês B2', enough ? 'Estude inglês nesta semana para a previsão aparecer.' : 'A previsão aparece depois de 1 semana de treino.', null);
+  return `<section class="card pg-card"><div class="pg-ch"><b class="one-line">Quando você chega lá</b><small>ritmo de 4 semanas</small></div>${zh}${en}
+    <small class="muted rot-note">Inglês: estimativa pelas horas de estudo (cerca de 600 horas guiadas do zero ao B2) e pelo seu nível de hoje (${esc(lv)}). Mandarim: palavras do HSK 1 aprendidas por semana.</small></section>`;
+}
+function whyCard(s) {
+  const has = ['zh', 'en'].filter(l => (s.why || {})[l]);
+  return `<section class="card pg-card rot-why"><div class="pg-ch"><b class="one-line">O seu porquê</b></div>
+    ${['zh', 'en'].map(l => { const q = whyQuote(s, l); return `<button class="rot-whyl" data-rot="porque" data-lang="${l}"><span class="ic t-rose">${RI.heart}</span><span class="grow"><b class="one-line">${LANG_CAP[l]}</b><small>${q ? esc(q) : 'Escreva por que você quer aprender (5 min)'}</small></span><span class="go">${ICON.arrow}</span></button>`; }).join('')}
+    ${has.length ? '' : '<small class="muted">É o que segura você quando a vontade acabar.</small>'}</section>`;
+}
+function rotActions(s) {
+  const v = activeVacation(s), info = streakInfo(s);
+  return `<div class="rot-acts"><button class="btn ghost" data-rot="fora">${RI.plus}Estudo de fora</button><button class="btn ghost" data-rot="ferias">${RI.sun}${v ? 'Férias até ' + fmtDayBR(v.to) : 'Tirar férias'}</button></div>
+    <p class="muted small rot-prot">${RI.shield}<span>${info.protectLeft} ${info.protectLeft === 1 ? 'proteção' : 'proteções'} em ${monthNameOf(dayKey())}: se um dia passar sem estudo, ela entra sozinha e a sequência não quebra. Férias seguram vários dias.</span></p>`;
+}
+function wireRot(main) {
+  $$('[data-rot]', main).forEach(b => b.onclick = () => {
+    const r = b.dataset.rot, lang = b.dataset.lang || langOfDay();
+    ({ fora: () => sheetOutside(render), ferias: () => sheetVacation(render), meta: () => sheetGoal(render), plano: () => sheetPlan(lang, render), porque: () => sheetWhy(lang, render) })[r]();
+  });
+  $$('.rs-tab', main).forEach(t => t.onclick = () => { const card = t.closest('.rot-skills'); const tmp = document.createElement('div'); tmp.innerHTML = skillsCard(load(), t.dataset.l); card.replaceWith(tmp.firstElementChild); wireRot(main); });
+}
+
 const BELL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>';
 // "Continue aprendendo": a palavra do dia com a barra do quanto já avançou
 function continueCard(lang) {
@@ -527,7 +702,7 @@ function enWordsTab(sub) {
     </form>
     <h2 class="section-title">Suas palavras</h2>
     <div class="list">${words.length ? words.map(w => `<div class="row"><span class="grow"><span class="title">${esc(w.word)}</span>${ipaHtml(w)}<div class="sub">${esc(w.meaning)}</div></span><button class="link-btn" data-del="${esc(w.id)}" style="color:var(--muted);font-weight:500">Apagar</button></div>`).join('') : '<div class="empty"><b>Nenhuma palavra ainda</b>Guarde as palavras novas das suas séries e músicas.</div>'}</div>`;
-  $$('#lvl .chip', sub).forEach(c => c.onclick = () => { update(s => { s.enLevel = c.dataset.l; }); render(); });
+  $$('#lvl .chip', sub).forEach(c => c.onclick = () => { update(s => { if (s.enLevel !== c.dataset.l) s.enLevelAt = new Date().toISOString(); s.enLevel = c.dataset.l; }); render(); });
   $('#vgo', sub).onclick = async e => {
     const want = pace().enVocab + 2;
     // 1) palavras prontas do app: na hora, sem esperar nada
@@ -806,7 +981,7 @@ function progressDash(s) {
   // recorde de dias seguidos
   const ks = Object.keys(days).sort(); let best = 0, run = 0, last = null;
   ks.forEach(k => { const d = new Date(k + 'T12:00'); run = last && Math.round((d - last) / 864e5) === 1 ? run + 1 : 1; best = Math.max(best, run); last = d; });
-  const stk = streak(); best = Math.max(best, stk);
+  const sinfo = streakInfo(s), stk = sinfo.streak; best = Math.max(best, sinfo.best, stk);
   const its = Object.values(metodo.items()), learned = its.filter(it => it.learned).length, learnedWeek = its.filter(it => it.learned && (it.solo || [])[2] >= key(monday)).length;
   const p = pace(), acc = p.rate == null ? null : Math.round(p.rate * 100);
   const max = Math.max(10, ...week.map(mins));
@@ -818,7 +993,8 @@ function progressDash(s) {
   const lead = (m0.getDay() + 6) % 7, monthName = (n => n[0].toUpperCase() + n.slice(1))(m0.toLocaleDateString('pt-BR', { month: 'long' })) + ' ' + m0.getFullYear();
   const cal = [...Array(lead).fill('<span></span>'), ...Array.from({ length: dim }, (_, i) => { const d = new Date(today.getFullYear(), today.getMonth(), i + 1, 12); const k = key(d), on = !!days[k];
     const prev = on && days[key(add(d, -1))] && d.getDay() !== 1, next = on && days[key(add(d, 1))] && d.getDay() !== 0;
-    return `<span class="${on ? 'on' : ''}${on && !prev ? ' st' : ''}${on && !next ? ' en' : ''}${k === key(today) ? ' td' : ''}">${i + 1}</span>`; })].join('');
+    const xc = !on && sinfo.protectedDays.has(k) ? ' pt' : !on && inVacation(k, s) ? ' vc' : '';
+    return `<span class="${on ? 'on' : ''}${on && !prev ? ' st' : ''}${on && !next ? ' en' : ''}${k === key(today) ? ' td' : ''}${xc}">${i + 1}</span>`; })].join('');
   const row = (ic, c, title, sub, pct, val, color) => `<div class="pg-row"><span class="ic ${c}">${ic}</span><span class="grow"><b class="one-line">${title}</b><span class="pg-track"><i style="width:${Math.max(3, Math.min(100, pct))}%;background:${color}"></i></span><small class="one-line">${sub}</small></span><b class="pg-val">${val}</b></div>`;
   const part = f => { const l = its.filter(f); return [l.filter(x => x.learned).length, l.length]; };
   const [zl, zt] = part(it => it.lang === 'zh' && it.link === 'ouvir'), [el, et] = part(it => it.lang === 'en' && it.type === 'word'), [vl, vt] = part(it => it.type === 'verb'), [wl, wt] = part(it => it.link === 'escrever');
@@ -828,16 +1004,21 @@ function progressDash(s) {
     <div class="pg-head"><h1 class="one-line">Progresso</h1><p>Semana de ${week[0].getDate()}/${week[0].getMonth() + 1} a ${week[6].getDate()}/${week[6].getMonth() + 1}</p></div>
     <section class="card pg-streak">
       <div class="pg-big"><b>${stk}</b><span>${stk === 1 ? 'dia seguido' : 'dias seguidos'}</span><small>recorde: ${best}</small></div>
-      <div class="pg-week">${week.map((d, i) => { const on = !!days[key(d)], td = key(d) === key(today); return `<div class="${on ? 'on' : ''}${td ? ' td' : ''}"><span>${on ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>' : td ? d.getDate() : ''}</span>${wd[i]}</div>`; }).join('')}</div>
+      <div class="pg-week">${week.map((d, i) => { const k = key(d), on = !!days[k], td = k === key(today), pt = !on && sinfo.protectedDays.has(k), vc = !on && !pt && inVacation(k, s); return `<div class="${on ? 'on' : ''}${td ? ' td' : ''}${pt ? ' pt' : ''}${vc ? ' vc' : ''}"><span>${on ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>' : pt ? RI.shield : vc ? RI.sun : td ? d.getDate() : ''}</span>${wd[i]}</div>`; }).join('')}</div>
+      ${rotActions(s)}
     </section>
     <div class="pg-kpis">
       <div class="card pg-k"><small>Nesta semana</small><b>${wMin >= 60 ? `${Math.floor(wMin / 60)}h ${wMin % 60}` : wMin + ' min'}</b><em class="${wMin >= pMin ? 'up' : 'down'}">${wMin >= pMin ? '+' : '−'}${Math.abs(wMin - pMin)} min</em></div>
       <div class="card pg-k"><small>Aprendidos</small><b>${learned}</b><em class="up">+${learnedWeek} na semana</em></div>
       <div class="card pg-k"><small>Acertos</small><b>${acc == null ? '—' : acc + '%'}</b><em class="${acc == null ? '' : acc >= 60 ? 'up' : 'down'}">${acc == null ? 'ainda pouco' : acc >= 60 && acc <= 85 ? 'na medida' : acc > 85 ? 'fácil demais' : 'difícil'}</em></div>
     </div>
+    ${goalCard(s)}
+    ${skillsCard(s, langOfDay())}
     <section class="card pg-card"><div class="pg-ch"><b>Minutos por dia</b><span class="pg-lg"><i class="zh"></i>mandarim <i class="en"></i>inglês</span></div><div class="pg-bars">${bars}</div></section>
     <section class="card pg-card"><div class="pg-ch"><b>${monthName}</b><small>${Object.keys(days).filter(k => k.startsWith(key(m0).slice(0, 7))).length} dias de treino</small></div>
-      <div class="pg-cal">${['s', 't', 'q', 'q', 's', 's', 'd'].map(x => `<em>${x}</em>`).join('')}${cal}</div></section>
+      <div class="pg-cal">${['s', 't', 'q', 'q', 's', 's', 'd'].map(x => `<em>${x}</em>`).join('')}${cal}</div>
+      <div class="pg-calleg"><span><i class="on"></i>estudou</span><span><i class="pt"></i>proteção</span><span><i class="vc"></i>férias</span></div></section>
+    ${forecastCard(s)}
     <section class="card pg-card"><div class="pg-ch"><b>Cada parte</b><small>aprendido = lembrou sozinha em 3 dias</small></div>
       ${row('<span style="font-family:var(--hanzi)">文</span>', 't-rose', 'Mandarim · HSK 1', `${s.zhNext} de ${HSK1.length} palavras vistas · ${zl} aprendidas`, 100 * s.zhNext / HSK1.length, Math.round(100 * s.zhNext / HSK1.length) + '%', 'var(--rose-c)')}
       ${row(ICON.brush, 't-mint', 'Escrita', `${wl} de memória · ${wt - wl} em treino`, wt ? 100 * wl / wt : 0, wl, 'var(--sage-c)')}
@@ -845,7 +1026,8 @@ function progressDash(s) {
       ${row(ICON.chat, 't-butter', 'Verbos e gramática', `${vl} aprendidos · ${vt - vl} em treino`, vt ? 100 * vl / vt : 0, vl, 'var(--sun-c)')}
       ${row(ICON.wave, 't-peach', 'Tons', `melhor nota na Área do tom`, s.toneBest || 0, (s.toneBest || 0) + '%', 'var(--peach-c)')}
     </section>
-    <section class="card pg-card"><div class="pg-ch"><b>Memória</b><small>como você lembra hoje</small></div>${memBar('zh')}${memBar('en')}</section>`;
+    <section class="card pg-card"><div class="pg-ch"><b>Memória</b><small>como você lembra hoje</small></div>${memBar('zh')}${memBar('en')}</section>
+    ${whyCard(s)}`;
 }
 function viewProgress(main) {
   const s = load();
@@ -969,6 +1151,7 @@ function viewProgress(main) {
     if (!confirm('Restaurar substitui o progresso atual deste aparelho. Continuar?')) return;
     try { await importBackup(f); toast('Backup restaurado'); render(); } catch (err) { toast(err.message || 'Não deu para ler este arquivo.'); }
   };
+  wireRot(main);
 }
 
 
@@ -1556,7 +1739,7 @@ function saveTime(force) {
   if (!S) return;
   const e = elapsed();
   if (!force && (e < 60 || e - S.saved < 15)) return;
-  if (e > S.saved) { finishDay(S.lang, e - S.saved); S.saved = e; }
+  if (e > S.saved) { finishDay(S.lang, e - S.saved, skillOf((S.steps[S.i] || {}).kind)); S.saved = e; }
 }
 function tick() {
   const e = elapsed();
@@ -3498,7 +3681,8 @@ function themeNow() {
   let t = load().theme, changed = false;
   if (!t || t.v !== 2) { t = { v: 2, i: 0, days: [] }; changed = true; } // 4.2.0: todos voltam para a primeira semana
   const last = t.days[t.days.length - 1];
-  if (last && last !== today && last !== yest) { t = { ...t, days: [] }; changed = true; }
+  const gapOk = k => { let d = addDaysKey(k, 1); while (d < today) { if (!inVacation(d)) return false; d = addDaysKey(d, 1); } return true; }; // férias não quebram o tema
+  if (last && last !== today && last !== yest && !gapOk(last)) { t = { ...t, days: [] }; changed = true; }
   else if (t.days.length >= 7 && last !== today) { t = { v: 2, i: (t.i + 1) % THEMES.length, days: [] }; changed = true; }
   if (changed) { const nt = t; update(s => { s.theme = nt; }); }
   const lastNow = t.days[t.days.length - 1];
@@ -4226,3 +4410,4 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded && !S) { reloaded = true; location.reload(); } });
 }
+

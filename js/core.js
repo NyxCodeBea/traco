@@ -150,23 +150,63 @@ export function markNew(lang, n = 1) {
 }
 export function newToday(lang) { const l = load().newLog[dayKey()]; return l ? l[lang] : 0; }
 
-export function finishDay(lang, seconds) {
+// habilidade de cada parte do treino (para o plano da semana)
+export const SKILLS = ['escuta', 'fala', 'leitura', 'escrita', 'vocab', 'gramatica'];
+export const SKILL_NAME = { escuta: 'Escuta', fala: 'Fala', leitura: 'Leitura', escrita: 'Escrita', vocab: 'Vocabulário', gramatica: 'Gramática' };
+const KIND_SKILL = { listen: 'escuta', ear: 'escuta', themeListen: 'escuta', tones: 'escuta', phrases: 'escuta',
+  speak: 'fala', chat: 'fala', mono: 'fala', speakmin: 'fala', shadow: 'fala', toneSpeak: 'fala', sons: 'fala', handsfree: 'fala',
+  read: 'leitura', themeMark: 'leitura',
+  write: 'escrita', caderno: 'escrita', folha: 'escrita', diary: 'escrita', chattext: 'escrita',
+  drill: 'gramatica', mverbo: 'gramatica', build: 'gramatica', mistakes: 'gramatica' };
+export function skillOf(kind) { return KIND_SKILL[kind] || 'vocab'; }
+export function finishDay(lang, seconds, skill) {
   update(s => {
     const k = dayKey();
     const prev = s.days[k] || { secs: 0, langs: [] };
     prev.secs += seconds;
     if (!prev.langs.includes(lang)) prev.langs.push(lang);
+    if (skill) { prev.sk = prev.sk || {}; const l = prev.sk[lang] = prev.sk[lang] || {}; l[skill] = (l[skill] || 0) + seconds; }
     s.days[k] = prev;
   });
 }
-export function streak() {
-  const s = load();
-  let n = 0;
-  const d = new Date();
-  if (!s.days[dayKey(d)]) d.setDate(d.getDate() - 1);
-  while (s.days[dayKey(d)]) { n++; d.setDate(d.getDate() - 1); }
-  return n;
+// estudo feito fora do app (aula, vídeo, livro): conta no dia, nas horas e na habilidade
+export function logOutside({ lang, skill, min, what, day }) {
+  update(s => {
+    const k = day || dayKey(), secs = Math.round(min * 60);
+    const prev = s.days[k] || { secs: 0, langs: [] };
+    prev.secs += secs;
+    if (!prev.langs.includes(lang)) prev.langs.push(lang);
+    prev.sk = prev.sk || {}; const l = prev.sk[lang] = prev.sk[lang] || {}; l[skill] = (l[skill] || 0) + secs;
+    prev.ext = [...(prev.ext || []), { lang, skill, min, what: what || '', at: new Date().toISOString() }];
+    s.days[k] = prev;
+  });
 }
+// férias: dias que não quebram a sequência nem o tema da semana
+export function inVacation(k, s = load()) { return (s.vacations || []).some(v => k >= v.from && k <= v.to); }
+export function activeVacation(s = load()) { const k = dayKey(); return (s.vacations || []).find(v => v.to >= k) || null; }
+export const PROTECT_PER_MONTH = 2;
+// sequência com proteções (2 por mês, usadas sozinhas num dia parado) e férias
+export function streakInfo(s = load()) {
+  const days = s.days || {}, keys = Object.keys(days).sort();
+  const today = dayKey(), used = {}, protectedDays = new Set();
+  let run = 0, best = 0;
+  if (keys.length) {
+    const d = new Date(keys[0] + 'T12:00');
+    for (let g = 0; g < 4000; g++) {
+      const k = dayKey(d);
+      if (k > today) break;
+      if (days[k]) { run++; best = Math.max(best, run); }
+      else if (k === today) { /* hoje ainda dá tempo */ }
+      else if (inVacation(k, s)) { /* férias seguram */ }
+      else if (run > 0 && (used[k.slice(0, 7)] || 0) < PROTECT_PER_MONTH) { used[k.slice(0, 7)] = (used[k.slice(0, 7)] || 0) + 1; protectedDays.add(k); }
+      else run = 0;
+      d.setDate(d.getDate() + 1);
+    }
+  }
+  best = Math.max(best, s.bestStreak || 0);
+  return { streak: run, best, protectedDays, protectLeft: PROTECT_PER_MONTH - (used[today.slice(0, 7)] || 0) };
+}
+export function streak() { return streakInfo().streak; }
 
 // ---------- voz ----------
 // Com a chave do Gemini: áudio de verdade (voz do Gemini), guardado no aparelho e tocado

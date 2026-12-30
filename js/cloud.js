@@ -182,7 +182,16 @@ export function merge(a, b) {
     o.caderno = cc;
   }
   o.days = { ...b.days };
-  for (const k in a.days) { const x = a.days[k], y = o.days[k]; o.days[k] = y ? { secs: maxNum(x.secs, y.secs), langs: [...new Set([...(x.langs || []), ...(y.langs || [])])] } : x; }
+  for (const k in a.days) { const x = a.days[k], y = o.days[k]; if (!y) { o.days[k] = x; continue; }
+    const d = { secs: maxNum(x.secs, y.secs), langs: [...new Set([...(x.langs || []), ...(y.langs || [])])] };
+    if (x.sk || y.sk) { d.sk = {}; for (const l of new Set([...Object.keys(x.sk || {}), ...Object.keys(y.sk || {})])) d.sk[l] = mergeObjMax((x.sk || {})[l] || {}, (y.sk || {})[l] || {}); }
+    if (x.ext || y.ext) { const m = new Map(); [...(y.ext || []), ...(x.ext || [])].forEach(e => m.set(e.at, e)); d.ext = [...m.values()]; }
+    o.days[k] = d; }
+  // rotina: férias (junta pela data em que foram marcadas), porquê, plano e meta do mês (fica o mais recente)
+  { const m = new Map(); [...(b.vacations || []), ...(a.vacations || [])].forEach(v => m.set(v.at, v)); o.vacations = [...m.values()].sort((x, y) => x.from.localeCompare(y.from)); }
+  for (const k of ['why', 'plan']) { const x = a[k] || {}, y = b[k] || {}; o[k] = { ...y }; for (const l in x) o[k][l] = !y[l] || String(x[l].at || '') >= String(y[l].at || '') ? x[l] : y[l]; }
+  o.monthGoal = { ...(b.monthGoal || {}), ...(a.monthGoal || {}) };
+  o.bestStreak = maxNum(a.bestStreak, b.bestStreak);
   o.newLog = { ...b.newLog };
   for (const k in a.newLog) o.newLog[k] = mergeObjMax(a.newLog[k], o.newLog[k]);
   o.diary = { ...b.diary };

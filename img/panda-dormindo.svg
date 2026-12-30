@@ -1,47 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220">
-  <g stroke="#2A2B33" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
-    <!-- sombra no chão -->
-    <ellipse cx="110" cy="206" rx="58" ry="7" fill="#2A2B33" opacity=".12" stroke="none"/>
-    <!-- pés -->
-    <ellipse cx="78" cy="196" rx="20" ry="13" fill="#3B3346"/>
-    <ellipse cx="142" cy="196" rx="20" ry="13" fill="#3B3346"/>
-    <ellipse cx="78" cy="197" rx="8" ry="5.5" fill="#F7A8C9" stroke="none"/>
-    <ellipse cx="142" cy="197" rx="8" ry="5.5" fill="#F7A8C9" stroke="none"/>
-    <!-- corpo -->
-    <path d="M58 150c0-26 23-40 52-40s52 14 52 40v18c0 20-23 32-52 32s-52-12-52-32z" fill="#fff"/>
-    <!-- barriguinha -->
-    <ellipse cx="110" cy="166" rx="26" ry="20" fill="#FFF4F8" stroke="none"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <g stroke="#3A302C" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <!-- almofada -->
+    <path d="M18 168c0-12 12-20 26-20h112c14 0 26 8 26 20s-12 18-26 18H44c-14 0-26-6-26-18z" fill="#A9C79A"/>
+    <path d="M40 150v34M70 148v38M100 148v38M130 148v38M160 150v34M22 164h156M24 176h152" stroke="#8DB07C" stroke-width="1.6"/>
+    <path d="M18 168c0-12 12-20 26-20h112c14 0 26 8 26 20s-12 18-26 18H44c-14 0-26-6-26-18z" fill="none"/>
+    <!-- corpo deitado -->
+    <path d="M70 156c0-22 20-38 50-38s46 14 46 32c0 10-6 14-16 14H86c-10 0-16-2-16-8z" fill="#FFFDF8"/>
+    <path d="M128 120c10 0 22 4 30 12 4 6 2 12-4 14-8-8-18-12-28-12z" fill="#2E2828"/>
+    <ellipse cx="160" cy="158" rx="14" ry="9" fill="#2E2828"/>
     <!-- orelhas -->
-    <circle cx="50" cy="46" r="22" fill="#3B3346"/>
-    <circle cx="170" cy="46" r="22" fill="#3B3346"/>
-    <circle cx="50" cy="48" r="9" fill="#F7A8C9" stroke="none"/>
-    <circle cx="170" cy="48" r="9" fill="#F7A8C9" stroke="none"/>
+    <circle cx="42" cy="104" r="13" fill="#2E2828"/>
+    <circle cx="104" cy="100" r="13" fill="#2E2828"/>
     <!-- cabeça -->
-    <ellipse cx="110" cy="88" rx="74" ry="62" fill="#fff"/>
-    <!-- manchas dos olhos -->
-    <path d="M60 92c0-16 12-26 26-24 12 2 16 12 12 26-4 14-16 22-28 18-7-2-10-10-10-20z" fill="#3B3346" stroke="none"/>
-    <path d="M160 92c0-16-12-26-26-24-12 2-16 12-12 26 4 14 16 22 28 18 7-2 10-10 10-20z" fill="#3B3346" stroke="none"/>
-    <!-- olhos fechados -->
-    <path d="M74 92q8 7 16 0" fill="none" stroke="#fff" stroke-width="3.5"/>
-    <path d="M130 92q8 7 16 0" fill="none" stroke="#fff" stroke-width="3.5"/>
-    <!-- focinho e boca -->
-    <path d="M103 108c0-3 3-4 7-4s7 1 7 4-4 6-7 6-7-3-7-6z" fill="#2A2B33" stroke="none"/>
-    <path d="M104 119q6 4 12 0" fill="none" stroke-width="3"/>
-    <!-- bochechas -->
-    <ellipse cx="64" cy="114" rx="11" ry="7" fill="#F7A8C9" stroke="none" opacity=".9"/>
-    <ellipse cx="156" cy="114" rx="11" ry="7" fill="#F7A8C9" stroke="none" opacity=".9"/>
-    <!-- pincel (o traço) -->
-    <path d="M166 156l30-44" stroke="#2A2B33" stroke-width="11"/>
-    <path d="M166 156l30-44" stroke="#E9B44C" stroke-width="5"/>
-    <path d="M196 112c3-8 10-14 15-13 0 6-4 14-11 17z" fill="#EE8FC2"/>
-    <!-- braços -->
-    <path d="M66 140c-14 2-20 14-14 24 6 8 18 6 24-2" fill="#3B3346"/>
-    <path d="M152 142c8-8 22-6 26 4 3 9-6 16-16 14-6-1-10-5-10-10" fill="#3B3346"/>
-    <!-- florzinha -->
-    <g transform="translate(160 30)" stroke-width="2.5">
-      <circle cx="0" cy="-8" r="7" fill="#F9C74F"/><circle cx="8" cy="-1" r="7" fill="#F9C74F"/><circle cx="4" cy="8" r="7" fill="#F9C74F"/><circle cx="-6" cy="7" r="7" fill="#F9C74F"/><circle cx="-8" cy="-3" r="7" fill="#F9C74F"/><circle cx="0" cy="0" r="4.5" fill="#EA6A45"/>
-    </g>
-    <text x="186" y="34" font-family="Poppins, sans-serif" font-weight="700" font-size="20" fill="#B9A6EE" stroke="none">z</text>
-    <text x="200" y="18" font-family="Poppins, sans-serif" font-weight="700" font-size="14" fill="#CDBEF5" stroke="none">z</text>
+    <path d="M24 138c0-24 20-40 48-40s48 16 48 40c0 18-20 28-48 28s-48-10-48-28z" fill="#FFFDF8"/>
+    <!-- manchas e olhos fechados -->
+    <path d="M51 126c7-2 12 5 10 13-2 8-8 13-14 11-5-2-5-8-3-14 1-6 3-9 7-10z" fill="#2E2828" stroke="none"/>
+    <path d="M95 126c-7-2-12 5-10 13 2 8 8 13 14 11 5-2 5-8 3-14-1-6-3-9-7-10z" fill="#2E2828" stroke="none"/>
+    <path d="M48 139q4 3 8 0M90 139q4 3 8 0" stroke="#fff" stroke-width="2.2" fill="none"/>
+    <ellipse cx="73" cy="148" rx="4" ry="3" fill="#2E2828" stroke="none"/>
+    <path d="M70 154q3 2 6 0" fill="none" stroke-width="1.8"/>
+    <ellipse cx="42" cy="152" rx="8" ry="4.5" fill="#F4B0B4" stroke="none" opacity=".85"/>
+    <ellipse cx="104" cy="152" rx="8" ry="4.5" fill="#F4B0B4" stroke="none" opacity=".85"/>
+    <!-- patinha -->
+    <ellipse cx="112" cy="164" rx="12" ry="8" fill="#2E2828"/>
   </g>
+  <g fill="#D9CCF5" font-family="Poppins, sans-serif" font-weight="700"><text x="118" y="84" font-size="18">z</text><text x="134" y="68" font-size="14">z</text><text x="148" y="54" font-size="11">z</text></g>
 </svg>

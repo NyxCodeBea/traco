@@ -1191,3 +1191,5 @@ h1 { font-size: 24px; }
 .sc-cta { justify-self: stretch; justify-content: center; height: 48px; }
 .dash-av img { width: 52px; margin-top: 4px; }
 .lock-mark { width: 160px; }
+.sc-panda { width: 176px; bottom: -4px; }
+.sc-noite .sc-panda { width: 236px; bottom: -20px; }

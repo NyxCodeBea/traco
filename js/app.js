@@ -28,7 +28,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '4.8.0';
+const APP_VERSION = '4.8.1';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -562,7 +562,7 @@ function zhCharsTab(sub) {
     <h2 class="section-title">Caderno de escrita</h2>
     <p class="muted small" style="margin:-4px 0 10px">Como um caderno de caligrafia: primeiro você cobre o contorno, ele vai sumindo, e no fim escreve sozinha.</p>
     <div class="cad-shelf">${learned.length ? [...new Set(learned.flatMap(w => [...w[0]]))].reverse().map(ch => { const c = (s.caderno || {})[ch] || {}, cur = (c.cells || []).length; return `<button class="cad-chip${c.sheets > 0 && !cur ? ' full' : ''}" data-cad="${esc(ch)}"><span class="hz">${esc(ch)}</span><span class="cad-n">${cur ? cur + '/' + CAD_CELLS : c.sheets > 0 ? '✓ ' + c.sheets : '0/' + CAD_CELLS}</span></button>`; }).join('') : '<p class="muted small">Aprenda a primeira palavra para abrir o caderno.</p>'}</div>
-    <button class="btn soft" id="folhago" style="margin-top:10px">Folha quadriculada: escrever livre</button>
+    <button class="btn soft" id="folhago" style="margin-top:10px">Quadrículas: escrever livre</button>
     <h2 class="section-title">Para escrever de novo</h2>
     <div class="list">${learned.length ? learned.map(([hz, py, pt], i) => `<button class="row" data-w="${i}"><span class="hz">${esc(hz)}</span><span class="grow"><span class="py">${esc(py)}</span><div class="sub">${esc(pt)}</div></span><span class="chev">${ICON.chev}</span></button>`).reverse().join('') : '<div class="empty"><b>Nenhuma palavra ainda</b>Comece pela primeira: 你, você.</div>'}</div>`;
   $('#learn', sub).onclick = () => {
@@ -1961,7 +1961,7 @@ function stepFolha(body, step) {
   const page = () => {
     if (i >= chars.length) return done();
     const ch = chars[i], w = HSK1.find(x => x[0].includes(ch)) || [ch, '', ''];
-    body.innerHTML = `<div class="s-kicker">Folha quadriculada · ${i + 1} de ${chars.length}</div><h2 class="one-line">Escreva ${esc(w[0] === ch ? w[2] : 'o caractere de ' + w[2])}</h2>
+    body.innerHTML = `<div class="s-kicker">Quadrículas · ${i + 1} de ${chars.length}</div><h2 class="one-line">Escreva ${esc(w[0] === ch ? w[2] : 'o caractere de ' + w[2])}</h2>
       <p class="muted small">Sem contorno e sem ajuda, como no papel. Faça o caractere caber no quadrado: nem pequeno, nem saindo.</p>
       <div class="folha-cell"><svg class="guides" viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="50" y1="0" x2="50" y2="100"/><line x1="0" y1="50" x2="100" y2="50"/><line x1="0" y1="0" x2="100" y2="100"/><line x1="100" y1="0" x2="0" y2="100"/></svg><div class="folha-model" id="fmodel"></div><canvas id="fcv"></canvas></div>
       <div id="ffb" aria-live="polite"></div>
@@ -2000,7 +2000,7 @@ function stepFolha(body, step) {
   const done = () => {
     const ok = results.filter(Boolean).length;
     update(s => { s.folhas = (s.folhas || 0) + 1; s.written = (s.written || 0) + chars.length; });
-    body.innerHTML = `<div class="s-kicker">Folha quadriculada</div><h2 class="one-line">${ok} de ${chars.length} couberam no quadrado</h2>
+    body.innerHTML = `<div class="s-kicker">Quadrículas</div><h2 class="one-line">${ok} de ${chars.length} couberam no quadrado</h2>
       <p class="muted">${ok === chars.length ? 'Proporção ótima. Sua letra está ficando firme!' : 'Treine de novo amanhã: caber no quadrado é o que deixa a letra bonita.'}</p>
       <div class="s-actions"><button class="btn lang" id="nx">Concluir</button></div>`;
     $('#nx').onclick = () => next();

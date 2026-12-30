@@ -28,7 +28,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '4.12.1';
+const APP_VERSION = '4.13.0';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -203,6 +203,14 @@ const CHEERS = [
   'Seu eu de dezembro vai agradecer ♡',
   'Devagar também é caminho ♡',
 ];
+// luz ambiente: a cena da home acompanha a hora (manhã, tarde, noite)
+function lightNow() { try { const t = sessionStorage.getItem('traco.lightTest'); if (t) return t; } catch {} const h = new Date().getHours(); return h >= 5 && h < 12 ? 'manha' : h >= 12 && h < 18 ? 'tarde' : 'noite'; }
+function todayLabel() { const d = new Date(); const w = d.toLocaleDateString('pt-BR', { weekday: 'long' }).replace('-feira', ''); const t = `${w}, ${d.getDate()} de ${d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '')}`; return t[0].toUpperCase() + t.slice(1); }
+function skyArt(t) {
+  if (t === 'noite') return '<svg class="sc-art" viewBox="0 0 340 150" aria-hidden="true"><circle cx="290" cy="38" r="20" fill="#FFF1C9" stroke="#2A2B33" stroke-width="2"/><circle cx="300" cy="32" r="17" fill="#2E3A66"/><g fill="#FFF1C9" stroke="#2A2B33" stroke-width="1.2"><path d="M40 30l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/><path d="M96 70l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/><path d="M250 92l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></g><g fill="#FFF1C9"><circle cx="70" cy="110" r="2"/><circle cx="150" cy="24" r="2"/><circle cx="210" cy="56" r="1.6"/><circle cx="320" cy="110" r="2"/><circle cx="20" cy="80" r="1.6"/></g></svg>';
+  if (t === 'manha') return '<svg class="sc-art" viewBox="0 0 340 150" aria-hidden="true"><circle cx="290" cy="40" r="22" fill="#F7C548" stroke="#2A2B33" stroke-width="2"/><g stroke="#2A2B33" stroke-width="2" stroke-linecap="round"><path d="M290 6v6M290 68v6M256 40h6M318 40h6M266 16l4 4M310 60l4 4M266 64l4-4M310 20l4-4"/></g><path d="M30 60a14 14 0 0 1 26-6 11 11 0 0 1 16 10H30z" fill="#fff" stroke="#2A2B33" stroke-width="2" stroke-linejoin="round"/><path d="M270 120a10 10 0 0 1 18-4 8 8 0 0 1 11 7h-29z" fill="#fff" stroke="#2A2B33" stroke-width="2" stroke-linejoin="round"/></svg>';
+  return '<svg class="sc-art" viewBox="0 0 340 150" aria-hidden="true"><circle cx="296" cy="36" r="18" fill="#F7C548" stroke="#2A2B33" stroke-width="2"/><path d="M262 54a16 16 0 0 1 30-7 12 12 0 0 1 18 11h-48z" fill="#fff" stroke="#2A2B33" stroke-width="2" stroke-linejoin="round"/><path d="M24 44a12 12 0 0 1 22-5 9 9 0 0 1 13 8H24z" fill="#fff" stroke="#2A2B33" stroke-width="2" stroke-linejoin="round"/><path d="M40 120a9 9 0 0 1 16-4 7 7 0 0 1 10 6h-26z" fill="#fff" stroke="#2A2B33" stroke-width="2" stroke-linejoin="round"/></svg>';
+}
 function viewToday(main) {
   const lang = langOfDay();
   const today = new Date();
@@ -239,7 +247,7 @@ function viewToday(main) {
     const isToday = dayKey(d) === dayKey(today);
     const cls = rec ? (rec.langs.length === 1 ? rec.langs[0] : langOfDay(d)) : '';
     const k = dayKey(d), pt = !rec && sinfo.protectedDays.has(k), vc = !rec && !pt && inVacation(k, s);
-    week.push(`<div class="sk-d${rec ? ' on ' + cls : ''}${isToday ? ' today' : ''}${pt ? ' pt' : ''}${vc ? ' vc' : ''}"><span>${rec ? '<svg viewBox="0 0 24 24" width="14" height="14"><path d="M5.5 12.5l4 4L18.5 8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>' : pt ? RI.shield : vc ? RI.sun : isToday ? d.getDate() : ''}</span>${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][d.getDay()]}</div>`);
+    week.push(`<div class="sk-d${rec ? ' on ' + cls : ''}${isToday ? ' today' : ''}${pt ? ' pt' : ''}${vc ? ' vc' : ''}"><span>${rec ? '<svg viewBox="0 0 24 24" width="14" height="14"><path d="M5.5 12.5l4 4L18.5 8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>' : pt ? RI.shield : vc ? RI.sun : ''}</span>${['D', 'S', 'T', 'Q', 'Q', 'S', 'S'][d.getDay()]}</div>`);
   }
   const cheer = CHEERS[dayNumberLocal(today) % CHEERS.length];
   // pendências do dia (o sininho leva até elas)
@@ -252,20 +260,23 @@ function viewToday(main) {
     !why ? `<button class="hard-card" data-rot="porque" data-lang="${lang}"><span class="ic t-rose">${RI.heart}</span><span style="min-width:0"><b class="one-line">Escreva o seu porquê</b><span class="muted small one-line">3 perguntas, 5 minutos: por que ${LANG_NAME[lang]}?</span></span><span class="go">${ICON.arrow}</span></button>` : ''].filter(Boolean);
   const alerts = extras.filter(x => !/Vídeos liberam/.test(x)).length;
   main.innerHTML = `
-    <header class="dash-head">
-      <span class="dash-av"><img src="img/panda.svg" alt=""></span>
-      <span class="dash-hi"><b class="one-line">Oi, <span class="hl">${esc(myName())}</span>!</b><small class="one-line">${doneToday ? 'Treino de hoje feito. Que orgulho!' : 'Pronta para aprender algo novo?'}</small></span>
+    <header class="hz-top">
+      <span class="hz-hi"><b class="one-line">Oi, <span class="hl">${esc(myName())}</span></b><small class="one-line" id="lightTest">${todayLabel()}</small></span>
       <button class="dash-bell" id="bell" aria-label="Avisos de hoje">${BELL}${alerts ? `<i>${alerts}</i>` : ''}</button>
     </header>
-    <section class="streak-card">
-      <div class="sk-top"><b class="one-line">${st > 0 ? `Você está há ${st} ${st === 1 ? 'dia seguido' : 'dias seguidos'}!` : 'Comece a sua sequência hoje!'}</b><span class="sk-star">${BI.flame}</span></div>
-      <div class="sk-week" aria-label="Esta semana">${week.join('')}</div>
-    </section>
-    <button class="hero-card" id="start" data-day="${lang}">
-      <span class="hero-txt"><small>${doneToday ? 'Quer treinar de novo?' : 'Treino de hoje'}</small><b class="one-line">${lang === 'zh' ? 'Mandarim' : 'Inglês'}</b><span>5 minutos${due ? ` · ${due} ${due === 1 ? 'cartão' : 'cartões'} para revisar` : ''}</span></span>
-      <span class="hero-go">${ICON.arrow}</span>
-      <img src="img/panda.svg" alt="" class="hero-pic">
+    <button class="scene sc-${lightNow()}" id="start" data-day="${lang}">
+      <span class="sc-sky">${skyArt(lightNow())}<img src="img/${lightNow() === 'noite' ? 'panda' : 'panda-acordada'}.svg" alt="" class="sc-panda"></span>
+      <span class="sc-info">
+        <small class="sc-tag">${doneToday ? 'Treino feito · quer de novo?' : 'Treino de hoje'}</small>
+        <b class="sc-lang one-line">${lang === 'zh' ? 'Mandarim' : 'Inglês'}</b>
+        <span class="sc-sub one-line">5 minutos${due ? ` · ${due} ${due === 1 ? 'cartão' : 'cartões'} para revisar` : ''}</span>
+        <span class="sc-cta">${doneToday ? 'Treinar de novo' : 'Começar'}${ICON.arrow}</span>
+      </span>
     </button>
+    <section class="sk-strip" aria-label="Sequência desta semana">
+      <span class="sk-n">${BI.flame}<b>${st}</b><small>${st === 1 ? 'dia seguido' : 'dias seguidos'}</small></span>
+      <div class="sk-week">${week.join('')}</div>
+    </section>
     ${vac ? `<button class="rot-banner" data-rot="ferias"><span class="ic t-butter">${RI.sun}</span><span class="grow"><b class="one-line">Você está de férias até ${fmtDayBR(vac.to)}</b><small class="one-line">A sequência e o tema ficam guardados</small></span></button>` : ''}
     ${why ? `<button class="rot-quote" data-rot="porque" data-lang="${lang}"><span class="ic t-rose">${RI.heart}</span><span class="grow"><small>Lembre por que você começou</small><span class="rq-t">${esc(why)}</span></span></button>` : ''}
     <div class="pill-row"><button class="pill" id="swap" aria-label="Hoje prefiro ${LANG_NAME[other]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5"/></svg>${LANG_CAP[other]}</button><button class="pill" id="light">${TI.head}Dia corrido</button><button class="pill" id="badday">${TI.cloud}Dia ruim</button></div>
@@ -289,7 +300,7 @@ function viewToday(main) {
     const el = document.createElement('div'); el.className = 'soundsheet';
     el.innerHTML = `<div class="soundsheet-in"><div class="snd-top"><b class="one-line">Para você agora</b><button class="close-x" aria-label="Fechar">×</button></div>
       ${items.length ? `<div class="bell-list">${items.map((x, i) => { const t = (x.querySelector('b') || x).textContent.trim(), sub = (x.querySelector('.small, small, .sub') || {}).textContent || ''; return `<button class="bell-it" data-i="${i}"><span class="grow"><b class="one-line">${esc(t)}</b><small class="one-line">${esc(sub.trim())}</small></span><span class="bell-go">›</span></button>`; }).join('')}</div>`
-        : '<p class="muted" style="margin:6px 0 4px">Nada pendente agora. Tudo em dia!</p>'}</div>`;
+        : '<p class="muted" style="margin:8px 0 4px">Nada pendente agora. Tudo em dia!</p>'}</div>`;
     document.body.appendChild(el);
     const close = () => el.remove();
     $('.close-x', el).onclick = close; el.onclick = e => { if (e.target === el) close(); };
@@ -298,6 +309,7 @@ function viewToday(main) {
   const cw = $('#contWord', main); if (cw) cw.onclick = e => { if (e.target.closest('#wsay')) return; if (lang === 'zh') { const cs = cadNext(); if (cs.length) startSession('caderno', { chars: cs }); } else location.hash = '#/ingles'; };
   prefetchAudio(lang === 'zh' ? [[wordOfDay()[0], 'zh']] : [[pickLeastSeen(shadowPool(), 'shadowSeen', 1)[0][0], 'en']]);
   $('#start', main).onclick = () => startSession('daily');
+  { let taps = 0, tt = 0; const lt = $('#lightTest', main); if (lt) lt.onclick = () => { clearTimeout(tt); tt = setTimeout(() => taps = 0, 1500); if (++taps >= 5) { taps = 0; const order = ['manha', 'tarde', 'noite'], nx = order[(order.indexOf(lightNow()) + 1) % 3]; try { sessionStorage.setItem('traco.lightTest', nx); } catch {} toast({ manha: 'Teste: manhã', tarde: 'Teste: tarde', noite: 'Teste: noite' }[nx]); render(); } }; }
   wireRot(main);
   $$('[data-test]', main).forEach(b => b.onclick = () => startSession('test', { lang: b.dataset.test }));
   const ta = $('#toneArea', main); if (ta) ta.onclick = () => startSession('toneSpeak', { draw: true });
@@ -450,7 +462,7 @@ function goalCard(s) {
   const k = dayKey(), mk = k.slice(0, 7), goal = (s.monthGoal || {})[mk];
   const keys = Object.keys(s.days || {}).filter(x => x.startsWith(mk)), mins = keys.reduce((a, x) => a + (s.days[x].secs || 0) / 60, 0);
   const last = new Date(+mk.slice(0, 4), +mk.slice(5, 7), 0).getDate(), left = last - +k.slice(8, 10) + 1;
-  if (!goal) return `<section class="card pg-card rot-goal"><div class="pg-ch"><b class="one-line">Meta de ${monthNameOf(k)}</b></div><p class="muted small" style="margin:0 0 10px">Você já estudou ${fmtMin(mins)} neste mês. Que tal uma meta?</p><button class="btn ghost" data-rot="meta">${RI.target}Definir a meta do mês</button></section>`;
+  if (!goal) return `<section class="card pg-card rot-goal"><div class="pg-ch"><b class="one-line">Meta de ${monthNameOf(k)}</b></div><p class="muted small" style="margin:0 0 8px">Você já estudou ${fmtMin(mins)} neste mês. Que tal uma meta?</p><button class="btn ghost" data-rot="meta">${RI.target}Definir a meta do mês</button></section>`;
   const pct = Math.min(100, Math.round(100 * mins / (goal * 60))), rest = Math.max(0, goal * 60 - mins);
   return `<section class="card pg-card rot-goal"><div class="pg-ch"><b class="one-line">Meta de ${monthNameOf(k)}</b><button class="link-btn" data-rot="meta">mudar</button></div>
     <div class="rg-num"><b>${fmtMin(mins)}</b><span>de ${goal}h</span><em>${pct}%</em></div><span class="pg-track big"><i style="width:${Math.max(3, pct)}%;background:var(--rose-c)"></i></span>
@@ -523,7 +535,7 @@ function homeTiles(lang) {
   const { theme, day, act, doneToday: themeOk } = themeNow();
   const spoke = !!(load().speakLog || {})[dayKey()];
   const tile = (id, color, icon, title, sub, done) => `<button class="tile c-${color}${done ? ' done' : ''}" id="${id}"><span class="tile-ic">${icon}</span><b class="one-line">${title}</b><span class="tile-sub">${sub}</span><span class="tile-go">${done ? '✓' : ICON.arrow}</span></button>`;
-  const t = [tile('tileTheme', 'lav', TI.theme, 'Tema da semana', `Dia ${day + 1}: ${esc(act.title)}`, themeOk)];
+  const t = [tile('tileTheme', 'lav', TI.theme, 'Tema', `Semana, dia ${day + 1}: ${esc(act.title)}`, themeOk)];
   if (lang === 'zh') {
     t.push(tile('cadHome', 'mint', TI.brush, 'Caderno', 'Cubra e escreva sozinha'));
     t.push(tile('toneArea', 'rose', TI.wave, 'Área do tom', 'Veja a voz virar desenho'));
@@ -566,7 +578,7 @@ function viewReview(main) {
       <div class="stat"><span class="ic t-lav">${ICON.cards}</span><b>${due}</b><span>para hoje</span></div>
       <div class="stat"><span class="ic t-rose">${ICON.sparkle}</span><b>${st.total}</b><span>cartões no total</span></div>
     </div>
-    <div style="margin-top:18px">${due
+    <div style="margin-top:16px">${due
       ? `<button class="btn" id="go">Treinar ${due > 15 ? '15 agora' : due === 1 ? '1 cartão' : due + ' cartões'}</button>`
       : `<div class="list"><div class="empty"><b>Nada para revisar agora</b>${next ? `O próximo cartão volta ${relTime(next)}.` : 'Os cartões aparecem aqui depois que você aprende palavras novas.'}</div></div>`}
     </div>
@@ -654,9 +666,9 @@ function enDiaryTab(sub) {
     </div>
     <h2 class="section-title">3. Diário livre</h2>
     <form id="df" class="list" style="padding:16px">
-      <p class="muted small" style="margin-bottom:14px">Quando os passos 1 e 2 ficarem fáceis: três frases curtas sobre o seu dia. Errar faz parte.</p>
+      <p class="muted small" style="margin-bottom:16px">Quando os passos 1 e 2 ficarem fáceis: três frases curtas sobre o seu dia. Errar faz parte.</p>
       ${[0, 1, 2].map(i => `<div class="field"><label for="d${i}">Frase ${i + 1}</label><textarea id="d${i}" rows="2" autocapitalize="sentences">${esc(today[i] || '')}</textarea></div>`).join('')}
-      <div style="display:grid;gap:10px"><button class="btn lang" type="submit">Salvar diário</button>
+      <div style="display:grid;gap:8px"><button class="btn lang" type="submit">Salvar diário</button>
       ${geminiKey() ? '<button class="btn soft" type="button" id="gfix">Corrigir com o Gemini</button>' : ''}
       <button class="btn ghost" type="button" id="copy">Copiar para corrigir no Claude</button>
       ${geminiKey() ? '<button class="btn ghost" type="button" id="wchat">Praticar escrita: conversa por texto</button>' : ''}</div>
@@ -675,15 +687,15 @@ function enDiaryTab(sub) {
     if (!lines.length) return toast('Escreva pelo menos uma frase');
     update(s => { s.diary[dayKey()] = read(); });
     const out = $('#fixout', sub);
-    out.innerHTML = '<p class="muted" style="margin-top:14px">Corrigindo...</p>';
+    out.innerHTML = '<p class="muted" style="margin-top:16px">Corrigindo...</p>';
     try {
       const r = await geminiChat('You correct the English of a Brazilian learner who is learning British English. Use British spelling and vocabulary. Return only JSON: {"items":[{"original":"...","corrected":"...","note":"explicação curtíssima em português, ou vazio se estava certo"}]}. Keep her meaning and voice; fix grammar and make it sound natural.', [{ role: 'user', text: lines.map((l, i) => `${i + 1}. ${l}`).join('\n') }]);
       const its = (r.items || []).filter(it => it.corrected);
       update(s => { s.diaryFix = s.diaryFix || {}; s.diaryFix[dayKey()] = its; for (const it of its) if (!s.customShadow.some(p => p[0] === it.corrected)) s.customShadow.unshift([it.corrected, '']); });
       out.innerHTML = `<div class="fixes">${its.map(it => `<div class="fix">${it.original && it.original.trim() !== it.corrected.trim() ? `<p class="muted small"><s>${esc(it.original)}</s></p>` : ''}<p class="fx-c">${esc(it.corrected)}</p>${it.note ? `<p class="muted small">${esc(it.note)}</p>` : '<p class="muted small">Estava certo.</p>'}</div>`).join('')}</div>
-        <button class="btn lang" type="button" id="drillfix" style="margin-top:14px">Treinar falando a versão certa</button>`;
+        <button class="btn lang" type="button" id="drillfix" style="margin-top:16px">Treinar falando a versão certa</button>`;
       $('#drillfix', sub).onclick = () => startSession('drill', { lang: 'en', title: 'Diário corrigido', items: its.map(it => ({ text: it.corrected, wrong: it.original && it.original.trim() !== it.corrected.trim() ? it.original : '', pt: it.note || '' })) });
-    } catch (e) { out.innerHTML = `<p style="margin-top:14px;color:var(--rose)">${esc(e.message)}</p>`; }
+    } catch (e) { out.innerHTML = `<p style="margin-top:16px;color:var(--rose)">${esc(e.message)}</p>`; }
   };
   $('#copy', sub).onclick = async () => {
     const lines = read().filter(Boolean);
@@ -699,10 +711,10 @@ function enWordsTab(sub) {
   const byLv = l => load().enWords.filter(w => w.level === l).length;
   sub.innerHTML = `
     <h2 class="section-title" style="margin-top:0">Vocabulário por nível</h2>
-    <div class="list" style="padding:16px;margin-bottom:18px">
-      <p class="muted small" style="margin-bottom:10px">Palavras mais usadas de cada nível, com tradução, áudio e exemplo. Você aprende vendo e ouvindo; depois elas voltam nos Flashcards para você lembrar sozinha.</p>
+    <div class="list" style="padding:16px;margin-bottom:16px">
+      <p class="muted small" style="margin-bottom:8px">Palavras mais usadas de cada nível, com tradução, áudio e exemplo. Você aprende vendo e ouvindo; depois elas voltam nos Flashcards para você lembrar sozinha.</p>
       <div class="chips" id="lvl">${['A1', 'A2', 'B1', 'B2', 'C1'].map(l => `<button class="chip" data-l="${l}" aria-pressed="${l === lv}">${l}<small style="opacity:.6;margin-left:4px">${byLv(l) || ''}</small></button>`).join('')}</div>
-      <button class="btn lang" id="vgo" style="margin-top:12px">Aprender ${pace().enVocab} palavras do ${lv}</button><div id="vmsg" class="small" aria-live="polite" style="margin-top:8px"></div>
+      <button class="btn lang" id="vgo" style="margin-top:16px">Aprender ${pace().enVocab} palavras do ${lv}</button><div id="vmsg" class="small" aria-live="polite" style="margin-top:8px"></div>
     </div>
     <h2 class="section-title">Guardar uma palavra sua</h2>
     <form id="wf" class="list" style="padding:16px">
@@ -766,9 +778,9 @@ function zhTonesTab(sub) {
   const s = load();
   const pct = s.toneTotal ? Math.round((s.toneRight / s.toneTotal) * 100) : null;
   sub.innerHTML = `
-    <div class="tone-grid" style="margin-bottom:18px">${[1, 2, 3, 4].map(t => `<button class="tone-btn" data-say="${t}"><svg viewBox="0 0 56 30">${`<path d="${TONE_PATH[t]}"/>`}</svg><b>${TONE_INFO[t].name}</b><span>${TONE_INFO[t].hint}</span></button>`).join('')}</div>
+    <div class="tone-grid" style="margin-bottom:16px">${[1, 2, 3, 4].map(t => `<button class="tone-btn" data-say="${t}"><svg viewBox="0 0 56 30">${`<path d="${TONE_PATH[t]}"/>`}</svg><b>${TONE_INFO[t].name}</b><span>${TONE_INFO[t].hint}</span></button>`).join('')}</div>
     <p class="muted small" style="margin-bottom:16px">Toque num tom para ouvir: mā 👩 mãe, má 🌿 cânhamo, mǎ 🐴 cavalo, mà 😠 bronca. O mesmo som com outra melodia vira outra palavra.</p>
-    <div class="list" style="margin-bottom:14px">
+    <div class="list" style="margin-bottom:16px">
       <button class="row" id="ear"><span class="ic t-mint">${ICON.wave}</span><span class="grow"><span class="title one-line">Treino de ouvido · nível ${earLevel() + 1} de ${EAR_LEVELS.length}</span><div class="sub">${esc(EAR_LEVELS[earLevel()].name)}: começa com tons bem diferentes e vai juntando.</div></span><span style="color:var(--lang)">›</span></button>
       <button class="row" id="marks"><span class="ic t-lav" style="font-family:var(--pinyin);font-weight:800">ǎ</span><span class="grow"><span class="title one-line">Sinais dos tons · nível ${marksLevel() + 1} de 3</span><div class="sub">Reconhecer o tom pelo sinal escrito: ā á ǎ à</div></span><span style="color:var(--lang)">›</span></button>
       <button class="row" id="tspk"><span class="ic t-rose">${ICON.mic}</span><span class="grow"><span class="title one-line">Área do tom</span><div class="sub">Fale e veja a sua voz virar desenho: sobe, desce, curva ou fica reta.${s.toneSpeak ? ` Acertos: ${s.toneSpeak.ok} de ${s.toneSpeak.n}.` : ''}</div></span><span style="color:var(--lang)">›</span></button>
@@ -792,11 +804,11 @@ function zhCharsTab(sub) {
     <button class="btn lang" id="learn" ${s.zhNext >= HSK1.length ? 'disabled' : ''}>${left > 0 ? 'Aprender a próxima palavra' : 'Limite de hoje atingido'}</button>
     <p class="muted small" style="margin-top:8px;text-align:center">${s.zhNext} de ${HSK1.length} palavras do HSK 1</p>
     <div class="game-row"><button class="game-btn" id="zmem"><span>🃏</span><b>Jogo da memória</b></button><button class="game-btn" id="zpieces"><span>🧩</span><b>Aula e jogo das peças</b></button></div>
-    <button class="btn soft" id="zbuild" style="margin-top:10px">Montar frases com os cartões</button>
+    <button class="btn soft" id="zbuild" style="margin-top:8px">Montar frases com os cartões</button>
     <h2 class="section-title">Caderno de escrita</h2>
     <p class="muted small" style="margin:-4px 0 10px">Como um caderno de caligrafia: primeiro você cobre o contorno, ele vai sumindo, e no fim escreve sozinha.</p>
     <div class="cad-shelf">${learned.length ? [...new Set(learned.flatMap(w => [...w[0]]))].reverse().map(ch => { const c = (s.caderno || {})[ch] || {}, cur = (c.cells || []).length; return `<button class="cad-chip${c.sheets > 0 && !cur ? ' full' : ''}" data-cad="${esc(ch)}"><span class="hz">${esc(ch)}</span><span class="cad-n">${cur ? cur + '/' + CAD_CELLS : c.sheets > 0 ? '✓ ' + c.sheets : '0/' + CAD_CELLS}</span></button>`; }).join('') : '<p class="muted small">Aprenda a primeira palavra para abrir o caderno.</p>'}</div>
-    <button class="btn soft" id="folhago" style="margin-top:10px">Quadrículas: escrever livre</button>
+    <button class="btn soft" id="folhago" style="margin-top:8px">Quadrículas: escrever livre</button>
     <h2 class="section-title">Para escrever de novo</h2>
     <div class="list">${learned.length ? learned.map(([hz, py, pt], i) => `<button class="row" data-w="${i}"><span class="hz">${esc(hz)}</span><span class="grow"><span class="py">${esc(py)}</span><div class="sub">${esc(pt)}</div></span><span class="chev">${ICON.chev}</span></button>`).reverse().join('') : '<div class="empty"><b>Nenhuma palavra ainda</b>Comece pela primeira: 你, você.</div>'}</div>`;
   $('#learn', sub).onclick = () => {
@@ -841,13 +853,13 @@ let recovering = false;
 function accountBox(box) {
   const a = cloud.account();
   if (a && recovering) {
-    box.innerHTML = `<form id="np"><div class="field"><label for="np1">Nova senha</label><input id="np1" type="password" autocomplete="new-password" minlength="8" required></div><button class="btn lang" type="submit">Salvar nova senha</button><div id="amsg" class="small" style="margin-top:10px" aria-live="polite"></div></form>`;
+    box.innerHTML = `<form id="np"><div class="field"><label for="np1">Nova senha</label><input id="np1" type="password" autocomplete="new-password" minlength="8" required></div><button class="btn lang" type="submit">Salvar nova senha</button><div id="amsg" class="small" style="margin-top:8px" aria-live="polite"></div></form>`;
     $('#np', box).onsubmit = async e => { e.preventDefault(); const m = $('#amsg', box); m.textContent = 'Salvando...'; try { await cloud.setNewPassword($('#np1', box).value); recovering = false; toast('Senha trocada'); accountBox(box); } catch (err) { m.textContent = err.message; } };
     return;
   }
   if (a) {
-    box.innerHTML = `<p style="margin-bottom:4px"><b>${esc(a.email || 'Conectada')}</b></p><p class="muted small" id="slab" style="margin-bottom:12px">${esc(cloud.syncLabel())}</p>
-      <div style="display:grid;gap:10px"><button class="btn soft" id="snow">Sincronizar agora</button><button class="btn ghost" id="sout">Sair da conta</button></div>`;
+    box.innerHTML = `<p style="margin-bottom:4px"><b>${esc(a.email || 'Conectada')}</b></p><p class="muted small" id="slab" style="margin-bottom:16px">${esc(cloud.syncLabel())}</p>
+      <div style="display:grid;gap:8px"><button class="btn soft" id="snow">Sincronizar agora</button><button class="btn ghost" id="sout">Sair da conta</button></div>`;
     $('#snow', box).onclick = async e => { e.currentTarget.disabled = true; $('#slab', box).textContent = 'Sincronizando...'; await cloud.syncNow(); render(); };
     $('#sout', box).onclick = async e => {
       if (vault.anyLoose()) {
@@ -863,8 +875,8 @@ function accountBox(box) {
   }
   box.innerHTML = `<form id="lg"><div class="field"><label for="le">E-mail</label><input id="le" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
     <div class="field"><label for="lp">Senha</label><input id="lp" type="password" autocomplete="current-password" minlength="8" required></div>
-    <div style="display:grid;gap:10px"><button class="btn lang" type="submit" id="lin">Entrar</button><button class="btn ghost small-btn" type="button" id="lfg">Esqueci a senha</button></div>
-    <div id="amsg" class="small" style="margin-top:10px" aria-live="polite"></div></form>`;
+    <div style="display:grid;gap:8px"><button class="btn lang" type="submit" id="lin">Entrar</button><button class="btn ghost small-btn" type="button" id="lfg">Esqueci a senha</button></div>
+    <div id="amsg" class="small" style="margin-top:8px" aria-live="polite"></div></form>`;
   const msg = t => { $('#amsg', box).textContent = t; };
   const vals = () => [$('#le', box).value.trim().toLowerCase(), $('#lp', box).value];
   const lock = on => $$('button', box).forEach(b => { b.disabled = on; });
@@ -895,10 +907,10 @@ function keyGuide(n) {
   const i = KEY_INFO[n];
   const el = document.createElement('div'); el.className = 'soundsheet';
   el.innerHTML = `<div class="soundsheet-in"><div class="snd-top"><b class="one-line">Criar a minha chave do ${esc(i.name)}</b><button class="close-x" aria-label="Fechar">×</button></div>
-    <p class="muted small" style="margin-bottom:10px">Leva uns 3 minutos e não precisa de cartão.</p>
+    <p class="muted small" style="margin-bottom:8px">Leva uns 3 minutos e não precisa de cartão.</p>
     <div class="rules">${i.steps.map(([t, d], k) => `<div class="rule"><span class="rule-n">${k + 1}</span><span><b>${esc(t)}</b><span class="muted small" style="display:block">${esc(d)}</span></span></div>`).join('')}</div>
     <div class="key-warn"><b>Cuide dela como uma senha</b><span>Não mande a chave para ninguém, nem por mensagem. Se o site oferecer plano pago ou pedir cartão, não aceite: a parte grátis basta.</span></div>
-    <div style="display:grid;gap:10px;margin-top:14px"><a class="btn lang" href="${esc(i.site)}" target="_blank" rel="noopener noreferrer">${esc(i.siteName)}</a><button class="btn ghost" id="kgok">Já tenho a chave</button></div></div>`;
+    <div style="display:grid;gap:8px;margin-top:16px"><a class="btn lang" href="${esc(i.site)}" target="_blank" rel="noopener noreferrer">${esc(i.siteName)}</a><button class="btn ghost" id="kgok">Já tenho a chave</button></div></div>`;
   document.body.appendChild(el);
   const close = () => el.remove();
   $('.close-x', el).onclick = close; $('#kgok', el).onclick = close; el.addEventListener('click', e => { if (e.target === el) close(); });
@@ -908,8 +920,8 @@ function askPassword(text) {
   return new Promise(done => {
     const el = document.createElement('div'); el.className = 'soundsheet';
     el.innerHTML = `<div class="soundsheet-in"><div class="snd-top"><b class="one-line">Confirme a senha</b><button class="close-x" aria-label="Fechar">×</button></div>
-      <p class="muted small" style="margin-bottom:12px">${esc(text)}</p><form id="apf"><div class="field"><label for="app">Senha da sua conta</label><input id="app" type="password" autocomplete="current-password" required></div>
-      <button class="btn lang" type="submit" style="width:100%">Confirmar</button><div id="apm" class="small" style="margin-top:10px" role="alert"></div></form></div>`;
+      <p class="muted small" style="margin-bottom:16px">${esc(text)}</p><form id="apf"><div class="field"><label for="app">Senha da sua conta</label><input id="app" type="password" autocomplete="current-password" required></div>
+      <button class="btn lang" type="submit" style="width:100%">Confirmar</button><div id="apm" class="small" style="margin-top:8px" role="alert"></div></form></div>`;
     document.body.appendChild(el);
     const close = r => { el.remove(); done(r); };
     $('.close-x', el).onclick = () => close(false);
@@ -925,15 +937,15 @@ function keyCard(box, n) {
   const pass = (id, label) => `<div class="field"><label for="${id}">${esc(label)}</label><input id="${id}" type="password" autocomplete="current-password" required></div>`;
   const paste = () => `<form id="kf-${n}"><div class="field"><label for="kk-${n}">${esc(i.label)}</label><input id="kk-${n}" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="${esc(i.ph)}" required></div>${vault.hasSecret() ? '' : pass('kp-' + n, 'Senha da sua conta')}${vault.hasSecret() ? '' : '<p class="muted small" style="margin:-4px 0 10px">A senha só serve para criptografar a chave. Ela não fica guardada.</p>'}<button class="btn lang" type="submit">Salvar chave</button></form>`;
   const confirmForm = `<form id="ks-${n}">${pass('ksp-' + n, 'Senha da sua conta')}<button class="btn lang" type="submit">Ligar à minha conta</button></form>`;
-  const how = `<button class="btn soft small-btn" type="button" id="kh-${n}" style="width:100%;margin-top:10px">Como crio a minha?</button>`;
-  const del = `<button class="btn ghost small-btn" type="button" id="kd-${n}" style="width:100%;margin-top:10px">Apagar a chave da conta</button>`;
+  const how = `<button class="btn soft small-btn" type="button" id="kh-${n}" style="width:100%;margin-top:8px">Como crio a minha?</button>`;
+  const del = `<button class="btn ghost small-btn" type="button" id="kd-${n}" style="width:100%;margin-top:8px">Apagar a chave da conta</button>`;
   const test = `<button class="btn soft small-btn" type="button" id="kt-${n}" style="width:100%">Testar a chave</button>`;
-  box.innerHTML = st === 'pronta' ? `<p style="margin-bottom:4px"><b>Chave ligada à sua conta ✓</b></p><p class="muted small" style="margin-bottom:12px">Fica criptografada e volta sozinha quando você entra, até em outro celular.</p>${test}${del}`
-    : st === 'solta' ? `<p style="margin-bottom:4px"><b>Funcionando</b></p><p class="muted small" style="margin-bottom:12px">Falta um passo: confirme a senha da conta para criptografar a chave e ligar à sua conta. Assim ela volta sozinha quando você entrar de novo.</p>${confirmForm}${del}`
-    : st === 'trancada' ? `<p class="muted small" style="margin-bottom:12px">Sua chave está guardada na conta. Confirme a senha para usar neste aparelho. Se você trocou a senha, use a nova.</p>${confirmForm}${del}`
-    : st === 'perdida' ? `<p class="muted small" style="margin-bottom:12px">A senha da sua conta mudou e a chave antiga não abre com a senha de agora. É uma proteção. Cole a chave outra vez ou crie uma nova.</p>${paste()}${how}`
-    : `<p class="muted small" style="margin-bottom:12px">${esc(i.intro)}</p>${paste()}${how}`;
-  box.insertAdjacentHTML('beforeend', `<div id="km-${n}" class="small" style="margin-top:10px" role="alert" aria-live="polite"></div>`);
+  box.innerHTML = st === 'pronta' ? `<p style="margin-bottom:4px"><b>Chave ligada à sua conta ✓</b></p><p class="muted small" style="margin-bottom:16px">Fica criptografada e volta sozinha quando você entra, até em outro celular.</p>${test}${del}`
+    : st === 'solta' ? `<p style="margin-bottom:4px"><b>Funcionando</b></p><p class="muted small" style="margin-bottom:16px">Falta um passo: confirme a senha da conta para criptografar a chave e ligar à sua conta. Assim ela volta sozinha quando você entrar de novo.</p>${confirmForm}${del}`
+    : st === 'trancada' ? `<p class="muted small" style="margin-bottom:16px">Sua chave está guardada na conta. Confirme a senha para usar neste aparelho. Se você trocou a senha, use a nova.</p>${confirmForm}${del}`
+    : st === 'perdida' ? `<p class="muted small" style="margin-bottom:16px">A senha da sua conta mudou e a chave antiga não abre com a senha de agora. É uma proteção. Cole a chave outra vez ou crie uma nova.</p>${paste()}${how}`
+    : `<p class="muted small" style="margin-bottom:16px">${esc(i.intro)}</p>${paste()}${how}`;
+  box.insertAdjacentHTML('beforeend', `<div id="km-${n}" class="small" style="margin-top:8px" role="alert" aria-live="polite"></div>`);
   const msg = t => { const m = $('#km-' + n, box); if (m) m.textContent = t; };
   const busy = (f, on) => { const b = f.querySelector('button[type=submit]'); if (b) { b.disabled = on; b.textContent = on ? 'Um momento...' : b.dataset.t || b.textContent; } };
   const kf = $('#kf-' + n, box);
@@ -1063,24 +1075,24 @@ function viewProgress(main) {
     </div>
     <h2 class="section-title">Seu ritmo</h2>
     ${(() => { const p = pace(); const nm = (load().mistakes || []).length;
-      return `<div class="list" style="padding:16px;margin-bottom:12px"><h3 class="one-line" style="margin:0 0 4px">${esc(p.label)}</h3>
+      return `<div class="list" style="padding:16px;margin-bottom:16px"><h3 class="one-line" style="margin:0 0 4px">${esc(p.label)}</h3>
       <p class="small">${p.rate == null ? 'Ainda sem respostas suficientes.' : `Acertos nas últimas ${p.n} respostas: <b>${Math.round(p.rate * 100)}%</b>.`} ${esc(p.tip)}</p>
-      <p class="muted small" style="margin-top:6px">O ideal é acertar entre 60% e 80%. Hoje: ${p.zhNew} caracteres novos por treino e ${p.enVocab} palavras novas de inglês por vez.</p>
-      <a class="btn soft small-btn" href="#/caderno" style="margin-top:10px">Caderno de erros (${nm})</a></div>`; })()}
+      <p class="muted small" style="margin-top:8px">O ideal é acertar entre 60% e 80%. Hoje: ${p.zhNew} caracteres novos por treino e ${p.enVocab} palavras novas de inglês por vez.</p>
+      <a class="btn soft small-btn" href="#/caderno" style="margin-top:8px">Caderno de erros (${nm})</a></div>`; })()}
     <h2 class="section-title">Imersão até dez/2027</h2>
     ${(() => { const { phase, toNext, nextPh, st, im } = immersion(); const vids = (im.videos || []).filter(v => v.score != null).length;
-      return `<div class="list" style="padding:16px;margin-bottom:12px">${PHASES.map(p => `<div class="phase${p.n === phase ? ' on' : p.n < phase ? ' done' : ''}"><span class="dot">${p.n < phase ? '✓' : p.n}</span><span style="min-width:0"><b class="one-line">${esc(p.name)}</b><span class="muted small">${p.days ? `${p.days} dias seguidos · ` : ''}${esc(p.what)}</span></span></div>`).join('')}
-      <p class="small" style="margin-top:10px">${nextPh ? `Você está com <b>${st}</b> ${st === 1 ? 'dia seguido' : 'dias seguidos'}. Faltam <b>${toNext}</b> para a fase ${nextPh.n}.` : 'Você chegou na última fase!'}${vids ? ` Vídeos assistidos com quiz: <b>${vids}</b>.` : ''}</p>
-      <p class="muted small" style="margin-top:6px">Uma fase liberada não volta atrás, mesmo se a sequência quebrar.</p>
-      ${phase >= 2 ? `<div class="two-btn" style="margin-top:10px"><a class="btn soft small-btn" href="#/video-en">Vídeo em inglês</a><a class="btn soft small-btn" href="#/video-zh">Vídeo em mandarim</a></div>` : ''}</div>`; })()}
+      return `<div class="list" style="padding:16px;margin-bottom:16px">${PHASES.map(p => `<div class="phase${p.n === phase ? ' on' : p.n < phase ? ' done' : ''}"><span class="dot">${p.n < phase ? '✓' : p.n}</span><span style="min-width:0"><b class="one-line">${esc(p.name)}</b><span class="muted small">${p.days ? `${p.days} dias seguidos · ` : ''}${esc(p.what)}</span></span></div>`).join('')}
+      <p class="small" style="margin-top:8px">${nextPh ? `Você está com <b>${st}</b> ${st === 1 ? 'dia seguido' : 'dias seguidos'}. Faltam <b>${toNext}</b> para a fase ${nextPh.n}.` : 'Você chegou na última fase!'}${vids ? ` Vídeos assistidos com quiz: <b>${vids}</b>.` : ''}</p>
+      <p class="muted small" style="margin-top:8px">Uma fase liberada não volta atrás, mesmo se a sequência quebrar.</p>
+      ${phase >= 2 ? `<div class="two-btn" style="margin-top:8px"><a class="btn soft small-btn" href="#/video-en">Vídeo em inglês</a><a class="btn soft small-btn" href="#/video-zh">Vídeo em mandarim</a></div>` : ''}</div>`; })()}
     <h2 class="section-title">Seu nível</h2>
     ${['en', 'zh'].map(l => { const ts = (s.tests || []).filter(t => t.lang === l); const t = ts[0]; const ra = (s.readAloud || []).filter(r => r.lang === l).slice(0, 5); const raAvg = ra.length ? Math.round(ra.reduce((a, r) => a + r.score, 0) / ra.length) : null;
-      return `<div class="list lvl-card" data-lang="${l}" style="margin-bottom:12px"><h3>${l === 'zh' ? 'Mandarim' : 'Inglês'}${t ? `: ${t.total}/100` : ''}</h3>
+      return `<div class="list lvl-card" data-lang="${l}" style="margin-bottom:16px"><h3>${l === 'zh' ? 'Mandarim' : 'Inglês'}${t ? `: ${t.total}/100` : ''}</h3>
       <p class="muted small" style="margin-bottom:8px">${t ? `${esc(t.level)} · teste de ${new Date(t.date).toLocaleDateString('pt-BR')}` : 'Faça o primeiro teste para ver o seu nível.'}</p>
       ${t ? Object.entries(t.skills).map(([k, v]) => `<div class="sk"><span>${SKILL_PT[k]}</span><div class="bar"><i style="width:${v}%"></i></div><b>${v}</b></div>`).join('') : ''}
-      ${raAvg !== null ? `<p class="small" style="margin-top:6px">Leitura em voz alta (últimas ${ra.length}): <b>${raAvg}/100</b></p>` : ''}
-      ${ts.length > 1 ? `<p class="small muted" style="margin-top:6px">Evolução: ${ts.slice(0, 6).reverse().map(x => x.total).join(' → ')}</p>` : ''}
-      <button class="btn soft" data-test="${l}" style="margin-top:10px;width:100%">Fazer o teste agora</button></div>`; }).join('')}
+      ${raAvg !== null ? `<p class="small" style="margin-top:8px">Leitura em voz alta (últimas ${ra.length}): <b>${raAvg}/100</b></p>` : ''}
+      ${ts.length > 1 ? `<p class="small muted" style="margin-top:8px">Evolução: ${ts.slice(0, 6).reverse().map(x => x.total).join(' → ')}</p>` : ''}
+      <button class="btn soft" data-test="${l}" style="margin-top:8px;width:100%">Fazer o teste agora</button></div>`; }).join('')}
     <h2 class="section-title">${y}, dia a dia</h2>
     <div class="year" aria-label="Dias de treino em ${y}">${cells.join('')}</div>
     <div class="legend"><span style="--c:var(--jade)">Mandarim</span><span style="--c:var(--indigo)">Inglês</span></div>
@@ -1093,27 +1105,27 @@ function viewProgress(main) {
     <h2 class="section-title">Som</h2>
     <div class="list" style="padding:16px">
       ${geminiKey()
-        ? `<p class="small" style="margin-bottom:6px"><b id="acount">Contando os áudios...</b></p>
-           <p class="muted small" style="margin-bottom:12px">Áudio baixado toca na hora, no modo silencioso e sem internet. Baixe todos de uma vez:</p>
+        ? `<p class="small" style="margin-bottom:8px"><b id="acount">Contando os áudios...</b></p>
+           <p class="muted small" style="margin-bottom:16px">Áudio baixado toca na hora, no modo silencioso e sem internet. Baixe todos de uma vez:</p>
            <div class="bar" aria-hidden="true"><i id="abar" style="width:0%"></i></div>
-           <button class="btn lang small-btn" id="adl" style="width:100%;margin-top:12px">Baixar todos os áudios</button>`
-        : `<p class="small" style="margin-bottom:6px"><b>Para tocar no modo silencioso, cole a chave do Gemini acima.</b></p>
-           <p class="muted small" style="margin-bottom:12px">Sem a chave, o app usa a voz do iPhone, que o iOS silencia no modo silencioso.</p>`}
-      <label class="switch-row" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px"><span><b class="small">Voz britânica grátis no aparelho</b><br><span class="muted small">Inglês sem gastar o Gemini. Gera cada frase uma vez (alguns segundos) e guarda.</span></span><input type="checkbox" id="lvoice" ${localVoiceOn() ? 'checked' : ''} style="width:24px;height:24px;flex:none"></label>
-      <p class="muted small" style="margin:14px 0 8px">Toque para testar:</p>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button class="btn soft small-btn" id="t-zh" style="width:100%">Mandarim</button><button class="btn soft small-btn" id="t-en" style="width:100%">Inglês</button></div>
-      <div id="smsg" class="small muted" style="margin-top:10px" aria-live="polite"></div>
+           <button class="btn lang small-btn" id="adl" style="width:100%;margin-top:16px">Baixar todos os áudios</button>`
+        : `<p class="small" style="margin-bottom:8px"><b>Para tocar no modo silencioso, cole a chave do Gemini acima.</b></p>
+           <p class="muted small" style="margin-bottom:16px">Sem a chave, o app usa a voz do iPhone, que o iOS silencia no modo silencioso.</p>`}
+      <label class="switch-row" style="display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:16px"><span><b class="small">Voz britânica grátis no aparelho</b><br><span class="muted small">Inglês sem gastar o Gemini. Gera cada frase uma vez (alguns segundos) e guarda.</span></span><input type="checkbox" id="lvoice" ${localVoiceOn() ? 'checked' : ''} style="width:24px;height:24px;flex:none"></label>
+      <p class="muted small" style="margin:16px 0 8px">Toque para testar:</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn soft small-btn" id="t-zh" style="width:100%">Mandarim</button><button class="btn soft small-btn" id="t-en" style="width:100%">Inglês</button></div>
+      <div id="smsg" class="small muted" style="margin-top:8px" aria-live="polite"></div>
     </div>
     <h2 class="section-title">Diagnóstico do som</h2>
     <div class="list" style="padding:16px">
-      <p class="muted small" style="margin-bottom:12px">Se algum som não tocar, toque aqui e me mande um print do resultado.</p>
+      <p class="muted small" style="margin-bottom:16px">Se algum som não tocar, toque aqui e me mande um print do resultado.</p>
       <button class="btn ghost small-btn" id="diag" style="width:100%">Rodar diagnóstico</button>
-      <pre id="diagout" style="white-space:pre-wrap;font-size:12px;line-height:1.45;margin:12px 0 0;color:var(--ink);display:none"></pre>
+      <pre id="diagout" style="white-space:pre-wrap;font-size:12px;line-height:1.45;margin:16px 0 0;color:var(--ink);display:none"></pre>
     </div>
     <h2 class="section-title">Backup</h2>
     <div class="list" style="padding:16px">
-      <p class="muted small" style="margin-bottom:14px">${cloud.account() ? 'Seu progresso já fica salvo na nuvem. O arquivo de backup é uma cópia extra.' : 'Sem conta, o progresso fica só neste aparelho. Salve um backup de vez em quando.'}</p>
-      <div style="display:grid;gap:10px"><button class="btn ghost" id="exp">Salvar backup</button>
+      <p class="muted small" style="margin-bottom:16px">${cloud.account() ? 'Seu progresso já fica salvo na nuvem. O arquivo de backup é uma cópia extra.' : 'Sem conta, o progresso fica só neste aparelho. Salve um backup de vez em quando.'}</p>
+      <div style="display:grid;gap:8px"><button class="btn ghost" id="exp">Salvar backup</button>
       <label class="btn ghost" for="imp" style="cursor:pointer">Restaurar backup</label><input type="file" id="imp" accept="application/json,.json" hidden></div>
     </div>
     <p class="muted small" style="text-align:center;margin-top:24px">Traço, versão ${APP_VERSION}</p>`;
@@ -1253,12 +1265,12 @@ function readingTab(sub, lang) {
   const list = readingList(lang);
   const done = load().readSeen || {};
   const today = Object.values(done).some(d => d.slice(0, 10) === new Date().toISOString().slice(0, 10));
-  sub.innerHTML = `<p class="muted" style="margin-bottom:14px">${lang === 'en' ? 'Textos curtos em inglês britânico. Toque nas palavras marcadas para ver o significado e responda 3 perguntas no fim.' : 'Textos curtos com as palavras do HSK 1. Toque em qualquer palavra para ver pinyin e significado.'}</p>
+  sub.innerHTML = `<p class="muted" style="margin-bottom:16px">${lang === 'en' ? 'Textos curtos em inglês britânico. Toque nas palavras marcadas para ver o significado e responda 3 perguntas no fim.' : 'Textos curtos com as palavras do HSK 1. Toque em qualquer palavra para ver pinyin e significado.'}</p>
     <div class="list" style="padding:16px;margin-bottom:16px">
       <p style="margin-bottom:4px"><b>Desafio: uma leitura por dia</b> ${today ? '<span style="color:var(--lang)">· feito hoje ✓</span>' : ''}</p>
-      ${geminiKey() ? `<p class="muted small" style="margin-bottom:12px">Ou peça uma história nova, no seu nível, com você de personagem.</p>
+      ${geminiKey() ? `<p class="muted small" style="margin-bottom:16px">Ou peça uma história nova, no seu nível, com você de personagem.</p>
       <div class="chips" id="rtop">${READ_TOPICS.map((t, i) => `<button class="chip" aria-pressed="${i === 0}" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>
-      <div class="field" style="margin-top:10px"><label for="rown">Ou um tema seu (opcional)</label><input id="rown" autocomplete="off" placeholder="${lang === 'en' ? 'ex.: uma reunião que deu errado' : 'ex.: comprar frutas na feira'}"></div>
+      <div class="field" style="margin-top:8px"><label for="rown">Ou um tema seu (opcional)</label><input id="rown" autocomplete="off" placeholder="${lang === 'en' ? 'ex.: uma reunião que deu errado' : 'ex.: comprar frutas na feira'}"></div>
       <button class="btn lang" id="rmake">Criar uma leitura para mim</button><div id="rmsg" class="small" aria-live="polite" style="margin-top:8px"></div>` : '<p class="muted small">Com a chave do Gemini, o app também cria histórias no seu nível.</p>'}
     </div>`;
   const fit = list.map(readFit);
@@ -1338,7 +1350,7 @@ function stepRead(body, step) {
     ${textHtml}
     <div id="ralo" style="margin-top:16px"></div>
     <h2 class="section-title">Esconder e contar</h2>
-    <div class="list" style="padding:16px" id="retell"><p class="muted small" style="margin-bottom:12px">Leia o trecho, esconda o texto e conte em voz alta o que entendeu, com as suas palavras. Depois confira.</p><button class="btn soft" id="rhide" style="width:100%">Esconder o texto e contar</button></div>
+    <div class="list" style="padding:16px" id="retell"><p class="muted small" style="margin-bottom:16px">Leia o trecho, esconda o texto e conte em voz alta o que entendeu, com as suas palavras. Depois confira.</p><button class="btn soft" id="rhide" style="width:100%">Esconder o texto e contar</button></div>
     <h2 class="section-title">Entendeu?</h2>
     <div class="quiz">${t.questions.map(([q, opts], qi) => `<div class="q" data-q="${qi}"><p class="q-t">${esc(q)}</p>${opts.map((o, oi) => `<button class="q-o" data-o="${oi}">${esc(o)}</button>`).join('')}</div>`).join('')}</div>
     <div class="s-actions"><button class="btn lang" id="rdone">Concluir leitura</button></div>`;
@@ -1396,9 +1408,9 @@ function stepRead(body, step) {
   // esconder e contar: ela reconta em voz alta; o app mostra o texto de novo para conferir
   $('#rhide').onclick = () => {
     box.style.display = 'none'; const rt = $('#retell');
-    rt.innerHTML = `<p class="small" style="margin-bottom:10px"><b>O texto está escondido.</b> Conte em voz alta o que entendeu${lang === 'zh' ? ' (pode ser em português, com as palavras em chinês que lembrar)' : ', em inglês'}.</p><div class="m-mic"><button class="btn lang rs-btn" id="rrec">${ICON.mic} Contar</button><button class="link-btn" id="rself">Contei sem gravar</button></div><div id="rfb"></div>`;
+    rt.innerHTML = `<p class="small" style="margin-bottom:8px"><b>O texto está escondido.</b> Conte em voz alta o que entendeu${lang === 'zh' ? ' (pode ser em português, com as palavras em chinês que lembrar)' : ', em inglês'}.</p><div class="m-mic"><button class="btn lang rs-btn" id="rrec">${ICON.mic} Contar</button><button class="link-btn" id="rself">Contei sem gravar</button></div><div id="rfb"></div>`;
     let rec = null;
-    $('#rself').onclick = () => { box.style.display = ''; $('#rfb').innerHTML = '<div class="fb soft" style="margin-top:10px"><b>Confira com o texto, que voltou acima.</b><p class="small">O que você contou bate com o texto? O que faltou?</p></div>'; };
+    $('#rself').onclick = () => { box.style.display = ''; $('#rfb').innerHTML = '<div class="fb soft" style="margin-top:8px"><b>Confira com o texto, que voltou acima.</b><p class="small">O que você contou bate com o texto? O que faltou?</p></div>'; };
     $('#rrec').onclick = async () => {
       const b = $('#rrec');
       if (!rec) { if (!Recorder.supported()) return toast('Este aparelho não grava aqui. Conte em voz alta e toque em "Contei sem gravar".'); rec = new Recorder(); S.rec = rec; try { await rec.start(); } catch { rec = null; return toast('Permita o microfone, ou conte em voz alta e toque em "Contei sem gravar".'); } b.classList.add('live'); b.innerHTML = `${ICON.stop} Terminei`; return; }
@@ -1412,7 +1424,7 @@ function stepRead(body, step) {
           fbx = `${(j.got || []).length ? `<p class="small"><b>Você contou:</b> ${(j.got || []).slice(0, 3).map(esc).join('; ')}</p>` : ''}${(j.missed || []).length ? `<p class="small"><b>Faltou:</b> ${(j.missed || []).slice(0, 2).map(esc).join('; ')}</p>` : ''}`;
         } catch {}
       }
-      $('#rfb').innerHTML = `<div class="fb soft" style="margin-top:10px"><b>Confira com o texto, que voltou acima.</b>${heard ? `<p class="small">Eu ouvi: ${esc(heard)}</p>` : ''}${fbx}</div>`;
+      $('#rfb').innerHTML = `<div class="fb soft" style="margin-top:8px"><b>Confira com o texto, que voltou acima.</b>${heard ? `<p class="small">Eu ouvi: ${esc(heard)}</p>` : ''}${fbx}</div>`;
       b.disabled = false; b.classList.remove('live'); b.innerHTML = `${ICON.mic} Contar de novo`;
       update(st => { st.retell = st.retell || {}; st.retell[dayKey()] = (st.retell[dayKey()] || 0) + 1; });
     };
@@ -1459,20 +1471,20 @@ Start now: say 你好 and introduce the topic in Portuguese, then ask your first
 function convTab(sub, lang) {
   if (!geminiKey()) {
     sub.innerHTML = `<div class="list"><div class="empty"><b>Falta a sua chave do Gemini</b>Cole a chave em Progresso, na parte Conversa com o Gemini. Ela fica só neste iPhone.</div></div>
-      <div style="margin-top:14px"><button class="btn lang" id="tokey">Colar minha chave</button></div>`;
+      <div style="margin-top:16px"><button class="btn lang" id="tokey">Colar minha chave</button></div>`;
     $('#tokey', sub).onclick = () => { location.hash = '#/progresso'; };
     return;
   }
   const chosen = { t: TOPICS[lang][0] };
   sub.innerHTML = `
-    <p class="muted" style="margin-bottom:14px">${lang === 'en' ? 'Conversa falada, como uma ligação. Você fala, o Gemini responde falando e corrige o que precisar.' : 'Conversa falada, devagar e bem simples. O Gemini explica em português e corrige os seus tons.'}</p>
-    <h2 style="margin-bottom:10px">Sobre o quê?</h2>
+    <p class="muted" style="margin-bottom:16px">${lang === 'en' ? 'Conversa falada, como uma ligação. Você fala, o Gemini responde falando e corrige o que precisar.' : 'Conversa falada, devagar e bem simples. O Gemini explica em português e corrige os seus tons.'}</p>
+    <h2 style="margin-bottom:8px">Sobre o quê?</h2>
     <div class="topics">${TOPICS[lang].map((t, i) => `<button class="chip" data-topic="${i}" aria-pressed="${i === 0}">${esc(t)}</button>`).join('')}</div>
-    <div style="margin-top:20px"><button class="btn lang" id="go">Começar conversa</button></div>
-    <h2 style="margin:26px 0 6px">Situações reais</h2>
-    <p class="muted small" style="margin-bottom:10px">O Gemini faz o papel da outra pessoa e você é você mesma, como se estivesse lá.</p>
+    <div style="margin-top:16px"><button class="btn lang" id="go">Começar conversa</button></div>
+    <h2 style="margin:24px 0 8px">Situações reais</h2>
+    <p class="muted small" style="margin-bottom:8px">O Gemini faz o papel da outra pessoa e você é você mesma, como se estivesse lá.</p>
     <div class="list">${convRoles(lang).map((r, i) => `<button class="row" data-role="${i}"><span class="grow"><span class="title one-line">${esc(r.title)}</span><div class="sub"${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(r.start)}</div></span><span style="color:var(--lang)">›</span></button>`).join('')}</div>
-    <p class="muted small" style="margin-top:12px;text-align:center">Com fone de ouvido a conversa fica melhor.</p>`;
+    <p class="muted small" style="margin-top:16px;text-align:center">Com fone de ouvido a conversa fica melhor.</p>`;
   $$('[data-topic]', sub).forEach(b => b.onclick = () => { chosen.t = TOPICS[lang][+b.dataset.topic]; $$('[data-topic]', sub).forEach(x => x.setAttribute('aria-pressed', x === b)); });
   $('#go', sub).onclick = () => startSession('chat', { lang, topic: chosen.t });
   $$('[data-role]', sub).forEach(b => b.onclick = () => { const r = convRoles(lang)[+b.dataset.role]; startSession('chat', { lang, topic: r.title, scenario: r }); });
@@ -1530,7 +1542,7 @@ function stepVoice(body, step) {
       const rev = document.getElementById('vrev'); if (!rev) { if (list && list.length) toast(`Guardei ${list.length} palavras da conversa para treinar`, 4000); return; }
       if (!list) { rev.innerHTML = ''; return; }
       if (!list.length) { rev.innerHTML = '<div class="fb good"><b>Nenhuma palavra com problema nesta conversa!</b></div>'; return; }
-      rev.innerHTML = `<div class="fb bad"><b>Palavras para treinar</b><ul>${list.map(x => `<li><b${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(x.word)}</b>${x.why ? `: ${esc(x.why)}` : ''}</li>`).join('')}</ul><p class="fb-save">Já estão na sua lista de Palavras difíceis.</p><button class="btn lang small-btn" id="vtrain" style="width:100%;margin-top:10px">Treinar agora</button></div>`;
+      rev.innerHTML = `<div class="fb bad"><b>Palavras para treinar</b><ul>${list.map(x => `<li><b${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(x.word)}</b>${x.why ? `: ${esc(x.why)}` : ''}</li>`).join('')}</ul><p class="fb-save">Já estão na sua lista de Palavras difíceis.</p><button class="btn lang small-btn" id="vtrain" style="width:100%;margin-top:8px">Treinar agora</button></div>`;
       $('#vtrain').onclick = () => { const items = list.map(x => (load().hardWords || {})[lang + '|' + x.word.toLowerCase()]).filter(Boolean); S.steps.splice(S.i + 1, 0, { kind: 'hard', items }); next(); };
     });
   };
@@ -1599,7 +1611,7 @@ function stepChat(body, step) {
       <textarea id="ci" rows="1" placeholder="${lang === 'en' ? 'Responda em inglês' : 'Chinês, pinyin ou português'}" autocapitalize="sentences" lang="${lang === 'en' ? 'en' : 'zh'}"></textarea>
       <button class="send" type="submit" aria-label="Enviar">${ICON.play}</button>
     </form>
-    <div class="s-actions" style="padding-top:12px"><button class="btn ghost" id="endc">Terminar conversa</button></div>`;
+    <div class="s-actions" style="padding-top:16px"><button class="btn ghost" id="endc">Terminar conversa</button></div>`;
   const chat = $('#chat');
   const add = (html, cls) => { const d = document.createElement('div'); d.className = 'msg ' + cls; d.innerHTML = html; chat.appendChild(d); d.scrollIntoView({ block: 'end', behavior: 'smooth' }); return d; };
   const renderBot = r => {
@@ -1855,7 +1867,7 @@ function stepTones(body, step) {
     const [hz, py, tone] = items[k];
     body.innerHTML = `<div class="s-kicker">Tons: ${k + 1} de ${items.length}</div>
       <h2>Qual tom você ouviu?</h2>
-      <div class="audio-row" style="margin:28px 0"><div class="audio-item"><button class="round" id="say" aria-label="Ouvir de novo">${ICON.play}</button><div class="round-label">Ouvir</div></div><div class="audio-item"><button class="round" id="slow" aria-label="Ouvir devagar">${ICON.slow}</button><div class="round-label">Devagar</div></div></div>
+      <div class="audio-row" style="margin:32px 0"><div class="audio-item"><button class="round" id="say" aria-label="Ouvir de novo">${ICON.play}</button><div class="round-label">Ouvir</div></div><div class="audio-item"><button class="round" id="slow" aria-label="Ouvir devagar">${ICON.slow}</button><div class="round-label">Devagar</div></div></div>
       <div class="tone-grid">${[1, 2, 3, 4].map(t => `<button class="tone-btn" data-t="${t}"><svg viewBox="0 0 56 30"><path d="${TONE_PATH[t]}"/></svg><b>${TONE_INFO[t].name}</b><span>${TONE_INFO[t].hint}</span></button>`).join('')}</div>
       <div class="feedback" id="fb" aria-live="polite"></div>
       <div class="s-actions" id="acts"></div>`;
@@ -1884,7 +1896,7 @@ function openStrokeRules() {
     <ul class="why-list">${WHY_ORDER.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
     <h3 class="snd-ex-title">As regras</h3>
     <div class="rules">${STROKE_RULES.map(([t, d], i) => `<div class="rule"><span class="rule-n">${i + 1}</span><span><b>${esc(t)}</b><span class="muted small" style="display:block">${esc(d)}</span></span></div>`).join('')}</div>
-    <p class="muted small" style="margin-top:12px">Quando duas regras brigam, quem manda é o caminho mais natural da mão. Com o tempo, você nem pensa mais nelas.</p></div>`;
+    <p class="muted small" style="margin-top:16px">Quando duas regras brigam, quem manda é o caminho mais natural da mão. Com o tempo, você nem pensa mais nelas.</p></div>`;
   document.body.appendChild(el);
   const close = () => el.remove();
   $('.close-x', el).onclick = close; el.addEventListener('click', e => { if (e.target === el) close(); });
@@ -1918,7 +1930,7 @@ function writeChar(holder, char, { onDone, animateFirst = true, level = null }) 
     <p class="write-level"><b>${esc(L.name)}</b> · ${esc(L.hint)}</p>
     <div class="stroke-exp" id="wexp" aria-live="polite"></div><div class="write-hint" id="wh" aria-live="polite"></div>
     <div class="two-btn"><button class="btn soft small-btn" id="wagain">${lvlN >= 2 ? 'Não lembro, me mostra' : 'Ver os traços de novo'}</button><button class="btn soft small-btn" id="wskip">Pular este</button></div>
-    <button class="link-btn" id="wwhy" style="margin-top:10px">Por que essa ordem?</button>`;
+    <button class="link-btn" id="wwhy" style="margin-top:8px">Por que essa ordem?</button>`;
   const box = $('#wr', holder);
   const size = box.clientWidth || 300;
   const w = window.HanziWriter.create(box, char, {
@@ -2119,10 +2131,10 @@ function toneCurve(t, w = 42, h = 24, color = 'currentColor') {
 function stepMarksIntro(body) {
   document.getElementById('session').dataset.lang = 'zh';
   body.innerHTML = `<div class="s-kicker">Sinais dos tons</div><h2 class="one-line">O sinal mostra o tom</h2>
-    <p class="muted" style="margin:6px 0 14px">No pinyin, um sinalzinho em cima da vogal diz qual é o tom. O desenho do sinal é o caminho da voz.</p>
+    <p class="muted" style="margin:8px 0 16px">No pinyin, um sinalzinho em cima da vogal diz qual é o tom. O desenho do sinal é o caminho da voz.</p>
     <div class="marks-intro">${[1, 2, 3, 4].map(t => `<button class="mk-card" data-mk="${t}"><span class="mk-big">${withTone('ma', t)}</span><span class="mk-txt"><b class="one-line">${t}º tom: ${MARK_INFO[t].shape}</b><small>${MARK_INFO[t].why}</small></span><span class="mk-curve">${toneCurve(t)}</span></button>`).join('')}
       <div class="mk-card mk-neutral"><span class="mk-big">ma</span><span class="mk-txt"><b class="one-line">Sem sinal: tom neutro</b><small>Fala curtinho e leve, como o 吗 da pergunta.</small></span></div></div>
-    <p class="muted small" style="margin-top:10px">Toque em cada um para ouvir. O sinal vai em cima do a ou do e; se não tiver, no o de "ou"; senão, na última vogal.</p>
+    <p class="muted small" style="margin-top:8px">Toque em cada um para ouvir. O sinal vai em cima do a ou do e; se não tiver, no o de "ou"; senão, na última vogal.</p>
     <div class="s-actions"><button class="btn lang" id="nx">Começar o jogo</button></div>`;
   const ma = ['妈', '麻', '马', '骂'];
   $$('[data-mk]', body).forEach(b => b.onclick = () => { b.classList.add('playing'); speak(ma[+b.dataset.mk - 1], 'zh', 0.8).finally(() => b.classList.remove('playing')); });
@@ -2210,7 +2222,7 @@ function stepSons(body, step) {
     if (g >= G) return speakIt();
     const pick = pair[Math.random() < 0.5 ? 0 : 1];
     body.innerHTML = `<div class="s-kicker">Ouvir a diferença · ${g + 1} de ${G}</div><h2 class="one-line">Qual você ouviu?</h2>
-      <div class="audio-row" style="margin:14px 0"><div class="audio-item"><button class="round" id="gs" aria-label="Ouvir">${ICON.play}</button><div class="round-label">Ouvir de novo</div></div></div>
+      <div class="audio-row" style="margin:16px 0"><div class="audio-item"><button class="round" id="gs" aria-label="Ouvir">${ICON.play}</button><div class="round-label">Ouvir de novo</div></div></div>
       <div class="pair-row">${pair.map((p, i) => `<button class="q-o pair-o" data-p="${i}"><span style="font-family:var(--hanzi);font-size:30px">${esc(p[0])}</span><span class="py">${esc(p[1])}</span></button>`).join('')}</div>
       <div id="gfb" aria-live="polite"></div><div class="s-actions"></div>`;
     $('#gs').onclick = e => sayBtn(e.currentTarget, pick[0], 'zh', 0.8); sayBtn($('#gs'), pick[0], 'zh', 0.8);
@@ -2316,7 +2328,7 @@ function stepLearn(body, step) {
         return;
       }
       const c = chars[ci];
-      body.innerHTML = `<div class="s-kicker">Palavra nova: ${esc(hz)}</div><h2>Escreva ${chars.length > 1 ? `o ${ci + 1}º caractere` : 'o caractere'}</h2><div id="wbox" style="margin-top:18px"></div>
+      body.innerHTML = `<div class="s-kicker">Palavra nova: ${esc(hz)}</div><h2>Escreva ${chars.length > 1 ? `o ${ci + 1}º caractere` : 'o caractere'}</h2><div id="wbox" style="margin-top:16px"></div>
         <div class="write-meta"><span class="py">${esc(py)}</span> <span class="muted">${esc(pt)}</span></div>
         <div class="s-actions"><button class="btn ghost" id="again">Ver a animação de novo</button></div>`;
       let w = writeChar($('#wbox'), c, { onDone: () => { ci++; writeNext(); } });
@@ -2324,7 +2336,7 @@ function stepLearn(body, step) {
     };
     body.innerHTML = `<div class="s-kicker">Palavra nova</div>
       <div class="card-face"><div class="big-hz">${esc(hz)}</div><div class="py">${esc(py)}</div><div class="mean">${esc(pt)}</div>
-      <div class="audio-row" style="margin-top:10px"><button class="round" id="say" aria-label="Ouvir">${ICON.play}</button></div></div>
+      <div class="audio-row" style="margin-top:8px"><button class="round" id="say" aria-label="Ouvir">${ICON.play}</button></div></div>
       ${storyHtml(hz)}${familyHtml(hz)}
       <div class="s-actions"><button class="btn lang" id="go">Escrever</button></div>`;
     wireFamily(body);
@@ -2343,7 +2355,7 @@ function stepWrite(body, step) {
     if (ci >= chars.length) return next();
     const hide = writeLevel(chars[ci]) >= 2; // sem contorno: não mostrar o caractere no título
     const what = chars.length > 1 ? `o ${ci + 1}º caractere de ` : '';
-    body.innerHTML = `<div class="s-kicker">Escrita</div><h2>${hide ? `Escreva ${what}<span class="py">${esc(py)}</span>` : `Escreva ${esc(chars[ci])}`}</h2>${hide ? `<p class="muted">${esc(pt)} · <button class="link-btn" id="wsay">ouvir</button></p>` : ''}<div id="wbox" style="margin-top:18px"></div>${hide ? '' : `<div class="write-meta"><span class="py">${esc(py)}</span> <span class="muted">${esc(pt)}</span></div>`}`;
+    body.innerHTML = `<div class="s-kicker">Escrita</div><h2>${hide ? `Escreva ${what}<span class="py">${esc(py)}</span>` : `Escreva ${esc(chars[ci])}`}</h2>${hide ? `<p class="muted">${esc(pt)} · <button class="link-btn" id="wsay">ouvir</button></p>` : ''}<div id="wbox" style="margin-top:16px"></div>${hide ? '' : `<div class="write-meta"><span class="py">${esc(py)}</span> <span class="muted">${esc(pt)}</span></div>`}`;
     const ws = $('#wsay'); if (ws) ws.onclick = e => sayBtn(e.currentTarget, hz, 'zh', 0.85);
     writeChar($('#wbox'), chars[ci], { animateFirst: false, onDone: () => { ci++; go(); } });
   };
@@ -2395,7 +2407,7 @@ function practiceBlock(container, { text, sub, lang, label, onSeen, onResult, ha
     <div class="${lang === 'zh' ? '' : 'shadow-line'}" style="${lang === 'zh' ? 'font-family:var(--hanzi);font-size:34px;line-height:1.3' : ''}">${esc(text)}</div>
     ${sub || ''}
     <div class="speed" role="group" aria-label="Velocidade">${[[1, 'Normal'], [0.75, 'Devagar'], [0.55, 'Bem devagar']].map(([r, l]) => `<button class="chip" data-r="${r}" aria-pressed="${r === 1}">${l}</button>`).join('')}</div>
-    <div class="audio-row" style="margin:26px 0 6px">
+    <div class="audio-row" style="margin:24px 0 8px">
       <div class="audio-item"><button class="round" id="p-say" aria-label="Ouvir">${ICON.play}</button><div class="round-label">Ouvir</div></div>
       ${rec ? `<div class="audio-item"><button class="round rec" id="p-rec" aria-label="Gravar">${ICON.mic}</button><div class="round-label" id="p-rec-l">Gravar</div></div>
       <div class="audio-item"><button class="round" id="p-both" aria-label="Comparar" disabled style="opacity:.35">${ICON.both}</button><div class="round-label">Comparar</div></div>` : ''}
@@ -2479,7 +2491,7 @@ function stepPhrases(body, step) {
     if (k >= step.phrases.length) return next();
     const [hz, py, pt] = step.phrases[k];
     body.innerHTML = `<div class="s-kicker">Frases: ${k + 1} de ${step.phrases.length}</div><div id="pb"></div><div class="s-actions"><button class="btn lang" id="nx">${k + 1 < step.phrases.length ? 'Próxima frase' : 'Concluir'}</button></div>`;
-    practiceBlock($('#pb'), { text: hz, lang: 'zh', sub: `<div style="font-family:var(--pinyin);color:var(--lang);font-size:20px;margin-top:6px">${esc(py)}</div><p class="shadow-pt">${esc(pt)}</p>` });
+    practiceBlock($('#pb'), { text: hz, lang: 'zh', sub: `<div style="font-family:var(--pinyin);color:var(--lang);font-size:20px;margin-top:8px">${esc(py)}</div><p class="shadow-pt">${esc(pt)}</p>` });
     $('#nx').onclick = () => { markSeen('zhPhraseSeen', hz); k++; show(); };
   };
   show();
@@ -2492,7 +2504,7 @@ function stepHard(body, step) {
     if (lang !== 'zh') { if (pt) el.innerHTML = `<p class="shadow-pt">${esc(pt)}</p>`; return; }
     const d = ZH_DICT[text];
     const py = d ? d[0] : await pinyinText(text).catch(() => '');
-    el.innerHTML = `${py ? `<div style="font-family:var(--pinyin);color:var(--lang);font-size:20px;margin-top:6px">${esc(py)}</div>` : ''}${(d && d[1]) || pt ? `<p class="shadow-pt">${esc((d && d[1]) || pt)}</p>` : ''}`;
+    el.innerHTML = `${py ? `<div style="font-family:var(--pinyin);color:var(--lang);font-size:20px;margin-top:8px">${esc(py)}</div>` : ''}${(d && d[1]) || pt ? `<p class="shadow-pt">${esc((d && d[1]) || pt)}</p>` : ''}`;
   };
   const show = () => {
     if (k >= items.length) return next();
@@ -2539,7 +2551,7 @@ function stepListen(body, step) {
   const lang = step.lang; document.getElementById('session').dataset.lang = lang;
   prefetchAudio(step.items.map(x => [x.text, lang]));
   body.innerHTML = `<div class="s-kicker">Dia corrido</div><h2 class="one-line">Só ouvir hoje</h2>
-    <p class="muted" style="margin:6px 0 16px">Ouça as frases. Se der, repita baixinho junto. Já conta para a sua sequência.</p>
+    <p class="muted" style="margin:8px 0 16px">Ouça as frases. Se der, repita baixinho junto. Já conta para a sua sequência.</p>
     <button class="btn lang" id="lall">${ICON.play} Ouvir tudo</button>
     <div class="list" style="margin-top:16px">${step.items.map((x, i) => `<button class="row" data-l="${i}"><span class="grow"><span class="title"${lang === 'zh' ? ' style="font-family:var(--hanzi);font-size:20px;font-weight:500"' : ''}>${esc(x.text)}</span>${x.py ? `<div class="py">${esc(x.py)}</div>` : ''}<div class="sub">${esc(x.pt)}</div></span><span class="pi" style="color:var(--lang);width:22px">${ICON.play}</span></button>`).join('')}</div>
     <div class="s-actions"><button class="btn soft" id="nx">Concluir</button></div>`;
@@ -2630,7 +2642,7 @@ function pairQuiz(holder, snd) {
       return;
     }
     const pick = Math.random() < 0.5 ? a : b;
-    holder.innerHTML = `<p class="small" style="margin-bottom:8px">${k + 1} de ${total}: ouça e escolha.</p><div class="audio-row" style="margin-bottom:10px"><button class="round" id="spplay" aria-label="Ouvir">${ICON.play}</button><button class="btn ghost small-btn" id="spslow">Devagar</button></div>
+    holder.innerHTML = `<p class="small" style="margin-bottom:8px">${k + 1} de ${total}: ouça e escolha.</p><div class="audio-row" style="margin-bottom:8px"><button class="round" id="spplay" aria-label="Ouvir">${ICON.play}</button><button class="btn ghost small-btn" id="spslow">Devagar</button></div>
       <div class="quiz">${[a, b].map((x, i) => `<button class="q-o" data-po="${i}"><span style="font-family:var(--hanzi);font-size:1.3rem">${esc(x[0])}</span> <span class="py">${esc(x[1])}</span></button>`).join('')}</div>`;
     const play = (rate) => sayBtn($('#spplay', holder), pick[0], 'zh', rate);
     $('#spplay', holder).onclick = () => play(0.9); $('#spslow', holder).onclick = () => play(0.6);
@@ -2683,8 +2695,8 @@ function soundBtns(r, lang) {
 function zhSoundsTab(sub) {
   const prac = load().soundPractice || {};
   const groups = [...new Set(ZH_SOUNDS.map(x => x.group))];
-  sub.innerHTML = `<button class="btn lang" id="sonsgo" style="margin-bottom:10px">Treinar um som difícil: ${esc(soundById(nextSoundId()).title)}</button>
-    <p class="muted small" style="margin-bottom:12px">Sons que não existem no português: a posição da língua passo a passo, ouvir a diferença e falar com correção. Ou toque num som abaixo.</p>
+  sub.innerHTML = `<button class="btn lang" id="sonsgo" style="margin-bottom:8px">Treinar um som difícil: ${esc(soundById(nextSoundId()).title)}</button>
+    <p class="muted small" style="margin-bottom:16px">Sons que não existem no português: a posição da língua passo a passo, ouvir a diferença e falar com correção. Ou toque num som abaixo.</p>
     ${groups.map(g => `<h2 class="section-title">${esc(g)}</h2><div class="snd-grid">${ZH_SOUNDS.filter(x => x.group === g).map(x => `<button class="snd-card" data-snd="${x.id}">${mouthSvg(x.fig)}<b>${esc(x.title)}</b>${prac[x.id] ? `<span class="muted small">${prac[x.id].ok} de ${prac[x.id].n} certos</span>` : '<span class="muted small">ainda não treinou</span>'}</button>`).join('')}</div>`).join('')}`;
   $$('[data-snd]', sub).forEach(b => b.onclick = () => openSound(b.dataset.snd));
   $('#sonsgo', sub).onclick = () => startSession('sons');
@@ -2743,8 +2755,8 @@ function viewVideo(main) {
   const { phase, cur, nextPh, toNext, st, im } = immersion();
   const today = (im.videos || []).find(v => v.date.slice(0, 10) === dayKey() && v.lang === lang);
   main.innerHTML = `<div class="screen-head"><h1 class="one-line">Vídeo do dia</h1><p>${lang === 'zh' ? 'Mandarim' : 'Inglês'} · fase ${phase}: ${esc(cur.name)}</p></div>
-    <div class="chips" style="margin-bottom:14px"><a class="chip" aria-pressed="${lang === 'en'}" href="#/video-en">Inglês</a><a class="chip" aria-pressed="${lang === 'zh'}" href="#/video-zh">Mandarim</a></div>
-    <div id="vbox">${phase < 2 ? `<div class="list" style="padding:16px"><b>Ainda não liberou</b><p class="muted small" style="margin-top:6px">Os vídeos liberam com 25 dias seguidos de treino. Você está com ${st}. Até lá, o app prepara você com as palavras que vão aparecer nos vídeos.</p></div>` : today ? videoCard(today, lang) : `<div class="list" style="padding:16px"><p class="muted small">Procurando vídeos do seu nível no YouTube...</p></div>`}</div>`;
+    <div class="chips" style="margin-bottom:16px"><a class="chip" aria-pressed="${lang === 'en'}" href="#/video-en">Inglês</a><a class="chip" aria-pressed="${lang === 'zh'}" href="#/video-zh">Mandarim</a></div>
+    <div id="vbox">${phase < 2 ? `<div class="list" style="padding:16px"><b>Ainda não liberou</b><p class="muted small" style="margin-top:8px">Os vídeos liberam com 25 dias seguidos de treino. Você está com ${st}. Até lá, o app prepara você com as palavras que vão aparecer nos vídeos.</p></div>` : today ? videoCard(today, lang) : `<div class="list" style="padding:16px"><p class="muted small">Procurando vídeos do seu nível no YouTube...</p></div>`}</div>`;
   if (phase < 2 || today) return wireVideo(main, today, lang);
   findVideos(lang, phase).then(vs => {
     if (!vs.length) throw new Error('nenhum vídeo confirmado');
@@ -2752,7 +2764,7 @@ function viewVideo(main) {
     update(x => { x.immersion = x.immersion || { unlocked: {}, videos: [] }; x.immersion.videos = [v, ...x.immersion.videos].slice(0, 200); });
     $('#vbox', main).innerHTML = videoCard(v, lang); wireVideo(main, v, lang);
   }).catch(e => {
-    $('#vbox', main).innerHTML = `<div class="list" style="padding:16px"><b>Não achei um vídeo confirmado agora</b><p class="muted small" style="margin:6px 0 12px">${esc(e.message)}. Abra uma destas buscas, escolha um vídeo curto e cole o link aqui para receber o quiz.</p>
+    $('#vbox', main).innerHTML = `<div class="list" style="padding:16px"><b>Não achei um vídeo confirmado agora</b><p class="muted small" style="margin:8px 0 16px">${esc(e.message)}. Abra uma destas buscas, escolha um vídeo curto e cole o link aqui para receber o quiz.</p>
       ${[...YT_SEARCH[lang], ...GOOD_CHANNELS[lang].slice(0, 4)].map(q => `<a class="btn soft" style="margin-bottom:8px" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(q)}">${esc(q)}</a>`).join('')}
       <div class="field" style="margin-top:8px"><label for="vurl">Link do vídeo que você assistiu</label><input id="vurl" inputmode="url" autocomplete="off" placeholder="https://youtu.be/..."></div><button class="btn lang" id="vpaste">Fazer o quiz</button></div>`;
     $('#vpaste', main).onclick = () => { const u = $('#vurl', main).value.trim(); if (!ytId(u)) return toast('Cole um link do YouTube'); const v = { title: 'Vídeo que você escolheu', channel: '', url: `https://www.youtube.com/watch?v=${ytId(u)}`, date: new Date().toISOString(), lang, phase };
@@ -2763,12 +2775,12 @@ function videoCard(v, lang) {
   const id = ytId(v.url);
   return `<div class="list" style="padding:16px">
     <a href="${esc(v.url)}" target="_blank" rel="noopener" style="display:block"><img src="https://i.ytimg.com/vi/${id}/mqdefault.jpg" alt="" style="width:100%;border-radius:14px;aspect-ratio:16/9;object-fit:cover"></a>
-    <h3 style="margin:12px 0 2px;line-height:1.3">${esc(v.title)}</h3><p class="muted small">${esc(v.channel || '')}${v.minutes ? ` · ${esc(v.minutes)} min` : ''}</p>
+    <h3 style="margin:16px 0 4px;line-height:1.3">${esc(v.title)}</h3><p class="muted small">${esc(v.channel || '')}${v.minutes ? ` · ${esc(v.minutes)} min` : ''}</p>
     ${v.why ? `<p class="small" style="margin-top:8px">${esc(v.why)}</p>` : ''}
-    <a class="btn lang" style="margin-top:14px" target="_blank" rel="noopener" href="${esc(v.url)}">Assistir no YouTube</a>
-    ${v.score != null ? `<p style="margin-top:12px"><b>Quiz feito: ${v.score} de ${v.total}</b> ✓</p>` : `<button class="btn soft" id="vdone" style="margin-top:10px">Assisti, fazer o quiz</button>`}
-    ${v.alts && v.alts.length && v.score == null ? `<button class="link-btn" id="valt" style="margin-top:10px">Não gostei, quero outro</button>` : ''}
-    <p class="muted small" style="margin-top:12px">Dica: assista com legenda em ${lang === 'zh' ? 'chinês' : 'inglês'}. Se for rápido demais, use a velocidade 0,75 do YouTube.</p></div>`;
+    <a class="btn lang" style="margin-top:16px" target="_blank" rel="noopener" href="${esc(v.url)}">Assistir no YouTube</a>
+    ${v.score != null ? `<p style="margin-top:16px"><b>Quiz feito: ${v.score} de ${v.total}</b> ✓</p>` : `<button class="btn soft" id="vdone" style="margin-top:8px">Assisti, fazer o quiz</button>`}
+    ${v.alts && v.alts.length && v.score == null ? `<button class="link-btn" id="valt" style="margin-top:8px">Não gostei, quero outro</button>` : ''}
+    <p class="muted small" style="margin-top:16px">Dica: assista com legenda em ${lang === 'zh' ? 'chinês' : 'inglês'}. Se for rápido demais, use a velocidade 0,75 do YouTube.</p></div>`;
 }
 function wireVideo(main, v, lang) {
   const d = $('#vdone', main); if (d) d.onclick = () => videoQuiz(main, v, lang);
@@ -2777,13 +2789,13 @@ function wireVideo(main, v, lang) {
 }
 async function videoQuiz(main, v, lang) {
   const box = $('#vbox', main);
-  box.innerHTML = `<div class="list" style="padding:16px"><b>Preparando o quiz do vídeo...</b><p class="muted small" style="margin-top:6px">O Gemini está assistindo o vídeo. Pode levar até um minuto.</p></div>`;
+  box.innerHTML = `<div class="list" style="padding:16px"><b>Preparando o quiz do vídeo...</b><p class="muted small" style="margin-top:8px">O Gemini está assistindo o vídeo. Pode levar até um minuto.</p></div>`;
   let q;
   try {
     q = await geminiVideoJson(v.url, `${myName()} (${levelLine(lang)}) just watched this video. Make a mini quiz in PORTUGUESE to check she understood the main points (not tiny details). 4 multiple-choice questions, 3 options each. Also pick 3 useful words or short phrases from the video at her level.
 Return ONLY JSON: {"title": "the real video title", "questions": [["pergunta", ["opção", "opção", "opção"], index_correct]], "words": [{"word": "${lang === 'zh' ? 'hanzi' : 'word'}", ${lang === 'zh' ? '"py": "pinyin", ' : ''}"pt": "significado"}]}`);
   } catch (e) {
-    box.innerHTML = `<div class="list" style="padding:16px"><b>Não consegui fazer o quiz deste vídeo</b><p class="muted small" style="margin:6px 0 12px">${esc(e.message)}</p><button class="btn lang" id="vretry">Tentar de novo</button></div>`;
+    box.innerHTML = `<div class="list" style="padding:16px"><b>Não consegui fazer o quiz deste vídeo</b><p class="muted small" style="margin:8px 0 16px">${esc(e.message)}</p><button class="btn lang" id="vretry">Tentar de novo</button></div>`;
     $('#vretry', main).onclick = () => videoQuiz(main, v, lang); return;
   }
   const qs = (q.questions || []).filter(x => Array.isArray(x) && Array.isArray(x[1])).slice(0, 4);
@@ -2791,17 +2803,17 @@ Return ONLY JSON: {"title": "the real video title", "questions": [["pergunta", [
   const show = () => {
     if (k >= qs.length) {
       update(x => { const it = x.immersion.videos.find(y => y.url === v.url); if (it) { it.score = right; it.total = qs.length; if (q.title) it.title = q.title; } });
-      box.innerHTML = `<div class="list" style="padding:16px"><h3 class="one-line">Você acertou ${right} de ${qs.length}</h3><p class="small" style="margin:6px 0 12px">${right >= 3 ? 'Ótimo! Você entendeu o vídeo.' : 'Normal no começo. Assista de novo amanhã com legenda e veja quanto mais você entende.'}</p>
-        ${(q.words || []).length ? `<p class="muted small">Palavras do vídeo:</p>${q.words.map((w, i) => `<div class="row" style="padding:10px 0"><span class="grow"><b${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(w.word)}</b> ${w.py ? `<span class="py small">${esc(w.py)}</span>` : ''}<div class="sub">${esc(w.pt)}</div></span><button class="btn soft small-btn" data-ws="${i}">Salvar</button></div>`).join('')}` : ''}
+      box.innerHTML = `<div class="list" style="padding:16px"><h3 class="one-line">Você acertou ${right} de ${qs.length}</h3><p class="small" style="margin:8px 0 16px">${right >= 3 ? 'Ótimo! Você entendeu o vídeo.' : 'Normal no começo. Assista de novo amanhã com legenda e veja quanto mais você entende.'}</p>
+        ${(q.words || []).length ? `<p class="muted small">Palavras do vídeo:</p>${q.words.map((w, i) => `<div class="row" style="padding:8px 0"><span class="grow"><b${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(w.word)}</b> ${w.py ? `<span class="py small">${esc(w.py)}</span>` : ''}<div class="sub">${esc(w.pt)}</div></span><button class="btn soft small-btn" data-ws="${i}">Salvar</button></div>`).join('')}` : ''}
         <div class="active-l">
           <p class="small"><b>Quanto você entendeu?</b> O ideal é entre 70% e 80%. O próximo vídeo se ajusta.</p>
           <div class="chips" id="vgot"><button class="chip" data-got="pouco">Pouco</button><button class="chip" data-got="metade">Metade</button><button class="chip" data-got="quase">Quase tudo</button><button class="chip" data-got="tudo">Tudo, fácil</button></div>
-          <p class="small" style="margin-top:12px"><b>Escuta ativa</b>: volte nas partes difíceis, anote as palavras novas e conte o que entendeu. O cérebro aprende com esforço.</p>
+          <p class="small" style="margin-top:16px"><b>Escuta ativa</b>: volte nas partes difíceis, anote as palavras novas e conte o que entendeu. O cérebro aprende com esforço.</p>
           <div class="field"><label for="vnew">Palavras novas que você ouviu (separe por vírgula)</label><input id="vnew" autocomplete="off" placeholder="${lang === 'zh' ? '例如：喜欢, 吃饭' : 'ex.: grocery, commute'}"></div>
           <div class="field"><label for="vsum">Conte em 2 ou 3 frases o que aconteceu (no idioma ou em português)</label><textarea id="vsum" rows="3"></textarea></div>
           <button class="btn lang" id="vcheck">Conferir o meu resumo</button><div id="vsumfb" aria-live="polite"></div>
         </div>
-        <a class="btn ghost" href="#/hoje" style="margin-top:12px">Voltar para Hoje</a></div>`;
+        <a class="btn ghost" href="#/hoje" style="margin-top:16px">Voltar para Hoje</a></div>`;
       $$('[data-got]', box).forEach(b => b.onclick = () => { $$('[data-got]', box).forEach(x => x.setAttribute('aria-pressed', x === b)); update(x => { const it = x.immersion.videos.find(y => y.url === v.url); if (it) it.got = b.dataset.got; }); toast(b.dataset.got === 'pouco' ? 'O próximo vídeo vem mais fácil.' : b.dataset.got === 'tudo' ? 'O próximo vem um pouco mais difícil.' : 'Nível certo. Continue assim.'); });
       $('#vcheck', box).onclick = async () => {
         const words = $('#vnew', box).value.split(/[,，、;\n]/).map(x => x.trim()).filter(Boolean).slice(0, 10), sum = $('#vsum', box).value.trim();
@@ -2810,7 +2822,7 @@ Return ONLY JSON: {"title": "the real video title", "questions": [["pergunta", [
         try {
           const r = await geminiVideoJson(v.url, `${myName()} (${levelLine(lang)}) watched this video. She wrote new words she heard: ${JSON.stringify(words)} and this summary: ${JSON.stringify(sum)}.
 Check against the video. Answer in Brazilian PORTUGUESE, kind and short. Return ONLY JSON: {"summary_ok": "uma frase dizendo o que ela entendeu certo", "missed": "uma frase sobre a ideia principal que faltou (vazio se nada)", "words": [{"word": "palavra como no vídeo, corrigida", ${lang === 'zh' ? '"py": "pinyin", ' : ''}"pt": "significado", "heard": true}]}`, 60000);
-          fb.innerHTML = `<div class="fb good"><b>${esc(r.summary_ok || 'Boa!')}</b>${r.missed ? `<p class="small">${esc(r.missed)}</p>` : ''}${(r.words || []).length ? `<p class="small" style="margin-top:6px">Palavras (salvas para treinar):</p><p${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${r.words.map(w => `<b>${esc(w.word)}</b>${w.py ? ` <span class="py small">${esc(w.py)}</span>` : ''} ${esc(w.pt || '')}`).join(' · ')}</p>` : ''}</div>`;
+          fb.innerHTML = `<div class="fb good"><b>${esc(r.summary_ok || 'Boa!')}</b>${r.missed ? `<p class="small">${esc(r.missed)}</p>` : ''}${(r.words || []).length ? `<p class="small" style="margin-top:8px">Palavras (salvas para treinar):</p><p${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${r.words.map(w => `<b>${esc(w.word)}</b>${w.py ? ` <span class="py small">${esc(w.py)}</span>` : ''} ${esc(w.pt || '')}`).join(' · ')}</p>` : ''}</div>`;
           (r.words || []).slice(0, 10).forEach(w => { if (!w.word) return; if (lang === 'en') saveEnWord(w.word, w.pt || ''); else update(x => { if (!(x.zhMine || []).some(m => m[0] === w.word)) x.zhMine = [[w.word, w.py || '', w.pt || ''], ...(x.zhMine || [])]; }); });
         } catch (e) { fb.innerHTML = `<div class="fb bad"><b>Não consegui conferir agora.</b><p class="small">${esc(e.message)}</p></div>`; }
       };
@@ -2818,7 +2830,7 @@ Check against the video. Answer in Brazilian PORTUGUESE, kind and short. Return 
       return;
     }
     const [pq, opts, ans] = qs[k];
-    box.innerHTML = `<div class="list" style="padding:16px"><p class="muted small">Pergunta ${k + 1} de ${qs.length}</p><h3 style="margin:6px 0 12px;line-height:1.35">${esc(pq)}</h3><div class="quiz">${opts.map((o, i) => `<button class="q-o" data-o="${i}">${esc(o)}</button>`).join('')}</div></div>`;
+    box.innerHTML = `<div class="list" style="padding:16px"><p class="muted small">Pergunta ${k + 1} de ${qs.length}</p><h3 style="margin:8px 0 16px;line-height:1.35">${esc(pq)}</h3><div class="quiz">${opts.map((o, i) => `<button class="q-o" data-o="${i}">${esc(o)}</button>`).join('')}</div></div>`;
     $$('.q-o', box).forEach(o => o.onclick = () => { const ok = +o.dataset.o === +ans; if (ok) right++; o.classList.add(ok ? 'right' : 'wrong'); if (!ok) $(`.q-o[data-o="${ans}"]`, box)?.classList.add('right'); $$('.q-o', box).forEach(x => x.disabled = true); setTimeout(() => { k++; show(); }, 1000); });
   };
   show();
@@ -2878,8 +2890,8 @@ function mEx(body, o) {
     area.querySelectorAll('button, input').forEach(b => { if (!b.classList.contains('keep')) b.disabled = true; });
     const right = final !== 'wrong';
     fb.innerHTML = o.record === false
-      ? `<div class="fb ${right ? 'good' : 'soft'}"><b>${right ? 'Acertou o palpite!' : 'Bom palpite! Errar aqui não conta.'}</b>${o.answerHtml ? `<div style="margin-top:6px">${o.answerHtml}</div>` : ''}</div>`
-      : `<div class="fb ${right ? 'good' : 'bad'}"><b>${right ? (final === 'solo' ? 'Sozinha! ✦' : 'Isso!') : 'A resposta certa é:'}</b>${(!right || shown) && o.answerHtml ? `<div style="margin-top:6px">${o.answerHtml}</div>` : ''}${!right && o.explain ? `<p class="small" style="margin-top:6px">${esc(o.explain)}</p>` : ''}${!right && o.id ? '<p class="muted small" style="margin-top:4px">Volta amanhã, em outra frase e com mais ajuda.</p>' : ''}</div>`;
+      ? `<div class="fb ${right ? 'good' : 'soft'}"><b>${right ? 'Acertou o palpite!' : 'Bom palpite! Errar aqui não conta.'}</b>${o.answerHtml ? `<div style="margin-top:8px">${o.answerHtml}</div>` : ''}</div>`
+      : `<div class="fb ${right ? 'good' : 'bad'}"><b>${right ? (final === 'solo' ? 'Sozinha! ✦' : 'Isso!') : 'A resposta certa é:'}</b>${(!right || shown) && o.answerHtml ? `<div style="margin-top:8px">${o.answerHtml}</div>` : ''}${!right && o.explain ? `<p class="small" style="margin-top:8px">${esc(o.explain)}</p>` : ''}${!right && o.id ? '<p class="muted small" style="margin-top:4px">Volta amanhã, em outra frase e com mais ajuda.</p>' : ''}</div>`;
     acts.innerHTML = `${o.id && o.record !== false ? `<button class="btn ghost cold-btn" id="mx-cold" aria-pressed="false">🥶 Deu friozinho</button>` : ''}<button class="btn lang" id="mx-next">Continuar</button>`;
     const cb = $('#mx-cold'); if (cb) cb.onclick = () => { const on = cb.getAttribute('aria-pressed') !== 'true'; cb.setAttribute('aria-pressed', on); cb.classList.toggle('on', on); metodo.setCold(o.id, on); toast(on ? 'Marcado. Volta primeiro na próxima vez.' : 'Desmarcado'); };
     $('#mx-next').onclick = () => o.onDone(final);
@@ -2946,12 +2958,12 @@ function mEx(body, o) {
     };
   };
   const selfArea = () => {
-    area.innerHTML = `<p class="muted small" style="text-align:center;margin:6px 0">Responda em voz alta. Depois toque em Conferir.</p>`;
+    area.innerHTML = `<p class="muted small" style="text-align:center;margin:8px 0">Responda em voz alta. Depois toque em Conferir.</p>`;
     acts.innerHTML = `<button class="btn lang" id="mx-check">Conferir</button>${(o.hints || []).length > hints ? `<button class="btn ghost" id="mx-h">${hints === 0 ? 'Quero uma pista' : 'Pista maior'}</button>` : ''}<button class="btn ghost" id="mx-dunno">Não sei</button>`;
     $('#mx-dunno').onclick = () => finish('wrong', true);
     const hb = $('#mx-h'); if (hb) hb.onclick = () => { hintBox.innerHTML = `<p>💡 ${o.hints[hints]}</p>`; hints++; selfArea(); };
     $('#mx-check').onclick = () => {
-      fb.innerHTML = `<div class="fb soft"><b>Resposta:</b><div style="margin-top:6px">${o.answerHtml || ''}</div></div>`;
+      fb.innerHTML = `<div class="fb soft"><b>Resposta:</b><div style="margin-top:8px">${o.answerHtml || ''}</div></div>`;
       acts.innerHTML = `<button class="btn lang" id="mx-yes">Acertei</button><button class="btn ghost" id="mx-no">Errei</button>`;
       $('#mx-yes').onclick = () => { fb.innerHTML = ''; finish('right'); };
       $('#mx-no').onclick = () => { fb.innerHTML = ''; finish('wrong', true); };
@@ -2972,7 +2984,7 @@ function toneNum(py) {
   const t = String(py || '').normalize('NFC');
   if (/[āēīōūǖ]/.test(t)) return 1; if (/[áéíóúǘ]/.test(t)) return 2; if (/[ǎěǐǒǔǚ]/.test(t)) return 3; if (/[àèìòùǜ]/.test(t)) return 4; return 5;
 }
-const audioBtn = `<div class="audio-row" style="margin:10px 0"><button class="round" id="mx-say" aria-label="Ouvir">${ICON.play}</button></div>`;
+const audioBtn = `<div class="audio-row" style="margin:8px 0"><button class="round" id="mx-say" aria-label="Ouvir">${ICON.play}</button></div>`;
 const pick3 = (right, pool) => shuffle([{ label: right, right: true }, ...shuffle([...new Set(pool)].filter(x => x && x !== right)).slice(0, 2).map(label => ({ label, right: false }))]);
 
 // ---------- frases de contexto (para errar e voltar "em outra frase")
@@ -3112,7 +3124,7 @@ function zhNewStep(body, t, w, go) {
     body.innerHTML = `${phaseKick(3)}
       <div class="lesson-card"><div class="big-hz">${esc(hz)}</div><div class="py" style="font-size:1.4rem">${esc(py)}</div><p class="m-mean">${esc(pt)}</p>${toneMean(hz) ? `<p class="tone-mean">${esc(toneMean(hz))}</p>` : ''}
       ${ctx ? `<div class="m-ctx"><span style="font-family:var(--hanzi);font-size:24px">${esc(ctx[0])}</span><span class="py small">${esc(ctx[1])}</span><span class="muted small">${esc(ctx[2])}</span></div>` : ''}</div>
-      <div class="audio-row" style="margin:10px 0"><button class="round" id="say" aria-label="Ouvir">${ICON.play}</button>${ctx ? `<button class="round" id="sayc" aria-label="Ouvir a frase">${ICON.play}</button>` : ''}</div>
+      <div class="audio-row" style="margin:8px 0"><button class="round" id="say" aria-label="Ouvir">${ICON.play}</button>${ctx ? `<button class="round" id="sayc" aria-label="Ouvir a frase">${ICON.play}</button>` : ''}</div>
       ${storyHtml(hz)}${familyHtml(hz)}
       <div class="s-actions"><button class="btn lang" id="go">Entendi</button></div>`;
     wireFamily(body);
@@ -3146,7 +3158,7 @@ function enNewStep(body, t, p, go) {
     p.id = 'en:' + id; metodo.ensure(p.id, { lang: 'en', type: 'word', ref: id });
     body.innerHTML = `${phaseKick(3)}<div class="lesson-card"><div class="big-en">${esc(x.word)}</div>${ipaHtml(x)}<p class="m-mean">${esc(x.pt)}</p>
       ${x.example ? `<div class="m-ctx"><span>${esc(x.example)}</span><span class="muted small">${esc(x.example_pt || '')}</span></div>` : ''}</div>
-      <div class="audio-row" style="margin:10px 0"><button class="round" id="say" aria-label="Ouvir">${ICON.play}</button>${x.example ? `<button class="round" id="sayc" aria-label="Ouvir a frase">${ICON.play}</button>` : ''}</div>
+      <div class="audio-row" style="margin:8px 0"><button class="round" id="say" aria-label="Ouvir">${ICON.play}</button>${x.example ? `<button class="round" id="sayc" aria-label="Ouvir a frase">${ICON.play}</button>` : ''}</div>
       <div class="s-actions"><button class="btn lang" id="go">Entendi</button></div>`;
     $('#say').onclick = e => sayBtn(e.currentTarget, x.word, 'en'); sayBtn($('#say'), x.word, 'en');
     const sc = $('#sayc'); if (sc) sc.onclick = e => sayBtn(e.currentTarget, x.example, 'en');
@@ -3204,7 +3216,7 @@ function stepMFechar(body, step) {
     if (!use.length) return next();
     body.innerHTML = `${phaseKick(5)}<h2>Fale sobre você</h2><p class="muted">Diga uma ou duas frases sobre o seu dia usando:</p>
       <div class="chip-row">${use.map(w => `<span class="chip">${esc(w)}</span>`).join('')}</div>
-      <div class="m-mic" style="margin-top:14px"><button class="btn lang rs-btn" id="frec">${ICON.mic} Falar</button></div><div id="ffb" aria-live="polite"></div><div class="s-actions" id="facts"><button class="btn ghost" id="fself">Falei sem gravar</button><button class="link-btn" id="fskip">Pular hoje</button></div>`;
+      <div class="m-mic" style="margin-top:16px"><button class="btn lang rs-btn" id="frec">${ICON.mic} Falar</button></div><div id="ffb" aria-live="polite"></div><div class="s-actions" id="facts"><button class="btn ghost" id="fself">Falei sem gravar</button><button class="link-btn" id="fskip">Pular hoje</button></div>`;
     $('#fskip').onclick = next;
     $('#fself').onclick = () => { toast('Muito bem! Falar em voz alta é o que fixa.'); next(); };
     let rec = null;
@@ -3236,7 +3248,7 @@ function stepMFechar(body, step) {
   }
   body.innerHTML = `${phaseKick(5)}<h2>Monte e diga</h2><div id="fbw"></div><div id="fsp"></div>`;
   buildWidget($('#fbw'), pickOne, 'zh', () => {
-    $('#fsp').innerHTML = `<p class="muted small" style="margin-top:12px">Agora diga a frase em voz alta:</p><div id="fpb"></div><div class="s-actions"><button class="btn lang" id="fnx">Terminar</button></div>`;
+    $('#fsp').innerHTML = `<p class="muted small" style="margin-top:16px">Agora diga a frase em voz alta:</p><div id="fpb"></div><div class="s-actions"><button class="btn lang" id="fnx">Terminar</button></div>`;
     practiceBlock($('#fpb'), { text: pickOne.text, lang: 'zh' }); $('#fnx').onclick = next; });
 }
 
@@ -3276,7 +3288,7 @@ function stepRecall(body, step) {
     const ch = chars[i], [hz, py, pt] = wordWith(ch);
     const pos = hz.length > 1 ? ` (o ${[...hz].indexOf(ch) + 1}º de ${hz.length})` : '';
     body.innerHTML = `<div class="s-kicker">${step.when === 'night' ? 'Revisão da noite' : 'Revisão de domingo'}: ${i + 1} de ${chars.length}</div>
-      <h2>${writeLevel(ch) >= 3 ? 'De memória' : 'Escreva'}: <span class="py">${esc(py)}</span></h2><p class="muted">${esc(pt)}${esc(pos)} · <button class="link-btn" id="rsay">ouvir</button></p><div id="wbox" style="margin-top:14px"></div>`;
+      <h2>${writeLevel(ch) >= 3 ? 'De memória' : 'Escreva'}: <span class="py">${esc(py)}</span></h2><p class="muted">${esc(pt)}${esc(pos)} · <button class="link-btn" id="rsay">ouvir</button></p><div id="wbox" style="margin-top:16px"></div>`;
     $('#rsay').onclick = e => sayBtn(e.currentTarget, hz, 'zh', 0.85);
     const wl0 = writeLevel(ch);
     writeChar($('#wbox'), ch, { level: wl0, onDone: (m, skipped) => { const okk = !skipped && m <= 2; res.push({ ch, ok: okk }); const mid = `zh:${hz}:escrever`; if (metodo.item(mid)) metodo.record(mid, !okk ? 'wrong' : wl0 >= 3 ? 'solo' : 'ok', wl0 >= 3 ? 2 : wl0 >= 2 ? 1 : 0); i++; go(); } });
@@ -3304,7 +3316,7 @@ function langPick(body, title, sub, onPick) {
   const l = langOfDay(); document.getElementById('session').dataset.lang = l; S.lang = l; onPick(l); return;
   const def = l;
   body.innerHTML = `<div class="s-kicker">${esc(title)}</div><h2>Em qual idioma?</h2><p class="muted">${esc(sub)}</p>
-    <div class="s-actions" style="display:grid;gap:10px"><button class="btn lang" data-pl="${def}">${LANG_NAME[def]}</button><button class="btn soft" data-pl="${def === 'zh' ? 'en' : 'zh'}">${LANG_NAME[def === 'zh' ? 'en' : 'zh']}</button></div>`;
+    <div class="s-actions" style="display:grid;gap:8px"><button class="btn lang" data-pl="${def}">${LANG_NAME[def]}</button><button class="btn soft" data-pl="${def === 'zh' ? 'en' : 'zh'}">${LANG_NAME[def === 'zh' ? 'en' : 'zh']}</button></div>`;
   $$('[data-pl]', body).forEach(b => b.onclick = () => { const l = b.dataset.pl; document.getElementById('session').dataset.lang = l; S.lang = l; onPick(l); });
 }
 function stepSpeakMin(body, step) {
@@ -3314,7 +3326,7 @@ function stepSpeakMin(body, step) {
       <p class="muted small">Errar faz parte. O que conta é mover a boca no idioma.</p>
       <div class="cola">${cola.length ? cola.map(x => `<div class="cola-l"><b${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(x.text)}</b>${x.py ? `<span class="py small">${esc(x.py)}</span>` : ''}<small class="muted">${esc(x.pt)}</small></div>`).join('') : `<p class="muted">${lang === 'zh' ? 'Comece com: 你好！我叫' + esc(myName()) + '。我是巴西人。' : "Start with: Hi, I'm " + esc(myName()) + ". I'm from Brazil."}</p>`}</div>
       <div class="spk-timer" id="sclock">1:00</div>
-      <div class="s-actions" style="display:grid;gap:10px"><button class="btn lang rs-btn" id="sgo">${ICON.mic} Começar a falar</button><div id="sres"></div></div>`;
+      <div class="s-actions" style="display:grid;gap:8px"><button class="btn lang rs-btn" id="sgo">${ICON.mic} Começar a falar</button><div id="sres"></div></div>`;
     let rec = null, iv = null, t0 = 0;
     const stop = async () => {
       clearInterval(iv); if (!rec) return; const r = rec; rec = null; S.rec = null;
@@ -3420,7 +3432,7 @@ function stepPieces(body, step) {
         <p>E cada pecinha começou como um <b>desenho</b>: 口 era uma boca 👄, 木 era uma árvore 🌳, 女 era uma mulher 👩.</p>
         <p>Quando você conhece as peças, o caractere deixa de ser um rabisco e vira uma historinha:</p>
         <div class="story-row" style="margin-top:8px"><span class="story-hz">好</span><span class="grow"><span class="pieces"><span class="piece"><b>女</b><i>👩</i><small>mulher</small></span><span class="plus">+</span><span class="piece"><b>子</b><i>👶</i><small>criança</small></span></span><span class="story-txt">Uma mulher com seu filho no colo: isso é <b>bom</b>.</span></span></div>
-        <p style="margin-top:10px">Hoje você vai conhecer ${toTeach.length} peças. Sem pressa.</p></div>
+        <p style="margin-top:8px">Hoje você vai conhecer ${toTeach.length} peças. Sem pressa.</p></div>
         <div class="s-actions"><button class="btn lang" id="nx">Vamos lá</button></div>`;
       $('#nx').onclick = () => { phase = 'teach'; show(); };
       return;
@@ -3432,7 +3444,7 @@ function stepPieces(body, step) {
         <div class="lesson-piece"><span class="lp-hz">${esc(p)}</span><span class="lp-emoji">${inf.e}</span></div>
         <h2 class="one-line" style="text-align:center">${esc(p)} = ${esc(inf.m)}</h2>
         <div class="lesson-card"><p>${esc(PIECE_HOW[p] || inf.note || '')}</p>
-        ${cs.length ? `<p class="muted small" style="margin-top:10px">Ela aparece em:</p><div class="pieces" style="margin-top:6px">${cs.map(ch => `<span class="piece"><b>${esc(ch)}</b><small>${esc(meanOf(ch))}</small></span>`).join('')}</div>` : ''}</div>
+        ${cs.length ? `<p class="muted small" style="margin-top:8px">Ela aparece em:</p><div class="pieces" style="margin-top:8px">${cs.map(ch => `<span class="piece"><b>${esc(ch)}</b><small>${esc(meanOf(ch))}</small></span>`).join('')}</div>` : ''}</div>
         <div class="s-actions"><button class="btn lang" id="nx">Entendi</button></div>`;
       $('#nx').onclick = () => { update(s => { s.piecesSeen = [...new Set([...(s.piecesSeen || []), p])]; }); ti++; show(); };
       return;
@@ -3447,7 +3459,7 @@ function stepPieces(body, step) {
     const recent = [...toTeach, ...shuffle(taught.filter(p => !toTeach.includes(p)))].slice(0, 5);
     if (taught.length >= 3) recent.forEach(p => rounds.push({ t: 'piece', p }));
     shuffle(build).slice(0, 3).forEach(ch => rounds.push({ t: 'build', ch }));
-    if (!rounds.length) { body.innerHTML = `<div class="empty" style="margin-top:30px"><b>Aula feita!</b>Amanhã tem mais peças. O jogo de montar começa quando você aprender um caractere feito de peças que já viu.</div><div class="s-actions"><button class="btn lang" id="nx">Concluir</button></div>`; $('#nx').onclick = () => next(); return; }
+    if (!rounds.length) { body.innerHTML = `<div class="empty" style="margin-top:32px"><b>Aula feita!</b>Amanhã tem mais peças. O jogo de montar começa quando você aprender um caractere feito de peças que já viu.</div><div class="s-actions"><button class="btn lang" id="nx">Concluir</button></div>`; $('#nx').onclick = () => next(); return; }
     let k = 0, right = 0;
     const round = () => {
       if (k >= rounds.length) { toast(`${right} de ${rounds.length} certas`); return next(); }
@@ -3467,7 +3479,7 @@ function stepPieces(body, step) {
           body.innerHTML = `<div class="s-kicker">Jogo das peças: ${k + 1} de ${rounds.length}</div><h2>Monte o caractere</h2>
             <p class="build-pt">${w ? `${esc(w[2])} · <span class="py">${esc(w[1])}</span>` : ''}</p>
             <p class="muted small">Você já aprendeu este caractere. Toque nas ${c.p.length} peças dele.</p>
-            <div class="pieces pick" style="margin:14px 0">${tiles.map((p, i) => { const inf = pieceInfo(p); return `<button class="piece btn-piece${picked.includes(i) ? ' on' : ''}" data-pi="${i}"><b>${esc(p)}</b>${inf.e ? `<i>${inf.e}</i>` : ''}<small>${esc(inf.m)}</small></button>`; }).join('')}</div><div id="pfb"></div>`;
+            <div class="pieces pick" style="margin:16px 0">${tiles.map((p, i) => { const inf = pieceInfo(p); return `<button class="piece btn-piece${picked.includes(i) ? ' on' : ''}" data-pi="${i}"><b>${esc(p)}</b>${inf.e ? `<i>${inf.e}</i>` : ''}<small>${esc(inf.m)}</small></button>`; }).join('')}</div><div id="pfb"></div>`;
           $$('[data-pi]').forEach(b => b.onclick = () => { const i = +b.dataset.pi; const at = picked.indexOf(i); if (at >= 0) picked.splice(at, 1); else picked.push(i); if (picked.length === c.p.length) check(); else draw(); });
         };
         const check = () => {
@@ -3510,7 +3522,7 @@ function stepEar(body, step) {
     const [hz, py, tone] = items[k];
     body.innerHTML = `<div class="s-kicker">Ouvido · ${esc(L.name)}: ${k + 1} de ${items.length}</div>
       <h2>Qual tom você ouviu?</h2><p class="muted small">${esc(L.hint)}</p>
-      <div class="audio-row" style="margin:22px 0"><div class="audio-item"><button class="round" id="say" aria-label="Ouvir">${ICON.play}</button><div class="round-label">Ouvir</div></div><div class="audio-item"><button class="round" id="slow" aria-label="Devagar">${ICON.slow}</button><div class="round-label">Devagar</div></div></div>
+      <div class="audio-row" style="margin:24px 0"><div class="audio-item"><button class="round" id="say" aria-label="Ouvir">${ICON.play}</button><div class="round-label">Ouvir</div></div><div class="audio-item"><button class="round" id="slow" aria-label="Devagar">${ICON.slow}</button><div class="round-label">Devagar</div></div></div>
       <div class="tone-grid${L.tones.length === 2 ? ' two' : ''}">${L.tones.map(t => `<button class="tone-btn" data-t="${t}"><svg viewBox="0 0 56 30"><path d="${TONE_PATH[t]}"/></svg><b>${TONE_INFO[t].name}</b><span>${TONE_INFO[t].hint}</span></button>`).join('')}</div>
       <div class="feedback" id="fb" aria-live="polite"></div><div class="s-actions" id="acts"><button class="btn ghost" id="dunno">Não sei</button></div>`;
     $('#say').onclick = e => sayBtn(e.currentTarget, hz, 'zh');
@@ -3555,7 +3567,7 @@ function stepToneSpeak(body, step) {
       <div id="pg">${liveSvg([], tone)}</div>
       <div class="t-level" aria-hidden="true"><span id="tlvl"></span></div>
       <p class="muted small" style="text-align:center;margin:-4px 0 10px">Tracejado: a forma certa. A linha cheia é a sua voz, desenhada enquanto você fala.</p>
-      <div class="audio-row" style="margin:6px 0 12px"><div class="audio-item"><button class="round" id="say" aria-label="Ouvir">${ICON.play}</button><div class="round-label">Ouvir</div></div><div class="audio-item"><button class="round" id="slow" aria-label="Devagar">${ICON.slow}</button><div class="round-label">Devagar</div></div></div>
+      <div class="audio-row" style="margin:8px 0 16px"><div class="audio-item"><button class="round" id="say" aria-label="Ouvir">${ICON.play}</button><div class="round-label">Ouvir</div></div><div class="audio-item"><button class="round" id="slow" aria-label="Devagar">${ICON.slow}</button><div class="round-label">Devagar</div></div></div>
       <button class="btn lang rs-btn" id="trec">${ICON.mic} Falar</button>
       <div id="tfb" aria-live="polite"></div>
       <div class="s-actions"><button class="btn ghost" id="nx">${k + 1 < items.length ? 'Pular esta' : 'Concluir'}</button></div>`;
@@ -3639,7 +3651,7 @@ function stepMemory(body, step) {
   document.getElementById('session').dataset.lang = 'zh';
   const pool = memoryPool();
   const pairsN = Math.min(pool.length, step.pairs || (load().memWins >= 3 ? 6 : 4));
-  if (pairsN < 3) { body.innerHTML = `<div class="empty" style="margin-top:30px"><b>Falta um pouquinho</b>O jogo da memória usa o que você já aprendeu. Aprenda 3 palavras ou faça a aula das peças, e volte aqui.</div><div class="s-actions"><button class="btn lang" id="nx">Voltar</button></div>`; $('#nx').onclick = () => next(); return; }
+  if (pairsN < 3) { body.innerHTML = `<div class="empty" style="margin-top:32px"><b>Falta um pouquinho</b>O jogo da memória usa o que você já aprendeu. Aprenda 3 palavras ou faça a aula das peças, e volte aqui.</div><div class="s-actions"><button class="btn lang" id="nx">Voltar</button></div>`; $('#nx').onclick = () => next(); return; }
   // as que ela mais precisa primeiro: palavras recentes e peças, misturadas
   const pick = shuffle([...pool.slice(-Math.max(pairsN, 8))]).slice(0, pairsN);
   prefetchAudio(pick.map(x => [x.hz, 'zh']));
@@ -3678,7 +3690,7 @@ function stepMemory(body, step) {
     const best = load().memBest[String(pairsN)];
     body.insertAdjacentHTML('beforeend', `<div class="confetti" aria-hidden="true">${'🌸✨💜🎀⭐'.repeat(6).match(/./gu).map((c, i) => `<i style="left:${(i * 37) % 100}%;animation-delay:${(i % 10) * 0.08}s">${c}</i>`).join('')}</div>`);
     $('#mmsg').innerHTML = `<div class="fb good"><b class="one-line">Você achou todos! ${'⭐'.repeat(stars)}</b><p class="small">${moves} jogadas em ${secs} segundos. Seu recorde com ${pairsN} pares: ${best} jogadas.</p></div>
-      <div class="two-btn" style="margin-top:10px"><button class="btn soft" id="again">Jogar de novo</button><button class="btn lang" id="nx">Concluir</button></div>`;
+      <div class="two-btn" style="margin-top:8px"><button class="btn soft" id="again">Jogar de novo</button><button class="btn lang" id="nx">Concluir</button></div>`;
     $('#again').onclick = () => stepMemory(body, step);
     $('#nx').onclick = () => next();
   };
@@ -3731,9 +3743,9 @@ function viewTheme(main) {
   const today = langOfDay(), langOpen = lang === today;
   const nm = { en: 'inglês', zh: 'mandarim' };
   main.innerHTML = `<div class="screen-head"><h1 class="one-line">${theme.icon} ${esc(theme.title)}</h1><p>Tema da semana · dia ${day + 1} de 7${doneToday ? ' · hoje já conta ✓' : ''}</p></div>
-    <div class="chips" style="margin-bottom:14px"><a class="chip" aria-pressed="${lang === 'en'}" href="#/tema-en">${today !== 'en' ? '🔒 ' : ''}Inglês</a><a class="chip" aria-pressed="${lang === 'zh'}" href="#/tema-zh">${today !== 'zh' ? '🔒 ' : ''}Mandarim</a></div>
-    ${langOpen ? '' : `<div class="card soft-note" style="margin-bottom:12px">Hoje é dia de ${nm[today]}. O ${nm[lang]} abre no dia dele, para você focar em uma coisa por vez.</div>`}
-    <p class="muted small" style="margin-bottom:12px">Uma semana no mesmo assunto. O próximo tema só chega depois de 7 dias seguidos. Se pular um dia, o tema continua e a contagem volta para o dia 1.</p>
+    <div class="chips" style="margin-bottom:16px"><a class="chip" aria-pressed="${lang === 'en'}" href="#/tema-en">${today !== 'en' ? '🔒 ' : ''}Inglês</a><a class="chip" aria-pressed="${lang === 'zh'}" href="#/tema-zh">${today !== 'zh' ? '🔒 ' : ''}Mandarim</a></div>
+    ${langOpen ? '' : `<div class="card soft-note" style="margin-bottom:16px">Hoje é dia de ${nm[today]}. O ${nm[lang]} abre no dia dele, para você focar em uma coisa por vez.</div>`}
+    <p class="muted small" style="margin-bottom:16px">Uma semana no mesmo assunto. O próximo tema só chega depois de 7 dias seguidos. Se pular um dia, o tema continua e a contagem volta para o dia 1.</p>
     <div class="list">${THEME_DAYS.map((d, i) => `<button class="row theme-row${i === day ? ' today' : ''}${!langOpen || i > day ? ' locked' : ''}" data-act="${d.id}" data-i="${i}" ${!langOpen || i > day ? 'aria-disabled="true"' : ''}><span class="t-day${done[d.id] ? ' ok' : ''}">${done[d.id] ? '✓' : i + 1}</span><span class="grow"><span class="title one-line">${esc(d.title)}${i === day ? ' · hoje' : ''}</span><div class="sub">${esc(d.what)}</div></span><span style="color:var(--lang)">›</span></button>`).join('')}</div>
     <h2 class="section-title">Expressões da semana</h2>
     <div class="list">${themeItems(theme, lang).map((x, i) => `<div class="row"><button class="round small" data-tx="${i}" aria-label="Ouvir">${ICON.play}</button><span class="grow"><span class="title"${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(x.text)}</span>${x.py ? `<div class="py small">${esc(x.py)}</div>` : ''}<div class="sub">${esc(x.pt)}</div></span></div>`).join('')}</div>`;
@@ -3757,7 +3769,7 @@ function stepThemeListen(body, step) {
     body.innerHTML = `<div class="s-kicker">${esc(step.title)}: ${k + 1} de ${step.items.length}</div>
       <h2 class="listen-big"${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(x.text)}</h2>${x.py ? `<p class="py" style="text-align:center">${esc(x.py)}</p>` : ''}
       <p class="listen-pt">${esc(x.pt)}</p>
-      <div class="audio-row" style="margin:22px 0"><div class="audio-item"><button class="round" id="say" aria-label="Ouvir">${ICON.play}</button><div class="round-label">Ouvir</div></div><div class="audio-item"><button class="round" id="slow" aria-label="Devagar">${ICON.slow}</button><div class="round-label">Devagar</div></div></div>
+      <div class="audio-row" style="margin:24px 0"><div class="audio-item"><button class="round" id="say" aria-label="Ouvir">${ICON.play}</button><div class="round-label">Ouvir</div></div><div class="audio-item"><button class="round" id="slow" aria-label="Devagar">${ICON.slow}</button><div class="round-label">Devagar</div></div></div>
       <p class="muted small" style="text-align:center">Só ouça. Amanhã você repete junto.</p>
       <div class="s-actions"><button class="btn lang" id="nx">${k + 1 < step.items.length ? 'Próxima' : 'Concluir'}</button></div>`;
     $('#say').onclick = e => sayBtn(e.currentTarget, x.text, lang, lang === 'zh' ? 0.85 : 1);
@@ -3799,7 +3811,7 @@ function viewMistakes(main) {
   const row = m => `<div class="row mist"><span class="grow">${m.said ? `<s class="muted small">${esc(m.said)}</s>` : ''}<span class="title"${m.lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(m.better)}</span>${m.why ? `<div class="sub">${esc(m.why)}</div>` : ''}<div class="muted small">${m.step >= MIST_GAPS.length ? 'aprendido ✓' : m.next <= dayKey() ? 'treinar hoje' : 'volta em ' + new Date(m.next + 'T12:00').toLocaleDateString('pt-BR')}</div></span><button class="link-btn" data-del="${m.id}" aria-label="Apagar">×</button></div>`;
   main.innerHTML = `<div class="screen-head"><h1 class="one-line">Caderno de erros</h1><p>O que você errou, com a forma certa e o porquê.</p></div>
     ${['en', 'zh'].map(l => { const list = all.filter(m => m.lang === l); const due = mistakesFor(l);
-      return `<h2 class="section-title">${l === 'zh' ? 'Mandarim' : 'Inglês'} (${list.length})</h2>${due.length ? `<button class="btn lang" data-train="${l}" style="margin-bottom:10px">Treinar ${due.length} agora</button>` : ''}
+      return `<h2 class="section-title">${l === 'zh' ? 'Mandarim' : 'Inglês'} (${list.length})</h2>${due.length ? `<button class="btn lang" data-train="${l}" style="margin-bottom:8px">Treinar ${due.length} agora</button>` : ''}
       ${list.length ? `<div class="list">${list.slice(0, 60).map(row).join('')}</div>` : '<div class="empty"><b>Nada aqui ainda</b>Os erros da conversa, do responder rápido e da conversa escrita aparecem aqui.</div>'}`; }).join('')}`;
   $$('[data-train]', main).forEach(b => b.onclick = () => startSession('mistakes', { lang: b.dataset.train, items: mistakesFor(b.dataset.train).slice(0, 8) }));
   $$('[data-del]', main).forEach(b => b.onclick = () => { update(s => { s.mistakes = (s.mistakes || []).filter(m => m.id !== b.dataset.del); }); render(); });
@@ -3829,7 +3841,7 @@ function stepQuick(body, step) {
       <div class="audio-row" style="margin:16px 0"><button class="round" id="say" aria-label="Ouvir">${ICON.play}</button></div>
       <div class="quick-timer" id="qt" hidden><i></i><span></span></div>
       <button class="btn rs-btn lang" id="qrec">${ICON.mic} Responder falando</button>
-      <button class="link-btn" id="qhint" style="display:block;margin:10px auto">Ideia de resposta</button><p class="fx-c" id="qhintt" hidden${lang === 'zh' ? ' style="font-family:var(--hanzi);text-align:center"' : ' style="text-align:center"'}>${esc(ans)}${apy ? `<br><span class="py small">${esc(apy)}</span>` : ''}</p>
+      <button class="link-btn" id="qhint" style="display:block;margin:8px auto">Ideia de resposta</button><p class="fx-c" id="qhintt" hidden${lang === 'zh' ? ' style="font-family:var(--hanzi);text-align:center"' : ' style="text-align:center"'}>${esc(ans)}${apy ? `<br><span class="py small">${esc(apy)}</span>` : ''}</p>
       <div id="qfb" aria-live="polite"></div>
       <div class="s-actions"><button class="btn ghost" id="nx">${k + 1 < step.items.length ? 'Próxima pergunta' : 'Concluir'}</button></div>`;
     let hinted = false;
@@ -3989,7 +4001,7 @@ function buildWidget(holder, item, lang, onDone) {
   draw();
 }
 function emptyBuild(body, lang) {
-  body.innerHTML = `<div class="empty" style="margin-top:30px"><b>Ainda não tem frases suas para montar</b>${lang === 'zh' ? 'Aprenda palavras em Escrever ou treine Frases. As frases para montar usam só o que você já estudou.' : 'Aprenda palavras em Palavras → Vocabulário por nível ou faça um Shadowing. As frases para montar usam só o que você já estudou.'}</div><div class="s-actions"><button class="btn lang" id="nx">Voltar</button></div>`;
+  body.innerHTML = `<div class="empty" style="margin-top:32px"><b>Ainda não tem frases suas para montar</b>${lang === 'zh' ? 'Aprenda palavras em Escrever ou treine Frases. As frases para montar usam só o que você já estudou.' : 'Aprenda palavras em Palavras → Vocabulário por nível ou faça um Shadowing. As frases para montar usam só o que você já estudou.'}</div><div class="s-actions"><button class="btn lang" id="nx">Voltar</button></div>`;
   $('#nx').onclick = () => next();
 }
 // Traduzir escrevendo (nível intermediário): português -> idioma, com dica
@@ -4153,18 +4165,18 @@ function stepTest(body, step) {
   body.innerHTML = `<div class="s-kicker">Teste da semana: ${step.k + 1} de ${step.items.length} · ${SKILL_PT[it.skill]}</div><div id="tq"></div>`;
   const q = $('#tq'); const zh = lang === 'zh';
   if (it.type === 'listen' || it.type === 'choose') {
-    q.innerHTML = `${it.show ? `<div class="big-hz" style="text-align:center">${esc(it.show)}</div>` : ''}${it.say ? `<div class="audio-row" style="margin:18px 0"><button class="round" id="tsay" aria-label="Ouvir">${ICON.play}</button></div>` : ''}<h2>${esc(it.q)}</h2><div class="quiz" style="margin-top:12px">${it.options.map((o, i) => `<button class="q-o" data-o="${i}">${esc(o)}</button>`).join('')}</div>`;
+    q.innerHTML = `${it.show ? `<div class="big-hz" style="text-align:center">${esc(it.show)}</div>` : ''}${it.say ? `<div class="audio-row" style="margin:16px 0"><button class="round" id="tsay" aria-label="Ouvir">${ICON.play}</button></div>` : ''}<h2>${esc(it.q)}</h2><div class="quiz" style="margin-top:16px">${it.options.map((o, i) => `<button class="q-o" data-o="${i}">${esc(o)}</button>`).join('')}</div>`;
     if (it.say) { const b = $('#tsay'); b.onclick = () => sayBtn(b, it.say, lang, zh ? 0.85 : 1); sayBtn(b, it.say, lang, zh ? 0.85 : 1); }
     $$('.q-o', q).forEach(o => o.onclick = () => { const ok = it.options[+o.dataset.o] === it.answer; o.classList.add(ok ? 'right' : 'wrong'); if (!ok) $$('.q-o', q).find(x => it.options[+x.dataset.o] === it.answer).classList.add('right'); $$('.q-o', q).forEach(x => x.disabled = true); setTimeout(() => done(ok ? 1 : 0), 900); });
   } else if (it.type === 'build') buildWidget(q, it.item, lang, ok => done(ok ? 1 : 0));
   else if (it.type === 'type') typeWidget(q, it.item, lang, sc => done(sc));
   else if (it.type === 'speak' || it.type === 'read') {
-    q.innerHTML = it.type === 'read' ? `<h2>Leia em voz alta</h2><p class="read-en" style="margin:12px 0">${esc(it.text)}</p><div id="rs"></div>`
+    q.innerHTML = it.type === 'read' ? `<h2>Leia em voz alta</h2><p class="read-en" style="margin:16px 0">${esc(it.text)}</p><div id="rs"></div>`
       : it.pt ? `<h2>Diga em inglês</h2><p class="build-pt">${esc(it.pt)}</p><button class="link-btn" id="hint">Ver a frase (vale meio ponto)</button><p class="fx-c" id="hintt" hidden>${esc(it.target)}</p><div id="rs"></div>`
       : `<h2>Fale esta palavra</h2><div class="big-hz" style="text-align:center">${esc(it.show)}</div><p class="py" style="text-align:center">${esc(it.sub || '')}</p><div id="rs"></div>`;
     let hinted = false; const h = $('#hint'); if (h) h.onclick = () => { hinted = true; $('#hintt').hidden = false; h.hidden = true; };
     recScore($('#rs'), { label: 'Gravar', target: it.type === 'read' ? it.text : it.target, lang, long: it.type === 'read', onScore: (r, fb) => {
-      fb.innerHTML = `<div class="fb ${r.score >= 85 ? 'good' : 'bad'}"><b>${r.score}/100</b>${r.heard ? `<p class="fb-heard">Eu ouvi: ${esc(r.heard)}</p>` : ''}</div><button class="btn lang" id="tnext" style="margin-top:10px">Continuar</button>`;
+      fb.innerHTML = `<div class="fb ${r.score >= 85 ? 'good' : 'bad'}"><b>${r.score}/100</b>${r.heard ? `<p class="fb-heard">Eu ouvi: ${esc(r.heard)}</p>` : ''}</div><button class="btn lang" id="tnext" style="margin-top:8px">Continuar</button>`;
       $('#tnext').onclick = () => done(Math.min(1, r.score / 100) * (hinted ? 0.5 : 1));
     } });
     body.insertAdjacentHTML('beforeend', '<div class="s-actions"><button class="btn ghost" id="tskip">Não sei, pular</button></div>');
@@ -4190,10 +4202,10 @@ function testResult(body, step) {
   }
   const tip = { escuta: 'Faça o Dia corrido e o Shadowing ouvindo mais vezes.', leitura: lang === 'zh' ? 'Revise os Flashcards e leia os textos com pinyin escondido.' : 'Faça uma leitura por dia e use Ler em voz alta.', fala: 'Treine as Palavras difíceis e o Monólogo de 1 minuto.', escrita: 'Use Montar frases todos os dias antes do diário.' }[weak && weak[0]] || '';
   body.innerHTML = `<div class="s-kicker">Resultado do teste</div><h2 class="one-line">${lang === 'zh' ? 'Mandarim' : 'Inglês'}: ${total}/100</h2>
-    <p style="margin:6px 0 14px"><b>Seu nível:</b> ${esc(level)}${prev ? ` <span class="muted small">(semana passada: ${prev.total})</span>` : ''}</p>
+    <p style="margin:8px 0 16px"><b>Seu nível:</b> ${esc(level)}${prev ? ` <span class="muted small">(semana passada: ${prev.total})</span>` : ''}</p>
     ${buckets}
     <div class="list" style="padding:16px">${Object.entries(skills).map(([k, v]) => `<div class="sk"><span>${SKILL_PT[k]}</span><div class="bar"><i style="width:${v}%"></i></div><b>${v}</b></div>`).join('')}</div>
-    ${tip ? `<div class="fb" style="margin-top:14px"><b>Para esta semana</b><p class="small">${esc(tip)}</p></div>` : ''}
+    ${tip ? `<div class="fb" style="margin-top:16px"><b>Para esta semana</b><p class="small">${esc(tip)}</p></div>` : ''}
     <div class="s-actions"><button class="btn lang" id="nx">Concluir</button></div>`;
   $('#nx').onclick = () => next();
 }
@@ -4236,7 +4248,7 @@ function stepDrill(body, step) {
       ${x.wrong ? `<p class="muted small" style="text-align:center">Você tinha dito: <s>${esc(x.wrong)}</s></p>` : ''}
       <div class="s-actions"><button class="btn lang" id="nx">${k + 1 < step.items.length ? 'Próxima frase' : 'Concluir'}</button></div>`;
     practiceBlock($('#pb'), { text: x.text, lang,
-      sub: `${x.py ? `<div style="font-family:var(--pinyin);color:var(--lang);font-size:20px;margin-top:6px">${esc(x.py)}</div>` : ''}${x.pt ? `<p class="shadow-pt">${esc(x.pt)}</p>` : ''}` });
+      sub: `${x.py ? `<div style="font-family:var(--pinyin);color:var(--lang);font-size:20px;margin-top:8px">${esc(x.py)}</div>` : ''}${x.pt ? `<p class="shadow-pt">${esc(x.pt)}</p>` : ''}` });
     $('#nx').onclick = () => { if (step.seenKey) markSeen(step.seenKey, x.text); k++; show(); };
   };
   show();
@@ -4250,8 +4262,8 @@ function stepMono(body, step) {
   const lang = step.lang; document.getElementById('session').dataset.lang = lang;
   const topic = step.topic || MONO_TOPICS[lang][Math.floor(Math.random() * MONO_TOPICS[lang].length)];
   body.innerHTML = `<div class="s-kicker">Monólogo de 1 minuto</div><h2 class="mono-topic"${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(topic)}</h2>
-    <p class="muted" style="margin:6px 0 4px">${lang === 'zh' ? 'Fale o que conseguir em chinês, em frases bem curtas. Travou? Diga em português que o Gemini te ensina.' : 'Fale sem parar por até 1 minuto. Errar faz parte: depois o app corrige e você treina a versão certa.'}</p>
-    <div class="voice" style="padding-top:20px"><button class="orb" id="morb" data-state="idle" aria-label="Começar a gravar"><span class="orb-ring"></span><span class="orb-core">${ICON.mic}</span></button>
+    <p class="muted" style="margin:8px 0 4px">${lang === 'zh' ? 'Fale o que conseguir em chinês, em frases bem curtas. Travou? Diga em português que o Gemini te ensina.' : 'Fale sem parar por até 1 minuto. Errar faz parte: depois o app corrige e você treina a versão certa.'}</p>
+    <div class="voice" style="padding-top:16px"><button class="orb" id="morb" data-state="idle" aria-label="Começar a gravar"><span class="orb-ring"></span><span class="orb-core">${ICON.mic}</span></button>
     <div class="v-state" id="mst">Toque para começar</div></div>
     <div id="mout" aria-live="polite"></div>
     <div class="s-actions"><button class="btn ghost" id="nx">Pular</button></div>`;
@@ -4266,7 +4278,7 @@ function stepMono(body, step) {
       if (!tr.text.replace(/[\s.,!?。，！？]/g, '')) { st.textContent = 'Não ouvi nada'; out.innerHTML = '<p class="muted" style="text-align:center">Fale mais perto do microfone e tente de novo.</p>'; orb.disabled = false; orb.dataset.state = 'idle'; return; }
       orb.closest('.voice').hidden = true;
       if (!geminiKey()) { out.innerHTML = `<div class="fix"><p class="muted small">O que eu ouvi:</p><p>${esc(tr.text)}</p><p class="muted small">Com a chave do Gemini, o app também corrige e monta o treino.</p></div>`; return; }
-      out.innerHTML = '<p class="muted" style="text-align:center;margin-top:18px">Corrigindo...</p>';
+      out.innerHTML = '<p class="muted" style="text-align:center;margin-top:16px">Corrigindo...</p>';
       const sys = lang === 'zh'
         ? 'You are a patient Mandarin teacher for a Brazilian beginner (HSK 1). Below is what she said (speech recognition, may contain errors or Portuguese). Rewrite it as up to 5 short, correct, simple Mandarin sentences that keep her meaning (if she used Portuguese, translate it simply). Return ONLY JSON: {"items":[{"said":"what she said for this sentence, as heard","correct":"correct simplified Chinese","pinyin":"pinyin with tone marks","pt":"tradução em português","note":"explicação curtíssima em português do que mudou, ou vazio"}]}'
         : 'You correct a Brazilian learner of British English. Below is a spoken monologue transcribed by speech recognition (ignore punctuation and small recognition glitches). Split it into up to 6 sentences, keep her meaning and voice, fix grammar and word choice so it sounds natural in British English. Return ONLY JSON: {"items":[{"said":"her sentence as heard","correct":"the corrected sentence","note":"explicação curtíssima em português do que mudou, ou vazio se estava certo"}]}';
@@ -4277,7 +4289,7 @@ function stepMono(body, step) {
         if (lang === 'en') { for (const x of items) if (!s.customShadow.some(p => p[0] === x.correct)) s.customShadow.unshift([x.correct, '']); }
         else { s.zhMine = s.zhMine || []; for (const x of items) if (!s.zhMine.some(p => p[0] === x.correct)) s.zhMine.unshift([x.correct, x.pinyin || '', x.pt || '']); }
       });
-      out.innerHTML = `<p class="muted small" style="margin:6px 0 10px">Transcrito ${tr.by === 'Groq' ? 'pelo Groq' : tr.by === 'Gemini' ? 'pelo Gemini' : 'no aparelho'}. A versão certa entrou nas suas frases de treino.</p>
+      out.innerHTML = `<p class="muted small" style="margin:8px 0 8px">Transcrito ${tr.by === 'Groq' ? 'pelo Groq' : tr.by === 'Gemini' ? 'pelo Gemini' : 'no aparelho'}. A versão certa entrou nas suas frases de treino.</p>
         <div class="fixes">${items.map(x => `<div class="fix">${x.said && x.said.trim() !== x.correct.trim() ? `<p class="muted small"><s>${esc(x.said)}</s></p>` : ''}<p class="fx-c"${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(x.correct)}</p>${x.pinyin ? `<p class="py small">${esc(x.pinyin)}</p>` : ''}${x.pt ? `<p class="muted small">${esc(x.pt)}</p>` : ''}${x.note ? `<p class="muted small">${esc(x.note)}</p>` : ''}</div>`).join('')}</div>`;
       $('#nx').textContent = 'Treinar falando a versão certa'; $('#nx').className = 'btn lang';
       $('#nx').onclick = () => { S.steps.splice(S.i + 1, 0, { kind: 'drill', lang, title: 'Versão certa', items: items.map(x => ({ text: x.correct, py: x.pinyin, pt: x.pt, wrong: x.said && x.said.trim() !== x.correct.trim() ? x.said : '' })) }); next(); };
@@ -4297,7 +4309,7 @@ function stepDiary(body) {
   document.getElementById('session').dataset.lang = 'en';
   const cur = load().diary[dayKey()] || ['', '', ''];
   body.innerHTML = `<div class="s-kicker">Diário</div><h2>Três frases sobre o seu dia</h2>
-    <p class="muted" style="margin:8px 0 18px">Em inglês, curtas. Errar faz parte.</p>
+    <p class="muted" style="margin:8px 0 16px">Em inglês, curtas. Errar faz parte.</p>
     ${[0, 1, 2].map(i => `<div class="field"><label for="sd${i}">Frase ${i + 1}</label><textarea id="sd${i}" rows="2" autocapitalize="sentences">${esc(cur[i] || '')}</textarea></div>`).join('')}
     <div class="s-actions"><button class="btn lang" id="sv">Salvar e concluir</button><button class="btn ghost" id="cp">Copiar para corrigir no Claude</button></div>`;
   const read = () => [0, 1, 2].map(i => $('#sd' + i).value.trim());
@@ -4370,9 +4382,9 @@ function askOtherAccount(link) {
   const main = $('#main'); document.body.classList.add('locked');
   main.innerHTML = `<div class="lock"><img class="lock-mark" src="img/panda.svg" alt=""><h1>Outra conta?</h1>
     <div class="card" style="text-align:left"><p style="margin-bottom:8px">Este link é da conta <b style="overflow-wrap:anywhere">${esc(link.email || 'de outra pessoa')}</b>, que não é a conta deste aparelho.</p>
-    <p class="muted small" style="margin-bottom:14px">Se entrar com ela, primeiro guardo na nuvem tudo da conta atual e apago deste aparelho. A conta nova começa sem ver nada da outra.</p>
-    <div style="display:grid;gap:10px"><button class="btn lang" id="lkyes">Entrar com essa conta</button><button class="btn ghost" id="lkno">Não, voltar</button></div>
-    <div id="lkmsg" class="small" style="margin-top:10px" role="alert"></div></div></div>`;
+    <p class="muted small" style="margin-bottom:16px">Se entrar com ela, primeiro guardo na nuvem tudo da conta atual e apago deste aparelho. A conta nova começa sem ver nada da outra.</p>
+    <div style="display:grid;gap:8px"><button class="btn lang" id="lkyes">Entrar com essa conta</button><button class="btn ghost" id="lkno">Não, voltar</button></div>
+    <div id="lkmsg" class="small" style="margin-top:8px" role="alert"></div></div></div>`;
   $('#lkno', main).onclick = () => { cloud.dropLink(); render(); };
   $('#lkyes', main).onclick = async e => {
     const b = e.currentTarget; b.disabled = true; b.textContent = 'Guardando tudo...';

@@ -28,7 +28,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '4.6.0';
+const APP_VERSION = '4.7.0';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -212,52 +212,44 @@ function viewToday(main) {
     week.push(`<div class="sk-d${rec ? ' on ' + cls : ''}${isToday ? ' today' : ''}"><span>${rec ? '✓' : ''}</span>${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][d.getDay()]}</div>`);
   }
   const cheer = CHEERS[dayNumberLocal(today) % CHEERS.length];
+  // pendências do dia (o sininho leva até elas)
+  const extras = [nightCard(), sundayCard(), writeDueCard(), mistakesCard(), immersionCard(),
+    ...['en', 'zh'].filter(testDue).map(l => `<button class="hard-card" data-test="${l}"><span class="ic t-butter">${ICON.sparkle}</span><span style="min-width:0"><b class="one-line">Teste da semana: ${l === 'zh' ? 'mandarim' : 'inglês'}</b><span class="muted small one-line">5 minutos para ver o seu nível</span></span><span class="go">${ICON.arrow}</span></button>`),
+    hardDue(langOfDay()).length ? `<button class="hard-card" id="hardgo"><span class="ic t-rose">${ICON.mic}</span><span style="min-width:0"><b class="one-line">Palavras difíceis</b><span class="muted small one-line">${hardDue(langOfDay()).length} de ${LANG_NAME[langOfDay()]} para treinar a pronúncia</span></span><span class="go">${ICON.arrow}</span></button>` : '',
+    zhTodayCard(), audioBadgeHtml()].filter(Boolean);
+  const alerts = extras.filter(x => !/Vídeos liberam/.test(x)).length;
   main.innerHTML = `
-    <div class="hello">
-      <div style="min-width:0"><h1>${hi}</h1><p class="script">${sub}</p></div>
-      <img src="img/panda.svg" alt="">
-    </div>
-    <div class="streak-card">
-      <div class="sk-top"><b>${st > 0 ? `Você está há ${st} ${st === 1 ? 'dia' : 'dias'} seguidos` : 'Comece a sua sequência hoje'} 🔥</b><span class="sk-star">⭐</span></div>
+    <header class="dash-head">
+      <span class="dash-av"><img src="img/panda.svg" alt=""></span>
+      <span class="dash-hi"><b class="one-line">Oi, ${esc(myName())}! 👋</b><small class="one-line">${doneToday ? 'Treino de hoje feito. Que orgulho!' : 'Pronta para aprender algo novo?'}</small></span>
+      <button class="dash-bell" id="bell" aria-label="Avisos de hoje">${BELL}${alerts ? `<i>${alerts}</i>` : ''}</button>
+    </header>
+    <section class="streak-card">
+      <div class="sk-top"><b>${st > 0 ? `Você está há ${st} ${st === 1 ? 'dia seguido' : 'dias seguidos'}!` : 'Comece a sua sequência hoje!'} 🔥</b><span class="sk-star">⭐</span></div>
       <div class="sk-week" aria-label="Esta semana">${week.join('')}</div>
-      <p class="script sk-cheer">${cheer}</p>
-    </div>
-    <button class="today-card" id="start">
-      <span class="ic">${ICON.sparkle}</span>
-      <span style="min-width:0"><span class="t1" style="display:block">${doneToday ? 'Quer treinar de novo?' : 'Treino de hoje'}</span>
-      <span class="t2" style="display:block">Dia de ${LANG_NAME[lang]}</span>
-      <span class="t3" style="display:block">5 minutos${due ? `, ${due} ${due === 1 ? 'cartão' : 'cartões'} para revisar` : ''}</span></span>
-      <span class="go">${ICON.arrow}</span>
+    </section>
+    <button class="hero-card" id="start">
+      <span class="hero-txt"><small>${doneToday ? 'Quer treinar de novo?' : 'Treino de hoje'}</small><b class="one-line">${lang === 'zh' ? 'Mandarim' : 'Inglês'}</b><span>5 minutos${due ? ` · ${due} ${due === 1 ? 'cartão' : 'cartões'} para revisar` : ''}</span></span>
+      <span class="hero-go">${ICON.arrow}</span>
+      <img src="img/panda.svg" alt="" class="hero-pic">
     </button>
-    <div class="swap"><button class="link-btn" id="swap">Hoje prefiro ${LANG_NAME[other]}</button><span class="muted" aria-hidden="true">·</span><button class="link-btn" id="light">Dia corrido? Só ouvir</button></div>
-    <div class="swap" style="margin-top:-6px"><button class="link-btn" id="badday">Dia ruim? 5 minutos só de revisão</button></div>
-    <h2 class="section-title">Para hoje</h2>
+    <div class="pill-row"><button class="pill" id="swap">Hoje prefiro ${LANG_NAME[other]}</button><button class="pill" id="light">🎧 Dia corrido</button><button class="pill" id="badday">🌧️ Dia ruim</button></div>
     ${homeTiles(lang)}
-    ${audioBadgeHtml() || '<div id="abadge"></div>'}
-    ${zhTodayCard()}
-    <h2 class="section-title">Continue</h2>
-    ${word}
-    ${nightCard()}
-    ${sundayCard()}
-    ${writeDueCard()}
-    ${mistakesCard()}
-    ${immersionCard()}
-    ${['en', 'zh'].filter(testDue).map(l => `<button class="hard-card" data-test="${l}"><span class="ic t-butter">${ICON.sparkle}</span><span style="min-width:0"><b class="one-line">Teste da semana: ${l === 'zh' ? 'mandarim' : 'inglês'}</b><span class="muted small one-line">5 minutos para ver o seu nível</span></span><span class="go">${ICON.arrow}</span></button>`).join('')}
-    ${hardDue(langOfDay()).length ? `<button class="hard-card" id="hardgo"><span class="ic t-rose">${ICON.mic}</span><span style="min-width:0"><b class="one-line">Palavras difíceis</b><span class="muted small one-line">${hardDue(langOfDay()).length} de ${LANG_NAME[langOfDay()]} para treinar a pronúncia</span></span><span class="go">${ICON.arrow}</span></button>` : ''}
-    <h2 class="section-title">Atalhos</h2>
-    <div class="quick">
-      <button data-go="revisar"><span class="ic t-lav">${ICON.cards}</span>Flashcards</button>
-      <button data-go="tons"><span class="ic t-rose">${ICON.wave}</span>Tons</button>
-      <button data-go="escrever"><span class="ic t-mint">${ICON.brush}</span>Escrever</button>
-      <button data-go="conversa"><span class="ic t-butter">${ICON.chat}</span>Conversa</button>
-      <button data-go="mono"><span class="ic t-peach">${ICON.mic}</span>Monólogo</button>
-      <button data-go="curinga"><span class="ic t-lav">${ICON.sparkle}</span>Curingas</button>
-      <button data-go="maos"><span class="ic t-mint">🎧</span>Mãos ocupadas</button>
-      <button data-go="fala1"><span class="ic t-rose">${ICON.mic}</span>1 minuto</button>
+    <div class="sec-head"><h2 class="one-line">Continue aprendendo</h2><a href="#/progresso">Ver tudo</a></div>
+    ${continueCard(lang)}
+    <div class="sec-head"><h2 class="one-line">Conquistas</h2><a href="#/progresso">Ver tudo</a></div>
+    ${badgesHtml(s)}
+    ${extras.length ? `<div class="sec-head" id="alerts"><h2 class="one-line">Para você agora</h2></div><div class="stack">${extras.join('')}</div>` : ''}
+    <div class="sec-head"><h2 class="one-line">Coisas que você pode fazer</h2></div>
+    <div class="things">
+      ${[['revisar', 'lav', ICON.cards, 'Flashcards', 'Revisar os cartões do dia'], ['tons', 'rose', ICON.wave, 'Tons', 'Treinar os 4 tons'], ['escrever', 'mint', ICON.brush, 'Escrever', 'Caracteres e caderno'],
+        ['conversa', 'butter', ICON.chat, 'Conversa', 'Falar com o Gemini'], ['mono', 'peach', ICON.mic, 'Monólogo', 'Falar sobre um tema'], ['curinga', 'lav', ICON.sparkle, 'Curingas', 'Frases que salvam a conversa'],
+        ['maos', 'mint', '🎧', 'Mãos ocupadas', 'Ouvir e repetir sem tocar'], ['fala1', 'rose', ICON.mic, '1 minuto', 'Falando sozinha']]
+        .map(([g, c, ic, t, sub]) => `<button class="thing" data-go="${g}"><span class="th-ic t-${c}">${ic}</span><span class="grow"><b class="one-line">${t}</b><small class="one-line">${sub}</small></span><span class="th-play">${ICON.play}</span></button>`).join('')}
     </div>
-    <h2 class="section-title">Conquistas</h2>
-    ${badgesHtml(s)}`;
-  $$('.tzg[data-hz]', main).forEach(t => drawStatic($('.writer', t), t.dataset.hz, +t.dataset.size - 4));
+    <p class="script dash-cheer">${cheer}</p>`;
+  const bell = $('#bell', main); bell.onclick = () => { const al = $('#alerts', main); if (al) al.scrollIntoView({ behavior: 'smooth', block: 'start' }); else toast('Nada pendente agora. Tudo em dia!'); };
+  const cw = $('#contWord', main); if (cw) cw.onclick = e => { if (e.target.closest('#wsay')) return; if (lang === 'zh') { const cs = cadNext(); if (cs.length) startSession('caderno', { chars: cs }); } else location.hash = '#/ingles'; };
   prefetchAudio(lang === 'zh' ? [[wordOfDay()[0], 'zh']] : [[pickLeastSeen(shadowPool(), 'shadowSeen', 1)[0][0], 'en']]);
   $('#start', main).onclick = () => startSession('daily');
   $$('[data-test]', main).forEach(b => b.onclick = () => startSession('test', { lang: b.dataset.test }));
@@ -288,11 +280,24 @@ function viewToday(main) {
     if (g === 'conversa') { subTab[lang === 'zh' ? 'mandarim' : 'ingles'] = 'conversa'; location.hash = lang === 'zh' ? '#/mandarim' : '#/ingles'; }
   });
 }
+const BELL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>';
+// "Continue aprendendo": a palavra do dia com a barra do quanto já avançou
+function continueCard(lang) {
+  const s = load();
+  if (lang === 'zh') {
+    const [hz, py, pt] = wordOfDay();
+    const pct = Math.round(100 * s.zhNext / HSK1.length);
+    return `<div class="cont-card" id="contWord" role="button" tabindex="0"><span class="cont-pic">${esc(hz)}</span><span class="grow"><b class="one-line">${esc(hz)} · ${esc(py)}</b><small class="one-line">${esc(pt)} · HSK 1</small><span class="cont-bar"><i style="width:${Math.max(4, pct)}%"></i></span><small class="cont-pct">${pct}% do HSK 1</small></span><button class="cont-go" id="wsay" aria-label="Ouvir">${ICON.play}</button></div>`;
+  }
+  const [en, pt] = pickLeastSeen(shadowPool(), 'shadowSeen', 1)[0];
+  const lv = ['A1', 'A2', 'B1', 'B2', 'C1'], i = Math.max(0, lv.indexOf(s.enLevel || 'A1')), pct = Math.round(100 * (i + 1) / 4);
+  return `<div class="cont-card" id="contWord" role="button" tabindex="0"><span class="cont-pic en">Aa</span><span class="grow"><b class="one-line">${esc(en)}</b><small class="one-line">${esc(pt || '')}</small><span class="cont-bar"><i style="width:${Math.min(100, pct)}%"></i></span><small class="cont-pct">Rumo ao B2 · hoje ${esc(s.enLevel || 'A1')}</small></span><button class="cont-go" id="wsay" aria-label="Ouvir">${ICON.play}</button></div>`;
+}
 // blocos coloridos do dia (só o que é do idioma de hoje)
 function homeTiles(lang) {
   const { theme, day, act, doneToday: themeOk } = themeNow();
   const spoke = !!(load().speakLog || {})[dayKey()];
-  const tile = (id, color, icon, title, sub, done) => `<button class="tile t-${color}${done ? ' done' : ''}" id="${id}"><span class="tile-ic">${icon}</span><b class="one-line">${title}</b><span class="tile-sub">${sub}</span><span class="tile-go">${done ? '✓' : ICON.arrow}</span></button>`;
+  const tile = (id, color, icon, title, sub, done) => `<button class="tile c-${color}${done ? ' done' : ''}" id="${id}"><span class="tile-ic">${icon}</span><b class="one-line">${title}</b><span class="tile-sub">${sub}</span><span class="tile-go">${done ? '✓' : ICON.arrow}</span></button>`;
   const t = [tile('tileTheme', 'lav', theme.icon, 'Tema da semana', `Dia ${day + 1}: ${esc(act.title)}`, themeOk)];
   if (lang === 'zh') {
     t.push(tile('cadHome', 'mint', '✍️', 'Caderno', 'Cubra e escreva sozinha'));
@@ -312,7 +317,8 @@ function badgesHtml(s) {
     ['⭐', 'Primeiro treino', days >= 1], ['🔥', '7 dias seguidos', st >= 7], ['📒', 'Primeira folha', sheets >= 1],
     ['🎯', 'Tom com 90%', (s.toneBest || 0) >= 90], ['🀄', '10 caracteres', s.zhNext >= 10], ['🏅', '30 dias seguidos', st >= 30],
   ];
-  return `<div class="badges">${B.map(([i, n, ok]) => `<div class="badge${ok ? ' on' : ''}"><span>${i}</span><small>${n}</small></div>`).join('')}</div>`;
+  const ord = [...B.filter(b => b[2]), ...B.filter(b => !b[2])].slice(0, 4);
+  return `<div class="badges">${ord.map(([i, n, ok]) => `<div class="badge${ok ? ' on' : ''}"><span>${i}</span><small>${n}</small></div>`).join('')}</div>`;
 }
 function dayNumberLocal(d) { return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); }
 
@@ -3847,7 +3853,7 @@ document.addEventListener('traco:tts-fallback', e => {
     ? 'A voz do Gemini acabou por hoje. A voz do iPhone não toca no silencioso: tire do silencioso para ouvir.'
     : 'A voz do Gemini falhou agora. Usando a voz do iPhone, que não toca no silencioso.', 6000);
 });
-document.getElementById('fab').onclick = () => startSession('daily');
+{ const f = document.getElementById('fab'); if (f) f.onclick = () => startSession('daily'); }
 function linkDone(link) {
   if (link.type === 'recovery') { recovering = true; location.hash = '#/progresso'; setTimeout(() => toast('Crie a sua senha nova'), 400); }
   else setTimeout(() => toast('Conta conectada'), 400);

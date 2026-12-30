@@ -28,7 +28,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '4.8.1';
+const APP_VERSION = '4.9.0';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -151,8 +151,23 @@ function render() {
   document.body.dataset.lang = lang;
   const main = $('#main');
   main.innerHTML = '';
-  view(main);
+  // só o idioma do dia abre (inglês e mandarim não se misturam no mesmo dia)
+  const today = langOfDay();
+  $$('.tabbar a').forEach(a => a.classList.toggle('off-day', (a.dataset.r === 'ingles' && today !== 'en') || (a.dataset.r === 'mandarim' && today !== 'zh')));
+  if ((name === 'ingles' && today !== 'en') || (name === 'mandarim' && today !== 'zh')) viewOffDay(main, name === 'ingles' ? 'en' : 'zh');
+  else view(main);
   window.scrollTo(0, 0);
+}
+function viewOffDay(main, lang) {
+  const today = langOfDay(), nm = { en: 'inglês', zh: 'mandarim' };
+  main.innerHTML = `<div class="offday">
+    <div class="offday-lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg></div>
+    <h1 class="one-line">O ${nm[lang]} abre amanhã</h1>
+    <p>Hoje é dia de <b>${nm[today]}</b>. Um idioma por dia ajuda o cérebro a focar e guardar melhor.</p>
+    <a class="btn lang" href="#/${today === 'en' ? 'ingles' : 'mandarim'}">Ir para o ${nm[today]}</a>
+    <button class="link-btn" id="offswap">Hoje prefiro ${nm[lang]}</button>
+  </div>`;
+  $('#offswap', main).onclick = () => { update(s => { s.langOverride = { day: dayKey(), lang }; }); render(); };
 }
 
 function wordOfDay() {

@@ -889,3 +889,9 @@ body { background: var(--paper); }
 .folha-sheet span { aspect-ratio: 1; border-right: 1px dashed #F1C6D8; display: grid; place-items: center; font-family: var(--hanzi); font-size: 30px; }
 .folha-sheet span:last-child { border-right: 0; }
 .folha-sheet .f-now { background: #FDEFF5; }
+.offday { min-height: 70vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; padding: 20px; }
+.offday-lock { width: 84px; height: 84px; border-radius: 28px; background: #fff; box-shadow: var(--shadow); display: grid; place-items: center; color: var(--lang); }
+.offday-lock svg { width: 40px; height: 40px; }
+.offday p { color: var(--muted); max-width: 30ch; margin: 0 0 8px; }
+.offday .btn { max-width: 280px; }
+.tabbar a.off-day { opacity: .4; }

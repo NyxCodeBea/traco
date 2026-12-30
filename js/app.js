@@ -28,7 +28,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '4.5.0';
+const APP_VERSION = '4.6.0';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -209,13 +209,18 @@ function viewToday(main) {
     const rec = s.days[dayKey(d)];
     const isToday = dayKey(d) === dayKey(today);
     const cls = rec ? (rec.langs.length === 1 ? rec.langs[0] : langOfDay(d)) : '';
-    week.push(`<div class="d ${isToday ? 'today' : ''}"><div class="sq ${cls} ${isToday ? 'today' : ''}"></div>${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][d.getDay()]}</div>`);
+    week.push(`<div class="sk-d${rec ? ' on ' + cls : ''}${isToday ? ' today' : ''}"><span>${rec ? '✓' : ''}</span>${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][d.getDay()]}</div>`);
   }
   const cheer = CHEERS[dayNumberLocal(today) % CHEERS.length];
   main.innerHTML = `
     <div class="hello">
       <div style="min-width:0"><h1>${hi}</h1><p class="script">${sub}</p></div>
       <img src="img/panda.svg" alt="">
+    </div>
+    <div class="streak-card">
+      <div class="sk-top"><b>${st > 0 ? `Você está há ${st} ${st === 1 ? 'dia' : 'dias'} seguidos` : 'Comece a sua sequência hoje'} 🔥</b><span class="sk-star">⭐</span></div>
+      <div class="sk-week" aria-label="Esta semana">${week.join('')}</div>
+      <p class="script sk-cheer">${cheer}</p>
     </div>
     <button class="today-card" id="start">
       <span class="ic">${ICON.sparkle}</span>
@@ -226,20 +231,14 @@ function viewToday(main) {
     </button>
     <div class="swap"><button class="link-btn" id="swap">Hoje prefiro ${LANG_NAME[other]}</button><span class="muted" aria-hidden="true">·</span><button class="link-btn" id="light">Dia corrido? Só ouvir</button></div>
     <div class="swap" style="margin-top:-6px"><button class="link-btn" id="badday">Dia ruim? 5 minutos só de revisão</button></div>
-    ${word}
-    <div class="stat-row">
-      <div class="stat"><span class="ic t-peach">${ICON.flame}</span><b>${st}</b><span>${st === 1 ? 'dia seguido' : 'dias seguidos'}</span></div>
-      <div class="stat"><span class="ic t-lav">${ICON.cards}</span><b>${due}</b><span>${due === 1 ? 'cartão hoje' : 'cartões hoje'}</span></div>
-    </div>
+    <h2 class="section-title">Para hoje</h2>
+    ${homeTiles(lang)}
     ${audioBadgeHtml() || '<div id="abadge"></div>'}
-    <div class="note"><p class="script">${cheer}</p>${ICON.flower}</div>
-    ${themeCard()}
     ${zhTodayCard()}
-    <button class="hard-card" id="cadHome"><span class="ic t-mint">${ICON.brush}</span><span style="min-width:0"><b class="one-line">Caderno de escrita</b><span class="muted small one-line">Cubra, vá tirando o contorno, escreva sozinha</span></span><span class="go">${ICON.arrow}</span></button>
-    <button class="hard-card" id="toneArea"><span class="ic t-rose">${ICON.wave}</span><span style="min-width:0"><b class="one-line">Área do tom</b><span class="muted small one-line">Fale e veja a sua voz virar desenho</span></span><span class="go">${ICON.arrow}</span></button>
+    <h2 class="section-title">Continue</h2>
+    ${word}
     ${nightCard()}
     ${sundayCard()}
-    ${speakCard()}
     ${writeDueCard()}
     ${mistakesCard()}
     ${immersionCard()}
@@ -256,8 +255,8 @@ function viewToday(main) {
       <button data-go="maos"><span class="ic t-mint">🎧</span>Mãos ocupadas</button>
       <button data-go="fala1"><span class="ic t-rose">${ICON.mic}</span>1 minuto</button>
     </div>
-    <h2 class="section-title">Esta semana</h2>
-    <div class="week" aria-label="Esta semana">${week.join('')}</div>`;
+    <h2 class="section-title">Conquistas</h2>
+    ${badgesHtml(s)}`;
   $$('.tzg[data-hz]', main).forEach(t => drawStatic($('.writer', t), t.dataset.hz, +t.dataset.size - 4));
   prefetchAudio(lang === 'zh' ? [[wordOfDay()[0], 'zh']] : [[pickLeastSeen(shadowPool(), 'shadowSeen', 1)[0][0], 'en']]);
   $('#start', main).onclick = () => startSession('daily');
@@ -270,6 +269,9 @@ function viewToday(main) {
   const ng = $('#night', main); if (ng) ng.onclick = () => startSession('recall', { chars: nightChars(), when: 'night' });
   const sg = $('#sunday', main); if (sg) sg.onclick = () => startSession('recall', { chars: sundayChars(), when: 'sunday' });
   const sp = $('#spk1', main); if (sp) sp.onclick = () => startSession('speakmin');
+  const vd = $('#tileVideo', main); if (vd) vd.onclick = () => { location.hash = '#/video-' + lang; };
+  const cv = $('#tileTalk', main); if (cv) cv.onclick = () => { subTab[lang === 'zh' ? 'mandarim' : 'ingles'] = 'conversa'; location.hash = lang === 'zh' ? '#/mandarim' : '#/ingles'; };
+  const th = $('#tileTheme', main); if (th) th.onclick = () => { location.hash = '#/tema'; };
   $('#badday', main).onclick = () => startSession('badday', { lang });
   $('#light', main).onclick = () => startSession('light', { lang });
   $('#swap', main).onclick = () => { update(s => { s.langOverride = { day: dayKey(), lang: other }; }); render(); };
@@ -285,6 +287,32 @@ function viewToday(main) {
     if (g === 'fala1') startSession('speakmin');
     if (g === 'conversa') { subTab[lang === 'zh' ? 'mandarim' : 'ingles'] = 'conversa'; location.hash = lang === 'zh' ? '#/mandarim' : '#/ingles'; }
   });
+}
+// blocos coloridos do dia (só o que é do idioma de hoje)
+function homeTiles(lang) {
+  const { theme, day, act, doneToday: themeOk } = themeNow();
+  const spoke = !!(load().speakLog || {})[dayKey()];
+  const tile = (id, color, icon, title, sub, done) => `<button class="tile t-${color}${done ? ' done' : ''}" id="${id}"><span class="tile-ic">${icon}</span><b class="one-line">${title}</b><span class="tile-sub">${sub}</span><span class="tile-go">${done ? '✓' : ICON.arrow}</span></button>`;
+  const t = [tile('tileTheme', 'lav', theme.icon, 'Tema da semana', `Dia ${day + 1}: ${esc(act.title)}`, themeOk)];
+  if (lang === 'zh') {
+    t.push(tile('cadHome', 'mint', '✍️', 'Caderno', 'Cubra e escreva sozinha'));
+    t.push(tile('toneArea', 'rose', '〰️', 'Área do tom', 'Veja a voz virar desenho'));
+  } else {
+    t.push(tile('tileTalk', 'mint', '💬', 'Conversa', 'Fale com o Gemini'));
+    t.push(tile('tileVideo', 'rose', '🎬', 'Vídeo do dia', 'Ouvir de verdade'));
+  }
+  t.push(tile('spk1', 'butter', '🎙️', '1 minuto', 'Falando sozinha', spoke));
+  return `<div class="tiles">${t.join('')}</div>`;
+}
+// conquistas: aparecem coloridas quando você chega lá
+function badgesHtml(s) {
+  const sheets = Object.values(s.caderno || {}).reduce((a, c) => a + (c.sheets || 0), 0);
+  const days = Object.keys(s.days || {}).length, st = streak();
+  const B = [
+    ['⭐', 'Primeiro treino', days >= 1], ['🔥', '7 dias seguidos', st >= 7], ['📒', 'Primeira folha', sheets >= 1],
+    ['🎯', 'Tom com 90%', (s.toneBest || 0) >= 90], ['🀄', '10 caracteres', s.zhNext >= 10], ['🏅', '30 dias seguidos', st >= 30],
+  ];
+  return `<div class="badges">${B.map(([i, n, ok]) => `<div class="badge${ok ? ' on' : ''}"><span>${i}</span><small>${n}</small></div>`).join('')}</div>`;
 }
 function dayNumberLocal(d) { return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); }
 
@@ -2173,12 +2201,24 @@ function levelLine(lang) {
   if (lang === 'zh') return `absolute beginner in Mandarin, knows about ${s.zhNext} HSK 1 words`;
   return `English learner at CEFR ${s.enLevel || 'A1'} level`;
 }
+// canais feitos para quem aprende (fala devagar, com legenda) — preferidos na busca
+const GOOD_CHANNELS = {
+  zh: ['Lala Chinese', 'Into Chinese', 'Chinese Mandarin with Nicole', 'A Cup of Chinese', 'Shuoshuo Chinese', 'Better in Chinese', 'Tina Chinese Class', 'Mandarin Click', 'Mandarin Learning Hub', 'Everyday Chinese', 'Chinese Podcast for Learning'],
+  en: ['BBC Learning English', 'Easy English', 'English with Lucy', 'Speak English with Vanessa', 'Learn English with TV Series'],
+};
+// regra dos 70 a 80%: se ela marcou que entendeu pouco nos últimos vídeos, busca mais fácil; se entendeu quase tudo, um pouco mais difícil
+function videoEase(lang) {
+  const r = (load().immersion?.videos || []).filter(v => v.lang === lang && v.got).slice(0, 2).map(v => v.got);
+  return r.length && r.every(x => x === 'pouco') ? -1 : r.length && r.every(x => x === 'tudo') ? 1 : 0;
+}
 async function findVideos(lang, phase) {
+  const ease = videoEase(lang);
+  phase = Math.max(2, Math.min(4, phase + ease));
   const kind = phase === 2 ? 'very short (under 8 minutes) vlogs or video podcasts made FOR beginners, slow and clear speech, ideally with subtitles (comprehensible input)'
     : phase === 3 ? 'vlogs or video podcasts of 8 to 15 minutes made for learners, slow speech, with subtitles'
     : 'short real vlogs by native speakers about daily life, under 10 minutes, with subtitles';
   const seen = new Set((load().immersion?.videos || []).map(v => ytId(v.url)));
-  const j = await geminiSearchJson(`Search YouTube and find 6 real, currently available YouTube videos in ${lang === 'zh' ? 'Mandarin Chinese' : 'British English'} for a ${levelLine(lang)}. Type: ${kind}. Prefer popular channels for learners. Do not invent links: only videos you found in the search results.
+  const j = await geminiSearchJson(`Search YouTube and find 6 real, currently available YouTube videos in ${lang === 'zh' ? 'Mandarin Chinese' : 'British English'} for a ${levelLine(lang)}. Type: ${kind}. She should understand about 70 to 80% of it: not too hard (she quits), not too easy (she does not grow)${ease < 0 ? '; her last videos were too hard, so pick EASIER and slower ones' : ease > 0 ? '; her last videos were too easy, so pick a little harder' : ''}. Prefer these channels made for learners: ${GOOD_CHANNELS[lang].join(', ')}. Do not invent links: only videos you found in the search results.
 Return ONLY JSON: {"videos": [{"title": "video title", "channel": "channel name", "url": "https://www.youtube.com/watch?v=...", "minutes": 5, "why": "uma frase em português: por que serve para o nível dela"}]}`);
   const out = [];
   for (const v of (j.videos || [])) { const id = ytId(v.url); if (!id || seen.has(id)) continue; if (await ytExists(id)) out.push({ ...v, url: `https://www.youtube.com/watch?v=${id}` }); if (out.length >= 3) break; }
@@ -2203,7 +2243,7 @@ function viewVideo(main) {
     $('#vbox', main).innerHTML = videoCard(v, lang); wireVideo(main, v, lang);
   }).catch(e => {
     $('#vbox', main).innerHTML = `<div class="list" style="padding:16px"><b>Não achei um vídeo confirmado agora</b><p class="muted small" style="margin:6px 0 12px">${esc(e.message)}. Abra uma destas buscas, escolha um vídeo curto e cole o link aqui para receber o quiz.</p>
-      ${YT_SEARCH[lang].map(q => `<a class="btn soft" style="margin-bottom:8px" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(q)}">${esc(q)}</a>`).join('')}
+      ${[...YT_SEARCH[lang], ...GOOD_CHANNELS[lang].slice(0, 4)].map(q => `<a class="btn soft" style="margin-bottom:8px" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(q)}">${esc(q)}</a>`).join('')}
       <div class="field" style="margin-top:8px"><label for="vurl">Link do vídeo que você assistiu</label><input id="vurl" inputmode="url" autocomplete="off" placeholder="https://youtu.be/..."></div><button class="btn lang" id="vpaste">Fazer o quiz</button></div>`;
     $('#vpaste', main).onclick = () => { const u = $('#vurl', main).value.trim(); if (!ytId(u)) return toast('Cole um link do YouTube'); const v = { title: 'Vídeo que você escolheu', channel: '', url: `https://www.youtube.com/watch?v=${ytId(u)}`, date: new Date().toISOString(), lang, phase };
       update(x => { x.immersion = x.immersion || { unlocked: {}, videos: [] }; x.immersion.videos = [v, ...x.immersion.videos]; }); videoQuiz(main, v, lang); };
@@ -2243,7 +2283,27 @@ Return ONLY JSON: {"title": "the real video title", "questions": [["pergunta", [
       update(x => { const it = x.immersion.videos.find(y => y.url === v.url); if (it) { it.score = right; it.total = qs.length; if (q.title) it.title = q.title; } });
       box.innerHTML = `<div class="list" style="padding:16px"><h3 class="one-line">Você acertou ${right} de ${qs.length}</h3><p class="small" style="margin:6px 0 12px">${right >= 3 ? 'Ótimo! Você entendeu o vídeo.' : 'Normal no começo. Assista de novo amanhã com legenda e veja quanto mais você entende.'}</p>
         ${(q.words || []).length ? `<p class="muted small">Palavras do vídeo:</p>${q.words.map((w, i) => `<div class="row" style="padding:10px 0"><span class="grow"><b${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(w.word)}</b> ${w.py ? `<span class="py small">${esc(w.py)}</span>` : ''}<div class="sub">${esc(w.pt)}</div></span><button class="btn soft small-btn" data-ws="${i}">Salvar</button></div>`).join('')}` : ''}
+        <div class="active-l">
+          <p class="small"><b>Quanto você entendeu?</b> O ideal é entre 70% e 80%. O próximo vídeo se ajusta.</p>
+          <div class="chips" id="vgot"><button class="chip" data-got="pouco">Pouco</button><button class="chip" data-got="metade">Metade</button><button class="chip" data-got="quase">Quase tudo</button><button class="chip" data-got="tudo">Tudo, fácil</button></div>
+          <p class="small" style="margin-top:12px"><b>Escuta ativa</b>: volte nas partes difíceis, anote as palavras novas e conte o que entendeu. O cérebro aprende com esforço.</p>
+          <div class="field"><label for="vnew">Palavras novas que você ouviu (separe por vírgula)</label><input id="vnew" autocomplete="off" placeholder="${lang === 'zh' ? '例如：喜欢, 吃饭' : 'ex.: grocery, commute'}"></div>
+          <div class="field"><label for="vsum">Conte em 2 ou 3 frases o que aconteceu (no idioma ou em português)</label><textarea id="vsum" rows="3"></textarea></div>
+          <button class="btn lang" id="vcheck">Conferir o meu resumo</button><div id="vsumfb" aria-live="polite"></div>
+        </div>
         <a class="btn ghost" href="#/hoje" style="margin-top:12px">Voltar para Hoje</a></div>`;
+      $$('[data-got]', box).forEach(b => b.onclick = () => { $$('[data-got]', box).forEach(x => x.setAttribute('aria-pressed', x === b)); update(x => { const it = x.immersion.videos.find(y => y.url === v.url); if (it) it.got = b.dataset.got; }); toast(b.dataset.got === 'pouco' ? 'O próximo vídeo vem mais fácil.' : b.dataset.got === 'tudo' ? 'O próximo vem um pouco mais difícil.' : 'Nível certo. Continue assim.'); });
+      $('#vcheck', box).onclick = async () => {
+        const words = $('#vnew', box).value.split(/[,，、;\n]/).map(x => x.trim()).filter(Boolean).slice(0, 10), sum = $('#vsum', box).value.trim();
+        if (!sum && !words.length) return toast('Escreva pelo menos uma palavra ou uma frase.');
+        const fb = $('#vsumfb', box); fb.innerHTML = '<div class="fb wait"><b>O Gemini está conferindo com o vídeo...</b></div>';
+        try {
+          const r = await geminiVideoJson(v.url, `${myName()} (${levelLine(lang)}) watched this video. She wrote new words she heard: ${JSON.stringify(words)} and this summary: ${JSON.stringify(sum)}.
+Check against the video. Answer in Brazilian PORTUGUESE, kind and short. Return ONLY JSON: {"summary_ok": "uma frase dizendo o que ela entendeu certo", "missed": "uma frase sobre a ideia principal que faltou (vazio se nada)", "words": [{"word": "palavra como no vídeo, corrigida", ${lang === 'zh' ? '"py": "pinyin", ' : ''}"pt": "significado", "heard": true}]}`, 60000);
+          fb.innerHTML = `<div class="fb good"><b>${esc(r.summary_ok || 'Boa!')}</b>${r.missed ? `<p class="small">${esc(r.missed)}</p>` : ''}${(r.words || []).length ? `<p class="small" style="margin-top:6px">Palavras (salvas para treinar):</p><p${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${r.words.map(w => `<b>${esc(w.word)}</b>${w.py ? ` <span class="py small">${esc(w.py)}</span>` : ''} ${esc(w.pt || '')}`).join(' · ')}</p>` : ''}</div>`;
+          (r.words || []).slice(0, 10).forEach(w => { if (!w.word) return; if (lang === 'en') saveEnWord(w.word, w.pt || ''); else update(x => { if (!(x.zhMine || []).some(m => m[0] === w.word)) x.zhMine = [[w.word, w.py || '', w.pt || ''], ...(x.zhMine || [])]; }); });
+        } catch (e) { fb.innerHTML = `<div class="fb bad"><b>Não consegui conferir agora.</b><p class="small">${esc(e.message)}</p></div>`; }
+      };
       $$('[data-ws]', box).forEach(b => b.onclick = () => { const w = q.words[+b.dataset.ws]; if (lang === 'en') saveEnWord(w.word, w.pt); else update(x => { x.zhMine = [[w.word, w.py || '', w.pt], ...(x.zhMine || [])]; }); b.textContent = 'Salvo ✓'; b.disabled = true; });
       return;
     }
@@ -3010,6 +3070,7 @@ function stepToneSpeak(body, step) {
       if (c) $('#pg').innerHTML = contourSvg(c, tone);
       const ok = !!c && sc >= TONE_PASS; trackAcc(ok);
       if (ok) { passed = true; toReview(hz, false); }
+      update(s => { s.toneBest = Math.max(s.toneBest || 0, sc); });
       update(s => { s.toneSpeak = s.toneSpeak || { n: 0, ok: 0 }; s.toneSpeak.n++; if (ok) s.toneSpeak.ok++; });
       if (!ok) fails++;
       const third = !ok && fails >= 3;

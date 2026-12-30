@@ -28,7 +28,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '4.7.0';
+const APP_VERSION = '4.8.0';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -536,6 +536,7 @@ function zhTonesTab(sub) {
     <p class="muted small" style="margin-bottom:16px">Toque num tom para ouvir: mā 👩 mãe, má 🌿 cânhamo, mǎ 🐴 cavalo, mà 😠 bronca. O mesmo som com outra melodia vira outra palavra.</p>
     <div class="list" style="margin-bottom:14px">
       <button class="row" id="ear"><span class="ic t-mint">${ICON.wave}</span><span class="grow"><span class="title one-line">Treino de ouvido · nível ${earLevel() + 1} de ${EAR_LEVELS.length}</span><div class="sub">${esc(EAR_LEVELS[earLevel()].name)}: começa com tons bem diferentes e vai juntando.</div></span><span style="color:var(--lang)">›</span></button>
+      <button class="row" id="marks"><span class="ic t-lav" style="font-family:var(--pinyin);font-weight:800">ǎ</span><span class="grow"><span class="title one-line">Sinais dos tons · nível ${marksLevel() + 1} de 3</span><div class="sub">Reconhecer o tom pelo sinal escrito: ā á ǎ à</div></span><span style="color:var(--lang)">›</span></button>
       <button class="row" id="tspk"><span class="ic t-rose">${ICON.mic}</span><span class="grow"><span class="title one-line">Área do tom</span><div class="sub">Fale e veja a sua voz virar desenho: sobe, desce, curva ou fica reta.${s.toneSpeak ? ` Acertos: ${s.toneSpeak.ok} de ${s.toneSpeak.n}.` : ''}</div></span><span style="color:var(--lang)">›</span></button>
     </div>
     <button class="btn soft" id="go">Teste rápido: 8 tons misturados</button>
@@ -545,6 +546,7 @@ function zhTonesTab(sub) {
   $('#go', sub).onclick = () => startSession('tones');
   $('#ear', sub).onclick = () => startSession('ear');
   $('#tspk', sub).onclick = () => startSession('toneSpeak', { draw: true });
+  $('#marks', sub).onclick = () => startSession('marks');
 }
 
 function zhCharsTab(sub) {
@@ -560,6 +562,7 @@ function zhCharsTab(sub) {
     <h2 class="section-title">Caderno de escrita</h2>
     <p class="muted small" style="margin:-4px 0 10px">Como um caderno de caligrafia: primeiro você cobre o contorno, ele vai sumindo, e no fim escreve sozinha.</p>
     <div class="cad-shelf">${learned.length ? [...new Set(learned.flatMap(w => [...w[0]]))].reverse().map(ch => { const c = (s.caderno || {})[ch] || {}, cur = (c.cells || []).length; return `<button class="cad-chip${c.sheets > 0 && !cur ? ' full' : ''}" data-cad="${esc(ch)}"><span class="hz">${esc(ch)}</span><span class="cad-n">${cur ? cur + '/' + CAD_CELLS : c.sheets > 0 ? '✓ ' + c.sheets : '0/' + CAD_CELLS}</span></button>`; }).join('') : '<p class="muted small">Aprenda a primeira palavra para abrir o caderno.</p>'}</div>
+    <button class="btn soft" id="folhago" style="margin-top:10px">Folha quadriculada: escrever livre</button>
     <h2 class="section-title">Para escrever de novo</h2>
     <div class="list">${learned.length ? learned.map(([hz, py, pt], i) => `<button class="row" data-w="${i}"><span class="hz">${esc(hz)}</span><span class="grow"><span class="py">${esc(py)}</span><div class="sub">${esc(pt)}</div></span><span class="chev">${ICON.chev}</span></button>`).reverse().join('') : '<div class="empty"><b>Nenhuma palavra ainda</b>Comece pela primeira: 你, você.</div>'}</div>`;
   $('#learn', sub).onclick = () => {
@@ -568,6 +571,7 @@ function zhCharsTab(sub) {
   };
   $$('[data-w]', sub).forEach(b => b.onclick = () => startSession('write', { word: HSK1[+b.dataset.w] }));
   $$('[data-cad]', sub).forEach(b => b.onclick = () => startSession('caderno', { chars: [b.dataset.cad] }));
+  const fg = $('#folhago', sub); if (fg) fg.onclick = () => startSession('folha');
 }
 
 function zhPhrasesTab(sub) {
@@ -1420,6 +1424,9 @@ function startSession(mode, opts = {}) {
   if (mode === 'memory') steps.push({ kind: 'memory' });
   if (mode === 'learn') steps.push({ kind: 'learn', n: Math.max(1, Math.min(opts.n || 1, HSK1.length - load().zhNext)) });
   if (mode === 'write') (opts.words || [opts.word]).forEach(word => steps.push({ kind: 'write', word }));
+  if (mode === 'marks') { if (!(load().marks || {}).seen || opts.intro) steps.push({ kind: 'marksIntro' }); steps.push({ kind: 'marks' }); }
+  if (mode === 'sons') steps.push({ kind: 'sons', id: opts.id || nextSoundId() });
+  if (mode === 'folha') steps.push({ kind: 'folha', chars: opts.chars || folhaChars() });
   if (mode === 'caderno') steps.push({ kind: 'caderno', chars: opts.chars, word: opts.word });
   if (mode === 'chat') steps.push({ kind: 'chat', lang: opts.lang, topic: opts.topic, scenario: opts.scenario });
   if (mode === 'build') steps.push({ kind: 'build', lang: opts.lang, mode: opts.mode, items: opts.items || pickSentences(opts.lang, 5) });
@@ -1490,7 +1497,7 @@ function showStep() {
   const step = S.steps[S.i];
   const body = $('#s-body');
   body.innerHTML = '';
-  ({ review: stepReview, tones: stepTones, learn: stepLearn, write: stepWrite, shadow: stepShadow, phrases: stepPhrases, diary: stepDiary, checkpoint: stepCheckpoint, done: stepDone, chat: stepVoice, chattext: stepChat, read: stepRead, hard: stepHard, listen: stepListen, mono: stepMono, drill: stepDrill, vocab: stepVocab, build: stepBuild, test: stepTest, themeListen: stepThemeListen, themeMark: stepThemeMark, quick: stepQuick, mistakes: stepMistakes, ear: stepEar, toneSpeak: stepToneSpeak, pieces: stepPieces, memory: stepMemory, recall: stepRecall, mlembrar: stepMLembrar, mnovo: stepMNovo, mverbo: stepMVerbo, mpar: stepMPar, mfechar: stepMFechar, speakmin: stepSpeakMin, handsfree: stepHandsFree, caderno: stepCaderno })[step.kind](body, step);
+  ({ review: stepReview, tones: stepTones, learn: stepLearn, write: stepWrite, shadow: stepShadow, phrases: stepPhrases, diary: stepDiary, checkpoint: stepCheckpoint, done: stepDone, chat: stepVoice, chattext: stepChat, read: stepRead, hard: stepHard, listen: stepListen, mono: stepMono, drill: stepDrill, vocab: stepVocab, build: stepBuild, test: stepTest, themeListen: stepThemeListen, themeMark: stepThemeMark, quick: stepQuick, mistakes: stepMistakes, ear: stepEar, toneSpeak: stepToneSpeak, pieces: stepPieces, memory: stepMemory, recall: stepRecall, mlembrar: stepMLembrar, mnovo: stepMNovo, mverbo: stepMVerbo, mpar: stepMPar, mfechar: stepMFechar, speakmin: stepSpeakMin, handsfree: stepHandsFree, caderno: stepCaderno, marksIntro: stepMarksIntro, marks: stepMarks, sons: stepSons, folha: stepFolha })[step.kind](body, step);
   body.scrollTop = 0;
 }
 
@@ -1787,6 +1794,216 @@ function stepCaderno(body, step) {
     writer = demo;
     demo.animateCharacter({ onComplete: () => setTimeout(cell, 500) });
     if (st.best >= CAD_CELLS) $('#cmsg').innerHTML += ' · você já completou esta folha antes';
+  };
+  page();
+}
+
+// ================================================================ sinais dos tons (pinyin escrito)
+// Primeiro explica os 4 sinais; depois o jogo: ler o sinal e dizer o tom, achar o sinal do tom, e (nível 3) ouvir e achar a escrita.
+const MARKS = { 1: '\u0304', 2: '\u0301', 3: '\u030C', 4: '\u0300' };
+const MARK_INFO = {
+  1: { sign: 'ā', shape: 'uma linha reta', why: 'A voz fica alta e reta, como a linha.' },
+  2: { sign: 'á', shape: 'um risquinho que sobe', why: 'A voz sobe, como quando perguntamos "hã?".' },
+  3: { sign: 'ǎ', shape: 'um V', why: 'A voz desce e depois sobe, igual ao desenho do V.' },
+  4: { sign: 'à', shape: 'um risquinho que desce', why: 'A voz cai forte, como uma ordem: "Já!".' },
+};
+function marksLevel() { return Math.min(2, (load().marks || {}).level || 0); }
+// troca o sinal de uma sílaba (hǎo -> hāo, háo, hào)
+function withTone(py, t) {
+  const d = String(py).normalize('NFD').replace(/[\u0304\u0301\u030C\u0300]/g, '').normalize('NFC');
+  const k = d.search(/[aeiouü]/i); if (k < 0) return py;
+  // regra do pinyin: a ou e levam o sinal; em "ou" vai no o; senão na última vogal
+  let pos = d.search(/[ae]/i);
+  if (pos < 0) pos = /ou/i.test(d) ? d.search(/o/i) : (() => { let p = -1; for (let i = 0; i < d.length; i++) if (/[iouü]/i.test(d[i])) p = i; return p; })();
+  if (d[pos] === 'ü') return d.slice(0, pos) + 'ǖǘǚǜ'[t - 1] + d.slice(pos + 1);
+  return (d.slice(0, pos + 1) + MARKS[t] + d.slice(pos + 1)).normalize('NFC');
+}
+function marksPool(level) {
+  if (level === 0) return TONE_SETS.slice(0, 4).flat().map(([hz, py, t]) => ({ hz, py, t }));
+  const out = [];
+  HSK1.slice(0, Math.max(30, load().zhNext + 10)).forEach(([hz, py]) => {
+    const sy = String(py).split(/\s+/), cs = [...hz];
+    if (sy.length === cs.length) sy.forEach((p, i) => { const t = toneNum(p); if (t >= 1 && t <= 4) out.push({ hz: cs[i], py: p, t }); });
+  });
+  return [...out, ...TONE_SETS.flat().map(([hz, py, t]) => ({ hz, py, t }))].filter((x, i, a) => a.findIndex(y => y.py === x.py) === i);
+}
+function toneCurve(t, w = 42, h = 24, color = 'currentColor') {
+  const d = { 1: 'M5 7h32', 2: 'M5 19L37 5', 3: 'M5 8c8 14 22 14 32 0', 4: 'M5 5l32 14' }[t];
+  return `<svg viewBox="0 0 42 24" width="${w}" height="${h}" aria-hidden="true"><path d="${d}" stroke="${color}" stroke-width="4" fill="none" stroke-linecap="round"/></svg>`;
+}
+function stepMarksIntro(body) {
+  document.getElementById('session').dataset.lang = 'zh';
+  body.innerHTML = `<div class="s-kicker">Sinais dos tons</div><h2 class="one-line">O sinal mostra o tom</h2>
+    <p class="muted" style="margin:6px 0 14px">No pinyin, um sinalzinho em cima da vogal diz qual é o tom. O desenho do sinal é o caminho da voz.</p>
+    <div class="marks-intro">${[1, 2, 3, 4].map(t => `<button class="mk-card" data-mk="${t}"><span class="mk-big">${withTone('ma', t)}</span><span class="mk-txt"><b class="one-line">${t}º tom: ${MARK_INFO[t].shape}</b><small>${MARK_INFO[t].why}</small></span><span class="mk-curve">${toneCurve(t)}</span></button>`).join('')}
+      <div class="mk-card mk-neutral"><span class="mk-big">ma</span><span class="mk-txt"><b class="one-line">Sem sinal: tom neutro</b><small>Fala curtinho e leve, como o 吗 da pergunta.</small></span></div></div>
+    <p class="muted small" style="margin-top:10px">Toque em cada um para ouvir. O sinal vai em cima do a ou do e; se não tiver, no o de "ou"; senão, na última vogal.</p>
+    <div class="s-actions"><button class="btn lang" id="nx">Começar o jogo</button></div>`;
+  const ma = ['妈', '麻', '马', '骂'];
+  $$('[data-mk]', body).forEach(b => b.onclick = () => sayBtn(b, ma[+b.dataset.mk - 1], 'zh', 0.8));
+  $('#nx').onclick = () => { update(s => { s.marks = { ...(s.marks || {}), seen: true }; }); next(); };
+}
+function stepMarks(body) {
+  document.getElementById('session').dataset.lang = 'zh';
+  const lv = marksLevel(), pool = shuffle(marksPool(lv));
+  const kinds = lv === 0 ? ['ler', 'achar'] : lv === 1 ? ['ler', 'achar', 'ler'] : ['ler', 'achar', 'ouvir'];
+  const N = 8; let k = 0, right = 0;
+  const items = Array.from({ length: N }, (_, i) => ({ ...pool[i % pool.length], kind: kinds[i % kinds.length] }));
+  prefetchAudio(items.map(x => [x.hz, 'zh']));
+  const show = () => {
+    if (k >= N) return finish();
+    const it = items[k];
+    let ask = '', opts = '';
+    if (it.kind === 'ler') {
+      ask = `<h1 class="mk-q">Qual é o tom?</h1><p class="muted">Olhe o sinal em cima da vogal.</p><div class="mk-stage"><span class="mk-syl">${esc(it.py)}</span></div>`;
+      opts = [1, 2, 3, 4].map(t => `<button class="mk-op" data-a="${t}">${toneCurve(t)}<b>${t}º tom</b></button>`).join('');
+    } else if (it.kind === 'achar') {
+      ask = `<h1 class="mk-q">Qual está no ${it.t}º tom?</h1><p class="muted">${esc(MARK_INFO[it.t].why)}</p><div class="mk-stage">${toneCurve(it.t, 84, 48, 'var(--lang)')}</div>`;
+      opts = shuffle([1, 2, 3, 4]).map(t => `<button class="mk-op" data-a="${t}"><span class="mk-w">${esc(withTone(it.py, t))}</span></button>`).join('');
+    } else {
+      ask = `<h1 class="mk-q">Ouça: qual é a escrita?</h1><p class="muted">Preste atenção no caminho da voz.</p><div class="mk-stage"><button class="round" id="msay" aria-label="Ouvir">${ICON.play}</button></div>`;
+      opts = shuffle([1, 2, 3, 4]).map(t => `<button class="mk-op" data-a="${t}"><span class="mk-w">${esc(withTone(it.py, t))}</span></button>`).join('');
+    }
+    body.innerHTML = `<div class="s-kicker">Sinais dos tons · ${k + 1} de ${N}</div>${ask}<div class="mk-opts">${opts}</div><div id="mfb" aria-live="polite"></div>
+      <div class="s-actions"><button class="btn ghost" id="mdunno">Não sei</button></div>`;
+    if (it.kind === 'ouvir') { $('#msay').onclick = e => sayBtn(e.currentTarget, it.hz, 'zh', 0.8); sayBtn($('#msay'), it.hz, 'zh', 0.8); }
+    const answer = b => {
+      if (body.dataset.done === String(k)) return; body.dataset.done = String(k);
+      const ok = !!b && +b.dataset.a === it.t; if (ok) right++; trackAcc(ok);
+      $$('.mk-op', body).forEach(x => { x.disabled = true; if (+x.dataset.a === it.t) x.classList.add('ok'); });
+      if (b && !ok) b.classList.add('bad');
+      sayBtn(document.createElement('button'), it.hz, 'zh', 0.8);
+      $('#mfb').innerHTML = `<div class="fb ${ok ? 'good' : 'bad'}"><b>${ok ? 'Isso!' : 'Era o ' + it.t + 'º tom'}</b><p class="small"><span style="font-family:var(--pinyin);font-weight:800">${esc(it.py)}</span> ${esc(it.hz)}: o sinal é ${MARK_INFO[it.t].shape}. ${esc(MARK_INFO[it.t].why)}</p></div>`;
+      $('.s-actions', body).innerHTML = `<button class="btn lang" id="mnx">${k + 1 < N ? 'Próxima' : 'Ver resultado'}</button>`;
+      $('#mnx').onclick = () => { k++; show(); };
+    };
+    $$('.mk-op', body).forEach(b => b.onclick = () => answer(b));
+    $('#mdunno').onclick = () => answer(null);
+  };
+  const finish = () => {
+    let up = false;
+    update(s => { const m = s.marks = { seen: true, level: 0, good: 0, ...(s.marks || {}) }; m.games = (m.games || 0) + 1; m.best = Math.max(m.best || 0, right);
+      if (right >= 7) { m.good = (m.good || 0) + 1; if (m.good >= 2 && (m.level || 0) < 2) { m.level = (m.level || 0) + 1; m.good = 0; up = true; } } else m.good = 0; });
+    body.innerHTML = `<div class="s-kicker">Sinais dos tons</div><h1 class="mk-q">Você acertou ${right} de ${N}</h1>
+      <p class="muted" style="text-align:center">${up ? `Subiu para o nível ${marksLevel() + 1}! ${marksLevel() === 1 ? 'Agora com as sílabas das suas palavras.' : 'Agora também ouvindo e achando a escrita.'}` : right >= 7 ? 'Muito bem! Mais uma rodada assim e você sobe de nível.' : 'Treine de novo amanhã: o sinal é o desenho do caminho da voz.'}</p>
+      <div class="s-actions"><button class="btn soft" id="mintro">Ver a explicação de novo</button><button class="btn lang" id="nx">Concluir</button></div>`;
+    $('#mintro').onclick = () => { endSession(true); startSession('marks', { intro: true }); };
+    $('#nx').onclick = () => next();
+  };
+  show();
+}
+
+// ================================================================ sons que não existem no português
+// 1) a posição da língua, um passo por vez  2) ouvir a diferença entre o par parecido  3) falar, com correção
+function nextSoundId() {
+  const pr = load().soundPractice || {};
+  const order = ZH_SOUNDS.filter(x => x.pair && x.bridge);
+  const todo = order.filter(x => !(pr[x.id] && pr[x.id].ok >= 3));
+  return (todo[0] || order[0]).id;
+}
+function stepSons(body, step) {
+  document.getElementById('session').dataset.lang = 'zh';
+  const snd = soundById(step.id); if (!snd) return next();
+  const pair = snd.pair || [], ex = (snd.ex || [])[0] || pair[0];
+  prefetchAudio([...pair.map(p => [p[0], 'zh']), ...(snd.ex || []).map(e => [e[0], 'zh'])]);
+  let bi = 0;
+  const steps = snd.bridge || snd.steps || [];
+  const lesson = () => {
+    body.innerHTML = `<div class="s-kicker">Som difícil: ${esc(snd.title)}</div><h2 class="one-line">${esc(snd.group)}</h2>
+      <div class="snd-fig">${mouthSvg(snd.fig)}</div>
+      <div class="snd-steps">${(snd.steps || []).map((t, i) => `<p><b>${i + 1}.</b> ${esc(t)}</p>`).join('')}</div>
+      <div class="snd-bridge"><small class="muted">Do português até o som, passo a passo</small><p id="sbr"><b>Passo ${bi + 1} de ${steps.length}:</b> ${esc(steps[bi] || '')}</p></div>
+      <p class="muted small">Parecido em português: ${esc(snd.br || '')}<br>Cuidado: ${esc(snd.err || '')}</p>
+      <div class="audio-row" style="margin:8px 0"><div class="audio-item"><button class="round" id="sx" aria-label="Ouvir">${ICON.play}</button><div class="round-label">${esc(ex[0])} ${esc(ex[1])}</div></div></div>
+      <div class="s-actions"><button class="btn soft" id="snext">${bi + 1 < steps.length ? 'Próximo passo' : 'Ouvir a diferença'}</button></div>`;
+    $('#sx').onclick = e => sayBtn(e.currentTarget, ex[0], 'zh', 0.7);
+    $('#snext').onclick = () => { if (bi + 1 < steps.length) { bi++; lesson(); } else game(); };
+  };
+  // ouvir a diferença: toca um dos dois, ela escolhe qual foi
+  let g = 0, gr = 0; const G = pair.length >= 2 ? 6 : 0;
+  const game = () => {
+    if (g >= G) return speakIt();
+    const pick = pair[Math.random() < 0.5 ? 0 : 1];
+    body.innerHTML = `<div class="s-kicker">Ouvir a diferença · ${g + 1} de ${G}</div><h2 class="one-line">Qual você ouviu?</h2>
+      <div class="audio-row" style="margin:14px 0"><div class="audio-item"><button class="round" id="gs" aria-label="Ouvir">${ICON.play}</button><div class="round-label">Ouvir de novo</div></div></div>
+      <div class="pair-row">${pair.map((p, i) => `<button class="q-o pair-o" data-p="${i}"><span style="font-family:var(--hanzi);font-size:30px">${esc(p[0])}</span><span class="py">${esc(p[1])}</span></button>`).join('')}</div>
+      <div id="gfb" aria-live="polite"></div><div class="s-actions"></div>`;
+    $('#gs').onclick = e => sayBtn(e.currentTarget, pick[0], 'zh', 0.8); sayBtn($('#gs'), pick[0], 'zh', 0.8);
+    $$('.pair-o', body).forEach(b => b.onclick = () => {
+      const ok = pair[+b.dataset.p][0] === pick[0]; if (ok) gr++; trackAcc(ok);
+      $$('.pair-o', body).forEach(x => { x.disabled = true; if (pair[+x.dataset.p][0] === pick[0]) x.classList.add('right'); });
+      if (!ok) b.classList.add('wrong');
+      $('#gfb').innerHTML = `<div class="fb ${ok ? 'good' : 'bad'}"><b>${ok ? 'Isso!' : 'Era ' + esc(pick[0]) + ' ' + esc(pick[1])}</b><p class="small">Ouça os dois em seguida e repare na posição da língua.</p><button class="btn soft small-btn" id="both">Ouvir os dois</button></div>`;
+      $('#both').onclick = async () => { for (const p of pair) { await speak(p[0], 'zh', 0.8); await new Promise(r => setTimeout(r, 400)); } };
+      $('.s-actions', body).innerHTML = `<button class="btn lang" id="gn">Próxima</button>`; $('#gn').onclick = () => { g++; game(); };
+    });
+  };
+  // falar: grava a palavra, a IA confere; 3 tentativas e toca o certo
+  const speakIt = () => {
+    const w = pair[0] || ex;
+    body.innerHTML = `<div class="s-kicker">Agora você · ${esc(snd.title)}</div><h2 class="one-line">Diga: ${esc(w[0])} ${esc(w[1])}</h2>
+      <p class="muted small">${G ? `Ouvindo, você acertou ${gr} de ${G}. ` : ''}Lembre: ${esc((snd.steps || [])[0] || '')}</p>
+      <div class="snd-fig small">${mouthSvg(snd.fig)}</div><div id="spb"></div>
+      <div class="s-actions"><button class="btn soft" id="sback">Ver a língua de novo</button><button class="btn lang" id="sdone">Concluir</button></div>`;
+    practiceBlock($('#spb'), { text: w[0], lang: 'zh', onResult: r => { update(s => { s.soundPractice = s.soundPractice || {}; const x = s.soundPractice[snd.id] || { ok: 0, n: 0 }; x.n++; if (r.ok) x.ok++; x.day = dayKey(); s.soundPractice[snd.id] = x; }); } });
+    $('#sback').onclick = () => { bi = 0; lesson(); };
+    $('#sdone').onclick = () => next();
+  };
+  lesson();
+}
+
+// ================================================================ folha quadriculada: escrever livre e caber no quadrado
+function folhaChars() { const L = HSK1.slice(0, load().zhNext); return shuffle([...new Set(L.flatMap(w => [...w[0]]))]).slice(0, 4); }
+function stepFolha(body, step) {
+  document.getElementById('session').dataset.lang = 'zh';
+  const chars = step.chars || []; if (!chars.length) { toast('Aprenda a primeira palavra para usar a folha.'); return next(); }
+  let i = 0; const results = [];
+  const page = () => {
+    if (i >= chars.length) return done();
+    const ch = chars[i], w = HSK1.find(x => x[0].includes(ch)) || [ch, '', ''];
+    body.innerHTML = `<div class="s-kicker">Folha quadriculada · ${i + 1} de ${chars.length}</div><h2 class="one-line">Escreva ${esc(w[0] === ch ? w[2] : 'o caractere de ' + w[2])}</h2>
+      <p class="muted small">Sem contorno e sem ajuda, como no papel. Faça o caractere caber no quadrado: nem pequeno, nem saindo.</p>
+      <div class="folha-cell"><svg class="guides" viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="50" y1="0" x2="50" y2="100"/><line x1="0" y1="50" x2="100" y2="50"/><line x1="0" y1="0" x2="100" y2="100"/><line x1="100" y1="0" x2="0" y2="100"/></svg><div class="folha-model" id="fmodel"></div><canvas id="fcv"></canvas></div>
+      <div id="ffb" aria-live="polite"></div>
+      <div class="two-btn"><button class="btn soft small-btn" id="fclear">Apagar</button><button class="btn lang small-btn" id="fok">Pronto</button></div>
+      <div class="folha-sheet">${chars.map((c, k) => `<span class="${k < i ? 'f-done' : k === i ? 'f-now' : ''}">${k < i ? esc(c) : ''}</span>`).join('')}</div>`;
+    const cv = $('#fcv'), box = cv.parentElement, S = box.clientWidth || 280, dpr = window.devicePixelRatio || 1;
+    cv.width = S * dpr; cv.height = S * dpr; cv.style.width = cv.style.height = S + 'px';
+    const g = cv.getContext('2d'); g.scale(dpr, dpr); g.lineCap = g.lineJoin = 'round'; g.lineWidth = Math.max(9, S / 26); g.strokeStyle = cssVar('--ink');
+    let drawing = false, pts = [], minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9, out = 0, n = 0;
+    const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    const mark = ([x, y]) => { n++; if (x < 0 || y < 0 || x > S || y > S) out++; minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y); };
+    cv.onpointerdown = e => { drawing = true; cv.setPointerCapture(e.pointerId); const p = pos(e); g.beginPath(); g.moveTo(...p); mark(p); };
+    cv.onpointermove = e => { if (!drawing) return; const p = pos(e); g.lineTo(...p); g.stroke(); mark(p); };
+    cv.onpointerup = cv.onpointercancel = () => { drawing = false; };
+    cv.style.touchAction = 'none';
+    $('#fclear').onclick = () => { g.clearRect(0, 0, S, S); minX = minY = 1e9; maxX = maxY = -1e9; out = n = 0; $('#ffb').innerHTML = ''; $('#fmodel').innerHTML = ''; };
+    $('#fok').onclick = () => {
+      if (n < 5) return toast('Escreva o caractere no quadrado primeiro.');
+      const wd = (maxX - minX) / S, ht = (maxY - minY) / S, size = Math.max(wd, ht);
+      const cx = ((minX + maxX) / 2) / S - 0.5, cy = ((minY + maxY) / 2) / S - 0.5;
+      const tips = [];
+      if (out > n * 0.04 || minX < -4 || minY < -4 || maxX > S + 4 || maxY > S + 4) tips.push('Saiu do quadrado: deixe uma margem em volta.');
+      else if (size < 0.55) tips.push('Ficou pequeno: ocupe uns 80% do quadrado.');
+      else if (size > 0.97) tips.push('Encostou na borda: deixe um respiro em volta.');
+      if (Math.abs(cx) > 0.12) tips.push(cx < 0 ? 'Puxou para a esquerda: use a linha do meio como guia.' : 'Puxou para a direita: use a linha do meio como guia.');
+      if (Math.abs(cy) > 0.12) tips.push(cy < 0 ? 'Ficou alto: centralize na linha do meio.' : 'Ficou baixo: centralize na linha do meio.');
+      const fit = !tips.length;
+      drawStatic($('#fmodel'), ch, S);
+      results.push(fit);
+      $('#ffb').innerHTML = `<div class="fb ${fit ? 'good' : 'bad'}"><b>${fit ? 'Coube certinho no quadrado!' : 'Quase!'}</b>${tips.map(t => `<p class="small">${esc(t)}</p>`).join('')}<p class="small">O modelo apareceu clarinho por baixo: compare as proporções.</p></div>`;
+      $('.two-btn', body).innerHTML = `<button class="btn soft small-btn" id="fagain">Escrever de novo</button><button class="btn lang small-btn" id="fnext">${i + 1 < chars.length ? 'Próximo quadrado' : 'Terminar a folha'}</button>`;
+      $('#fagain').onclick = () => { results.pop(); page(); };
+      $('#fnext').onclick = () => { i++; page(); };
+    };
+  };
+  const done = () => {
+    const ok = results.filter(Boolean).length;
+    update(s => { s.folhas = (s.folhas || 0) + 1; s.written = (s.written || 0) + chars.length; });
+    body.innerHTML = `<div class="s-kicker">Folha quadriculada</div><h2 class="one-line">${ok} de ${chars.length} couberam no quadrado</h2>
+      <p class="muted">${ok === chars.length ? 'Proporção ótima. Sua letra está ficando firme!' : 'Treine de novo amanhã: caber no quadrado é o que deixa a letra bonita.'}</p>
+      <div class="s-actions"><button class="btn lang" id="nx">Concluir</button></div>`;
+    $('#nx').onclick = () => next();
   };
   page();
 }
@@ -2181,9 +2398,11 @@ function soundBtns(r, lang) {
 function zhSoundsTab(sub) {
   const prac = load().soundPractice || {};
   const groups = [...new Set(ZH_SOUNDS.map(x => x.group))];
-  sub.innerHTML = `<p class="muted small" style="margin-bottom:12px">Como a boca faz os sons que mais confundem quem fala português. Toque num som, veja o desenho, ouça e grave.</p>
+  sub.innerHTML = `<button class="btn lang" id="sonsgo" style="margin-bottom:10px">Treinar um som difícil: ${esc(soundById(nextSoundId()).title)}</button>
+    <p class="muted small" style="margin-bottom:12px">Sons que não existem no português: a posição da língua passo a passo, ouvir a diferença e falar com correção. Ou toque num som abaixo.</p>
     ${groups.map(g => `<h2 class="section-title">${esc(g)}</h2><div class="snd-grid">${ZH_SOUNDS.filter(x => x.group === g).map(x => `<button class="snd-card" data-snd="${x.id}">${mouthSvg(x.fig)}<b>${esc(x.title)}</b>${prac[x.id] ? `<span class="muted small">${prac[x.id].ok} de ${prac[x.id].n} certos</span>` : '<span class="muted small">ainda não treinou</span>'}</button>`).join('')}</div>`).join('')}`;
   $$('[data-snd]', sub).forEach(b => b.onclick = () => openSound(b.dataset.snd));
+  $('#sonsgo', sub).onclick = () => startSession('sons');
 }
 // ================================================================ imersão em fases (como uma criança: primeiro o app, depois vídeos curtos)
 const PHASES = [

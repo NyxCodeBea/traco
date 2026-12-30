@@ -135,6 +135,8 @@ async function checkPronInner(blob, text, lang, onProgress) {
       const pcm = await toMono16k(blob);
       const g = await checkPronunciation(pcm, text, lang);
       if (!g.heard.replace(/[\s.,!?。，！？]/g, '')) return silentOut();
+      // não acertou: indica os sons da palavra que costumam confundir (abre "Como a boca faz")
+      if (!g.ok && lang === 'zh') { try { g.bases = (await pinyinOf(text)).map(x => x.base); } catch {} }
       return { ...g, by: 'Gemini' };
     } catch (e) { /* sem cota ou sem internet: segue para o Groq ou o aparelho */ }
   }

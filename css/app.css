@@ -1181,3 +1181,13 @@ h1 { font-size: 24px; }
 .pg-head h1 { font-size: 24px; }
 .pg-big b { font-size: 40px; }
 .rot-prot { font-size: 13px; }
+/* 4.13.1: um cartão só, panda novo */
+.scene::before, .scene::after { display: none; }
+.scene { margin-bottom: 16px; }
+.sc-sky { height: 184px; }
+.sc-panda { width: 168px; bottom: 0; }
+.sc-info { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'tag' 'lang' 'sub' 'cta'; padding: 16px 24px 24px; }
+.sc-sub { margin-bottom: 16px; }
+.sc-cta { justify-self: stretch; justify-content: center; height: 48px; }
+.dash-av img { width: 52px; margin-top: 4px; }
+.lock-mark { width: 160px; }

@@ -28,7 +28,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '4.13.0';
+const APP_VERSION = '4.13.1';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -265,7 +265,7 @@ function viewToday(main) {
       <button class="dash-bell" id="bell" aria-label="Avisos de hoje">${BELL}${alerts ? `<i>${alerts}</i>` : ''}</button>
     </header>
     <button class="scene sc-${lightNow()}" id="start" data-day="${lang}">
-      <span class="sc-sky">${skyArt(lightNow())}<img src="img/${lightNow() === 'noite' ? 'panda' : 'panda-acordada'}.svg" alt="" class="sc-panda"></span>
+      <span class="sc-sky">${skyArt(lightNow())}<img src="img/${lightNow() === 'noite' ? 'panda-dormindo' : 'panda'}.svg" alt="" class="sc-panda"></span>
       <span class="sc-info">
         <small class="sc-tag">${doneToday ? 'Treino feito · quer de novo?' : 'Treino de hoje'}</small>
         <b class="sc-lang one-line">${lang === 'zh' ? 'Mandarim' : 'Inglês'}</b>

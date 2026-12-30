@@ -28,7 +28,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '4.11.0';
+const APP_VERSION = '4.12.0';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -239,7 +239,7 @@ function viewToday(main) {
     const isToday = dayKey(d) === dayKey(today);
     const cls = rec ? (rec.langs.length === 1 ? rec.langs[0] : langOfDay(d)) : '';
     const k = dayKey(d), pt = !rec && sinfo.protectedDays.has(k), vc = !rec && !pt && inVacation(k, s);
-    week.push(`<div class="sk-d${rec ? ' on ' + cls : ''}${isToday ? ' today' : ''}${pt ? ' pt' : ''}${vc ? ' vc' : ''}"><span>${rec ? '✓' : pt ? RI.shield : vc ? RI.sun : ''}</span>${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][d.getDay()]}</div>`);
+    week.push(`<div class="sk-d${rec ? ' on ' + cls : ''}${isToday ? ' today' : ''}${pt ? ' pt' : ''}${vc ? ' vc' : ''}"><span>${rec ? '<svg viewBox="0 0 24 24" width="14" height="14"><path d="M5.5 12.5l4 4L18.5 8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>' : pt ? RI.shield : vc ? RI.sun : isToday ? d.getDate() : ''}</span>${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][d.getDay()]}</div>`);
   }
   const cheer = CHEERS[dayNumberLocal(today) % CHEERS.length];
   // pendências do dia (o sininho leva até elas)
@@ -252,14 +252,14 @@ function viewToday(main) {
   main.innerHTML = `
     <header class="dash-head">
       <span class="dash-av"><img src="img/panda.svg" alt=""></span>
-      <span class="dash-hi"><b class="one-line">Oi, ${esc(myName())}! 👋</b><small class="one-line">${doneToday ? 'Treino de hoje feito. Que orgulho!' : 'Pronta para aprender algo novo?'}</small></span>
+      <span class="dash-hi"><b class="one-line">Oi, <span class="hl">${esc(myName())}</span>!</b><small class="one-line">${doneToday ? 'Treino de hoje feito. Que orgulho!' : 'Pronta para aprender algo novo?'}</small></span>
       <button class="dash-bell" id="bell" aria-label="Avisos de hoje">${BELL}${alerts ? `<i>${alerts}</i>` : ''}</button>
     </header>
     <section class="streak-card">
-      <div class="sk-top"><b>${st > 0 ? `Você está há ${st} ${st === 1 ? 'dia seguido' : 'dias seguidos'}!` : 'Comece a sua sequência hoje!'} 🔥</b><span class="sk-star">⭐</span></div>
+      <div class="sk-top"><b class="one-line">${st > 0 ? `Você está há ${st} ${st === 1 ? 'dia seguido' : 'dias seguidos'}!` : 'Comece a sua sequência hoje!'}</b><span class="sk-star">${BI.flame}</span></div>
       <div class="sk-week" aria-label="Esta semana">${week.join('')}</div>
     </section>
-    <button class="hero-card" id="start">
+    <button class="hero-card" id="start" data-day="${lang}">
       <span class="hero-txt"><small>${doneToday ? 'Quer treinar de novo?' : 'Treino de hoje'}</small><b class="one-line">${lang === 'zh' ? 'Mandarim' : 'Inglês'}</b><span>5 minutos${due ? ` · ${due} ${due === 1 ? 'cartão' : 'cartões'} para revisar` : ''}</span></span>
       <span class="hero-go">${ICON.arrow}</span>
       <img src="img/panda.svg" alt="" class="hero-pic">
@@ -533,12 +533,21 @@ function homeTiles(lang) {
   return `<div class="tiles">${t.join('')}</div>`;
 }
 // conquistas: aparecem coloridas quando você chega lá
+const BI = {
+  star: '<svg viewBox="0 0 24 24" fill="#F7C548" stroke="#2A2B33" stroke-width="1.6" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.8l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>',
+  flame: '<svg viewBox="0 0 24 24" fill="#EA6A45" stroke="#2A2B33" stroke-width="1.6" stroke-linejoin="round"><path d="M12 3c1 3.5 5.5 5.5 5.5 10.5a5.5 5.5 0 0 1-11 0c0-2.3 1.1-3.7 2.2-4.8.3 1.8 1.1 2.8 2.2 3.3 0-3.5.4-6 1.1-9z"/><path d="M12 20a2.4 2.4 0 0 1-2.4-2.4c0-1.6 1.4-2.3 2.4-4 1 1.7 2.4 2.4 2.4 4A2.4 2.4 0 0 1 12 20z" fill="#F7C548"/></svg>',
+  book: '<svg viewBox="0 0 24 24" fill="none" stroke="#2A2B33" stroke-width="1.6" stroke-linejoin="round"><path d="M5 4.5h11.5a2 2 0 0 1 2 2V20H7a2 2 0 0 1-2-2z" fill="#7FC496"/><path d="M5 18a2 2 0 0 1 2-2h11.5" /><path d="M9 8.5h6M9 11.5h4"/></svg>',
+  target: '<svg viewBox="0 0 24 24" fill="none" stroke="#2A2B33" stroke-width="1.6"><circle cx="12" cy="12" r="8.5" fill="#fff"/><circle cx="12" cy="12" r="5" fill="#EE8FC2"/><circle cx="12" cy="12" r="1.8" fill="#F2847A"/></svg>',
+  hz: '<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4" fill="#6EC1E4" stroke="#2A2B33" stroke-width="1.6"/><text x="12" y="16.6" font-size="11.5" text-anchor="middle" fill="#2A2B33" font-family="PingFang SC,Noto Sans SC,sans-serif">文</text></svg>',
+  medal: '<svg viewBox="0 0 24 24" fill="none" stroke="#2A2B33" stroke-width="1.6" stroke-linejoin="round"><path d="M8 3h3l1.5 5M16 3h-3" fill="none"/><path d="M7.5 3L10 9M16.5 3L14 9" stroke-linecap="round"/><circle cx="12" cy="14.5" r="5.5" fill="#F7C548"/><path d="M12 12v5M10.5 13l1.5-1" stroke-linecap="round"/></svg>',
+  wave: '<svg viewBox="0 0 24 24" fill="none" stroke="#2A2B33" stroke-width="1.8" stroke-linecap="round"><path d="M7 11.5c0-1.4 1.1-2.5 2.5-2.5S12 10.1 12 11.5v1M12 9.5V6a1.5 1.5 0 0 1 3 0v6M15 8.5a1.5 1.5 0 0 1 3 0v5.5a6 6 0 0 1-6 6h-.6a5.4 5.4 0 0 1-4.3-2.2L4.6 14.3a1.5 1.5 0 0 1 2.3-1.9L9 14.5V5.5a1.5 1.5 0 0 1 3 0" fill="#FBE0EE"/></svg>',
+};
 function badgesHtml(s) {
   const sheets = Object.values(s.caderno || {}).reduce((a, c) => a + (c.sheets || 0), 0);
   const days = Object.keys(s.days || {}).length, st = streak();
   const B = [
-    ['⭐', 'Primeiro treino', days >= 1], ['🔥', '7 dias seguidos', st >= 7], ['📒', 'Primeira folha', sheets >= 1],
-    ['🎯', 'Tom com 90%', (s.toneBest || 0) >= 90], ['🀄', '10 caracteres', s.zhNext >= 10], ['🏅', '30 dias seguidos', st >= 30],
+    [BI.star, 'Primeiro treino', days >= 1], [BI.flame, '7 dias seguidos', st >= 7], [BI.book, 'Primeira folha', sheets >= 1],
+    [BI.target, 'Tom com 90%', (s.toneBest || 0) >= 90], [BI.hz, '10 caracteres', s.zhNext >= 10], [BI.medal, '30 dias seguidos', st >= 30],
   ];
   const ord = [...B.filter(b => b[2]), ...B.filter(b => !b[2])].slice(0, 4);
   return `<div class="badges">${ord.map(([i, n, ok]) => `<div class="badge${ok ? ' on' : ''}"><span>${i}</span><small>${n}</small></div>`).join('')}</div>`;

@@ -28,7 +28,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '4.12.0';
+const APP_VERSION = '4.12.1';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -243,10 +243,12 @@ function viewToday(main) {
   }
   const cheer = CHEERS[dayNumberLocal(today) % CHEERS.length];
   // pendências do dia (o sininho leva até elas)
-  const extras = [nightCard(), sundayCard(), writeDueCard(), mistakesCard(), immersionCard(),
+  // só o que é do idioma de hoje (os de caracteres são do mandarim)
+  const zhDay = lang === 'zh';
+  const extras = [zhDay && nightCard(), zhDay && sundayCard(), zhDay && writeDueCard(), mistakesCard(lang), immersionCard(),
     ...[langOfDay()].filter(testDue).map(l => `<button class="hard-card" data-test="${l}"><span class="ic t-butter">${ICON.sparkle}</span><span style="min-width:0"><b class="one-line">Teste da semana: ${l === 'zh' ? 'mandarim' : 'inglês'}</b><span class="muted small one-line">5 minutos para ver o seu nível</span></span><span class="go">${ICON.arrow}</span></button>`),
     hardDue(langOfDay()).length ? `<button class="hard-card" id="hardgo"><span class="ic t-rose">${ICON.mic}</span><span style="min-width:0"><b class="one-line">Palavras difíceis</b><span class="muted small one-line">${hardDue(langOfDay()).length} de ${LANG_NAME[langOfDay()]} para treinar a pronúncia</span></span><span class="go">${ICON.arrow}</span></button>` : '',
-    zhTodayCard(), audioBadgeHtml(),
+    zhDay && zhTodayCard(), audioBadgeHtml(),
     !why ? `<button class="hard-card" data-rot="porque" data-lang="${lang}"><span class="ic t-rose">${RI.heart}</span><span style="min-width:0"><b class="one-line">Escreva o seu porquê</b><span class="muted small one-line">3 perguntas, 5 minutos: por que ${LANG_NAME[lang]}?</span></span><span class="go">${ICON.arrow}</span></button>` : ''].filter(Boolean);
   const alerts = extras.filter(x => !/Vídeos liberam/.test(x)).length;
   main.innerHTML = `
@@ -266,7 +268,7 @@ function viewToday(main) {
     </button>
     ${vac ? `<button class="rot-banner" data-rot="ferias"><span class="ic t-butter">${RI.sun}</span><span class="grow"><b class="one-line">Você está de férias até ${fmtDayBR(vac.to)}</b><small class="one-line">A sequência e o tema ficam guardados</small></span></button>` : ''}
     ${why ? `<button class="rot-quote" data-rot="porque" data-lang="${lang}"><span class="ic t-rose">${RI.heart}</span><span class="grow"><small>Lembre por que você começou</small><span class="rq-t">${esc(why)}</span></span></button>` : ''}
-    <div class="pill-row"><button class="pill" id="swap">Hoje prefiro ${LANG_NAME[other]}</button><button class="pill" id="light">${TI.head}Dia corrido</button><button class="pill" id="badday">${TI.cloud}Dia ruim</button></div>
+    <div class="pill-row"><button class="pill" id="swap" aria-label="Hoje prefiro ${LANG_NAME[other]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5"/></svg>${LANG_CAP[other]}</button><button class="pill" id="light">${TI.head}Dia corrido</button><button class="pill" id="badday">${TI.cloud}Dia ruim</button></div>
     ${homeTiles(lang)}
     <div class="sec-head"><h2 class="one-line">Continue aprendendo</h2><a href="#/progresso">Ver tudo</a></div>
     ${continueCard(lang)}
@@ -3251,7 +3253,7 @@ function nightChars() { const t = dayKey(); return [...new Set(HSK1.slice(0, loa
 function nightCard() {
   const s = load(); if (new Date().getHours() < 18 || s.nightDone === dayKey()) return '';
   const ch = nightChars(); if (!ch.length) return '';
-  return `<button class="hard-card" id="night"><span class="ic t-lav">🌙</span><span style="min-width:0"><b class="one-line">Revisão da noite: ${ch.length} ${ch.length === 1 ? 'caractere' : 'caracteres'}</b><span class="muted small one-line">3 minutos escrevendo de memória antes de dormir</span></span><span class="go">${ICON.arrow}</span></button>`;
+  return `<button class="hard-card" id="night"><span class="ic t-lav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/></svg></span><span style="min-width:0"><b class="one-line">Revisão da noite: ${ch.length} ${ch.length === 1 ? 'caractere' : 'caracteres'}</b><span class="muted small one-line">3 minutos escrevendo de memória antes de dormir</span></span><span class="go">${ICON.arrow}</span></button>`;
 }
 function sundayChars() {
   const s = load(), retry = ((s.weekRetry || {}).chars || []).filter(Boolean);
@@ -3262,7 +3264,7 @@ function sundayChars() {
 function sundayCard() {
   const s = load(); if (new Date().getDay() !== 0 || s.sundayDone === dayKey()) return '';
   const ch = sundayChars(); if (ch.length < 3) return '';
-  return `<button class="hard-card" id="sunday"><span class="ic t-butter">☀️</span><span style="min-width:0"><b class="one-line">Revisão de domingo: ${ch.length} caracteres</b><span class="muted small one-line">Os que você errar voltam na semana que vem</span></span><span class="go">${ICON.arrow}</span></button>`;
+  return `<button class="hard-card" id="sunday"><span class="ic t-butter">${RI.sun}</span><span style="min-width:0"><b class="one-line">Revisão de domingo: ${ch.length} caracteres</b><span class="muted small one-line">Os que você errar voltam na semana que vem</span></span><span class="go">${ICON.arrow}</span></button>`;
 }
 // escrever de memória: vê o som e o significado, escreve sem contorno
 function stepRecall(body, step) {
@@ -3788,9 +3790,9 @@ function mistakeResult(id, ok) {
     if (ok) { m.ok++; const d = new Date(); d.setDate(d.getDate() + MIST_GAPS[Math.min(m.step, MIST_GAPS.length - 1)]); m.step++; m.next = dayKey(d); }
     else { const d = new Date(); d.setDate(d.getDate() + 1); m.next = dayKey(d); m.step = 0; } });
 }
-function mistakesCard() {
-  const due = mistakesFor(); if (!due.length) return '';
-  return `<a class="hard-card" href="#/caderno"><span class="ic t-rose">✎</span><span style="min-width:0"><b class="one-line">Caderno de erros: ${due.length} para treinar</b><span class="muted small one-line">O que você errou, na forma certa</span></span><span class="go">${ICON.arrow}</span></a>`;
+function mistakesCard(lang) {
+  const due = mistakesFor(lang); if (!due.length) return '';
+  return `<a class="hard-card" href="#/caderno"><span class="ic t-rose">${RI.pen}</span><span style="min-width:0"><b class="one-line">Caderno de erros: ${due.length} para treinar</b><span class="muted small one-line">O que você errou, na forma certa</span></span><span class="go">${ICON.arrow}</span></a>`;
 }
 function viewMistakes(main) {
   const all = load().mistakes || [];

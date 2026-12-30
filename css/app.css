@@ -1091,3 +1091,24 @@ html { scroll-behavior: auto; }
 .audio-item:nth-child(2) .round { background: var(--sky-s) !important; }
 .round.rec { background: var(--pink-s) !important; } .round.rec.live { background: var(--coral) !important; color: #fff !important; }
 .rot-goal .pg-track { display: block; }
+/* 4.12.1: home alinhada */
+.hero-card { grid-template-columns: minmax(0, 1fr) 92px; grid-template-areas: 'txt pic' 'txt go'; row-gap: 4px; padding: 14px 14px 14px 16px; margin-bottom: 0; }
+.hero-txt { grid-area: txt; align-self: center; }
+.hero-pic { grid-area: pic; width: 84px; justify-self: center; align-self: end; }
+.hero-go { grid-area: go; position: static; justify-self: center; align-self: start; width: 40px; height: 40px; }
+.hero-card[data-day='en'] { background: var(--sky-s); }
+.hero-card[data-day='en'] .hero-txt small { background: var(--sky-d); }
+.hero-card[data-day='zh'] { background: var(--pink-s); }
+.hero-card[data-day='zh'] .hero-txt small { background: var(--pink-d); }
+.pill-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 16px 0 6px; }
+.pill { justify-content: center; min-width: 0; padding: 8px 6px; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pill svg { flex: none; }
+.tile { padding: 34px 12px 12px; }
+.tile-go { top: 34px; bottom: auto; right: 10px; }
+.tile b { font-size: 15px; margin-top: 10px; }
+.tile-sub { padding-right: 0; }
+.rot-quote, .rot-banner { margin: 12px 0 0; }
+.streak-card { margin: 12px 0 12px; }
+.pill-row { margin: 16px 0 14px; }
+.pill { gap: 5px; padding: 8px 8px; }
+.pill svg { width: 14px; height: 14px; }

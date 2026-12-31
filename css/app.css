@@ -1193,3 +1193,9 @@ h1 { font-size: 24px; }
 .lock-mark { width: 160px; }
 .sc-panda { width: 176px; bottom: -4px; }
 .sc-noite .sc-panda { width: 236px; bottom: -20px; }
+/* 4.13.3: pandas ilustradas (adesivo) */
+.sc-panda { width: auto; height: 176px; bottom: 4px; filter: drop-shadow(0 2px 0 rgba(42, 43, 51, .12)); }
+.sc-noite .sc-panda { width: auto; height: 150px; bottom: 10px; }
+.lock-mark { width: 150px; height: auto; }
+.done-art { width: 120px; height: auto; }
+.sc-panda { height: 166px; bottom: 6px; } .sc-noite .sc-panda { height: 146px; bottom: 12px; }

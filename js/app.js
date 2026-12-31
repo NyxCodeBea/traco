@@ -28,7 +28,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '4.13.2';
+const APP_VERSION = '4.13.3';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -125,14 +125,14 @@ let subTab = { ingles: 'shadowing', mandarim: 'tons' };
 // Sem entrar na conta, o app não mostra nada: nem nome, nem histórico, nem progresso.
 function viewLocked(main) {
   document.body.classList.add('locked');
-  main.innerHTML = `<div class="lock"><img class="lock-mark" src="img/panda.svg" alt=""><h1>Traço</h1>
+  main.innerHTML = `<div class="lock"><img class="lock-mark" src="img/panda-oi.webp" alt=""><h1>Traço</h1>
     <p class="muted">Entre na sua conta para ver o seu estudo.</p><div class="card" id="acc"></div></div>`;
   accountBox($('#acc', main));
 }
 // Primeira vez nesta conta: o nome fica no progresso dela (na nuvem), nunca no código do app.
 function viewName(main) {
   document.body.classList.add('locked');
-  main.innerHTML = `<div class="lock"><img class="lock-mark" src="img/panda.svg" alt=""><h1>Oi!</h1>
+  main.innerHTML = `<div class="lock"><img class="lock-mark" src="img/panda-oi.webp" alt=""><h1>Oi!</h1>
     <p class="muted">Como você quer ser chamada?</p><form class="card" id="nmf"><div class="field"><label for="nmi">Seu nome</label><input id="nmi" maxlength="24" autocomplete="given-name" required></div><button class="btn lang" type="submit">Começar</button></form></div>`;
   $('#nmf', main).onsubmit = e => { e.preventDefault(); const n = cleanName($('#nmi', main).value); if (!n) return; update(s => { s.name = n; }); render(); };
 }
@@ -265,7 +265,7 @@ function viewToday(main) {
       <button class="dash-bell" id="bell" aria-label="Avisos de hoje">${BELL}${alerts ? `<i>${alerts}</i>` : ''}</button>
     </header>
     <button class="scene sc-${lightNow()}" id="start" data-day="${lang}">
-      <span class="sc-sky">${skyArt(lightNow())}<img src="img/${lightNow() === 'noite' ? 'panda-dormindo' : 'panda'}.svg" alt="" class="sc-panda"></span>
+      <span class="sc-sky">${skyArt(lightNow())}<img src="img/${lightNow() === 'noite' ? 'panda-dormindo' : 'panda-escrevendo'}.webp" alt="" class="sc-panda"></span>
       <span class="sc-info">
         <small class="sc-tag">${doneToday ? 'Treino feito · quer de novo?' : 'Treino de hoje'}</small>
         <b class="sc-lang one-line">${lang === 'zh' ? 'Mandarim' : 'Inglês'}</b>
@@ -3296,7 +3296,7 @@ function stepRecall(body, step) {
   const end = () => {
     const wrong = res.filter(r => !r.ok).map(r => r.ch), right = res.length - wrong.length;
     update(s => { if (step.when === 'night') s.nightDone = dayKey(); else { s.sundayDone = dayKey(); s.weekRetry = { day: dayKey(), chars: wrong }; } });
-    body.innerHTML = `<div class="card-face"><img class="done-art" src="img/panda.svg" alt=""><h2>${right} de ${res.length} de memória</h2>
+    body.innerHTML = `<div class="card-face"><img class="done-art" src="img/panda-oi.webp" alt=""><h2>${right} de ${res.length} de memória</h2>
       ${wrong.length ? `<p class="muted">${step.when === 'night' ? 'Estes voltam amanhã com mais ajuda:' : 'Estes voltam na revisão do próximo domingo:'}</p><div class="big-hz" style="font-size:44px">${wrong.map(esc).join(' ')}</div>` : '<p class="script">Todos certinhos ✦</p>'}
       ${step.when === 'night' ? '<p class="muted small" style="margin-top:8px">Dormir logo depois ajuda o cérebro a guardar.</p>' : ''}</div>
       <div class="s-actions"><button class="btn lang" id="nx">Terminar</button></div>`;
@@ -4344,7 +4344,7 @@ function stepDone(body) {
   const m = Math.max(1, Math.round(secs / 60));
   const st = streak();
   body.innerHTML = `<div class="card-face">
-      <img class="done-art" src="img/panda.svg" alt=""><div class="done-grid"><div class="tzg">${tzgSvg()}<div class="writer" id="dw"></div></div></div>
+      <img class="done-art" src="img/panda-oi.webp" alt=""><div class="done-grid"><div class="tzg">${tzgSvg()}<div class="writer" id="dw"></div></div></div>
       <h2>Treino feito!</h2><p class="script">Você está indo muito bem ✦</p>
       <p class="muted">${m} ${m === 1 ? 'minuto' : 'minutos'} hoje${S.mode === "daily" ? `, ${st} ${st === 1 ? 'dia seguido' : 'dias seguidos'}` : ''}</p>
     </div>
@@ -4380,7 +4380,7 @@ function linkDone(link) {
 // Link do e-mail de outra conta: pergunta antes de entrar, e nada desta conta passa para a outra.
 function askOtherAccount(link) {
   const main = $('#main'); document.body.classList.add('locked');
-  main.innerHTML = `<div class="lock"><img class="lock-mark" src="img/panda.svg" alt=""><h1>Outra conta?</h1>
+  main.innerHTML = `<div class="lock"><img class="lock-mark" src="img/panda-oi.webp" alt=""><h1>Outra conta?</h1>
     <div class="card" style="text-align:left"><p style="margin-bottom:8px">Este link é da conta <b style="overflow-wrap:anywhere">${esc(link.email || 'de outra pessoa')}</b>, que não é a conta deste aparelho.</p>
     <p class="muted small" style="margin-bottom:16px">Se entrar com ela, primeiro guardo na nuvem tudo da conta atual e apago deste aparelho. A conta nova começa sem ver nada da outra.</p>
     <div style="display:grid;gap:8px"><button class="btn lang" id="lkyes">Entrar com essa conta</button><button class="btn ghost" id="lkno">Não, voltar</button></div>

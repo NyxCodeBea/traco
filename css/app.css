@@ -1203,3 +1203,10 @@ h1 { font-size: 24px; }
 .sc-panda { left: 0; right: 0; margin: 0 auto; max-width: 62%; object-fit: contain; transform: none; animation: sc-breathe2 6s ease-in-out infinite; }
 @keyframes sc-breathe2 { 0%, 100% { translate: 0 0; } 50% { translate: 0 -4px; } }
 @media (prefers-reduced-motion: reduce) { .sc-panda { animation: none; } }
+/* 4.13.5: palavras de montar frase do tamanho da palavra (não são blocos da home) */
+.build-line .tile, .build-bank .tile { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 8px 16px; border: 2px solid var(--ink); border-radius: 14px; background: #fff; box-shadow: 2px 2px 0 var(--ink); font-size: 16px; font-weight: 600; color: var(--ink); overflow: visible; }
+.build-line .tile::before, .build-line .tile::after, .build-bank .tile::before, .build-bank .tile::after { display: none; }
+.build-line .tile { background: var(--sky-s); }
+.build-bank .tile[disabled] { opacity: .35; box-shadow: none; }
+.build-line, .build-bank { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.build-line.zh .tile, .build-bank.zh .tile { font-family: var(--hanzi); font-size: 24px; }

@@ -1199,3 +1199,7 @@ h1 { font-size: 24px; }
 .lock-mark { width: 150px; height: auto; }
 .done-art { width: 120px; height: auto; }
 .sc-panda { height: 166px; bottom: 6px; } .sc-noite .sc-panda { height: 146px; bottom: 12px; }
+/* 4.13.4: panda sempre centralizada na cena (sem depender de transform) */
+.sc-panda { left: 0; right: 0; margin: 0 auto; max-width: 62%; object-fit: contain; transform: none; animation: sc-breathe2 6s ease-in-out infinite; }
+@keyframes sc-breathe2 { 0%, 100% { translate: 0 0; } 50% { translate: 0 -4px; } }
+@media (prefers-reduced-motion: reduce) { .sc-panda { animation: none; } }

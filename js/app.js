@@ -29,7 +29,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '4.19.0';
+const APP_VERSION = '4.19.1';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -220,7 +220,7 @@ function viewToday(main) {
   const sinfo = streakInfo(s), st = sinfo.streak;
   if (sinfo.best > (s.bestStreak || 0)) update(x => { x.bestStreak = sinfo.best; });
   const vac = activeVacation(s), why = whyQuote(s, lang);
-  const doneToday = !!s.days[dayKey()];
+  const doneToday = !!s.days[dayKey()], actDone = actDoneToday();
   const hour = today.getHours();
   const hi = (hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite') + ', ' + myName() + '!';
   const sub = doneToday ? 'Treino de hoje feito ✦' : st > 1 ? `${st} dias seguidos, continue ✦` : 'Você está indo muito bem ✦';
@@ -292,7 +292,7 @@ function viewToday(main) {
       ${[['revisar', 'lav', ICON.cards, 'Flashcards', 'Revisar os cartões do dia'], ['tons', 'rose', ICON.wave, 'Tons', 'Treinar os 4 tons'], ['escrever', 'mint', ICON.brush, 'Escrever', 'Caracteres e caderno'],
         ['conversa', 'butter', ICON.chat, 'Conversa', 'Falar com o Gemini'], ['mono', 'peach', ICON.mic, 'Monólogo', 'Falar sobre um tema'], ['curinga', 'lav', ICON.sparkle, 'Curingas', 'Frases que salvam a conversa'],
         ['maos', 'mint', TI.head, 'Mãos ocupadas', 'Ouvir e repetir sem tocar'], ['fala1', 'rose', ICON.mic, '1 minuto', 'Falando sozinha'], ['fora', 'butter', RI.plus, 'Estudo de fora', 'Registrar aula, vídeo ou livro']]
-        .map(([g, c, ic, t, sub]) => `<button class="thing" data-go="${g}"><span class="th-ic t-${c}">${ic}</span><span class="grow"><b class="one-line">${t}</b><small class="one-line">${sub}</small></span><span class="th-play">${ICON.play}</span></button>`).join('')}
+        .map(([g, c, ic, t, sub]) => `<button class="thing${actDone.includes(g) ? ' done' : ''}" data-go="${g}"><span class="th-ic t-${c}">${ic}</span><span class="grow"><b class="one-line">${t}</b><small class="one-line">${actDone.includes(g) ? 'Feito hoje' : sub}</small></span><span class="th-play">${actDone.includes(g) ? ICON.check : ICON.play}</span></button>`).join('')}
     </div>
     <p class="script dash-cheer">${cheer}</p>`;
   // sininho: abre a lista do que precisa de atenção; tocar num item leva direto até ele
@@ -446,6 +446,7 @@ function sheetOutside(done) {
   $('#ro-save', el).onclick = () => {
     const min = +$('#ro-min', el).textContent, day = picked(el, '.ro-day').v === '1' ? rKeyAdd(dayKey(), -1) : dayKey();
     logOutside({ lang: picked(el, '.ro-lang').v, skill: picked(el, '.ro-sk').v, min, what: $('#ro-what', el).value.trim(), day });
+    if (day === dayKey()) update(s => { const t = dayKey(), d = s.actDone && s.actDone.day === t ? s.actDone : { day: t, list: [] }; if (!d.list.includes('fora')) d.list = [...d.list, 'fora']; s.actDone = d; });
     close(); toast(`${min} min salvos. Contam na sua sequência.`); done && done();
   };
 }
@@ -1754,9 +1755,12 @@ function stepVoice(body, step) {
   const harvest = () => {
     if (said.filter(x => x[0] === 'me').length <= harvested) return;
     const part = said.slice(); harvested = said.filter(x => x[0] === 'me').length;
+    const hit = degrauLocalHit(lang, part.filter(x => x[0] === 'me').map(x => x[1]));
+    if (hit) degrauSave(lang, true, hit);
     const rev = document.getElementById('vrev'); if (rev) rev.innerHTML = '<p class="muted" style="text-align:center">Conferindo a sua pronúncia...</p>';
     hardFromConversation(lang, part).then(list => {
-      const rev = document.getElementById('vrev'); if (!rev) { if (list && list.length) toast(`Guardei ${list.length} palavras da conversa para treinar`, 4000); return; }
+      if (list && hit && !list.degrau.used) list.degrau = { used: true, example: hit };
+      const rev = document.getElementById('vrev'); if (!rev) { if (list && list.length) toast(`Guardei ${list.length} palavras da conversa para treinar`, 4000); if (!S) render(); return; }
       if (!list) { rev.innerHTML = ''; return; }
       const dgHtml = degrauResult(lang, list.degrau);
       if (!list.length) { rev.innerHTML = dgHtml + '<div class="fb good"><b>Nenhuma palavra com problema nesta conversa!</b></div>'; return; }
@@ -2020,13 +2024,21 @@ function showStep() {
   body.scrollTop = 0;
 }
 
+// o que ela já fez hoje, para o check nas atividades da tela Hoje
+const ACT_OF = { review: 'revisar', tones: 'tons', ear: 'tons', toneSpeak: 'tons', write: 'escrever', caderno: 'escrever', folha: 'escrever', chat: 'conversa', chattext: 'conversa', mono: 'mono', fillers: 'curinga', handsfree: 'maos', speakmin: 'fala1' };
+function markActDone(mode) {
+  const a = ACT_OF[mode]; if (!a) return;
+  update(s => { const t = dayKey(), d = s.actDone && s.actDone.day === t ? s.actDone : { day: t, list: [] }; if (!d.list.includes(a)) d.list = [...d.list, a]; s.actDone = d; });
+}
+const actDoneToday = () => { const d = load().actDone; return d && d.day === dayKey() ? d.list : []; };
 function endSession(completed) {
   if (S.cleanup) { try { S.cleanup(); } catch {} S.cleanup = null; }
   const secs = elapsed();
   clearInterval(S.timer);
   if (S.rec) S.rec.release();
   stopSpeaking();
-  if (!completed && (secs >= 60 || S.saved)) saveTime(true);
+  if (!completed && (secs >= 30 || S.saved)) saveTime(true);
+  if (completed || secs >= 30) markActDone(S.mode);
   S = null;
   $('#session')?.remove();
   render();
@@ -3655,10 +3667,24 @@ function degrauRule(lang) {
   const { x } = degrauNow(lang);
   return `- STRUCTURE OF THE WEEK: naturally ${x[4]}. Model: "${x[2]}". Create 2 or 3 chances during the conversation. If she uses it, praise it in one short sentence. Never turn it into a grammar lesson.\n`;
 }
+// confere na própria fala dela (texto do reconhecimento de voz), sem depender da IA
+const DEG_RX = {
+  en: { because: [/\bthink\b/i, /\bbecause\b|\bcause\b/i], perfect: [/\b(i've|i have)\s+(never\s+|ever\s+|already\s+)?[a-z]+(ed|en|wn|ne|ght|ung|ade|een)\b/i], compare: [/\b[a-z]+er than\b|\b(more|less|better|worse) [a-z ]*than\b|\bthe (best|worst|most)\b/i],
+    plans: [/\b(going to|gonna|planning to)\b/i], if1: [/\bif\b[^.?!]*\b(will|'ll)\b|\b(will|'ll)\b[^.?!]*\bif\b/i], was: [/\b(was|were) [a-z]+ing\b[^.?!]*\bwhen\b|\bwhen\b[^.?!]*\b(was|were) [a-z]+ing\b/i], usedto: [/\bused to\b/i],
+    if2: [/\bif\b[^.?!]*\b(would|'d)\b|\b(would|'d)\b[^.?!]*\bif\b/i], been: [/\b(i've|i have) been [a-z]+ing\b/i], passive: [/\b(is|are|was|were) (made|built|done|written|sold|used|grown|produced|called|known)\b/i],
+    said: [/\b(said that|told me|said)\b/i], if3: [/\b(would have|would've)\b/i] },
+  zh: { xiang: [/我想/], ma: [/吗/], you: [/有/], xihuan: [/喜欢/], zai: [/我在/], tai: [/太.{0,6}了/], le: [/了/], keyi: [/可以.{0,10}吗/], hui: [/会/], yinwei: [/因为/] },
+};
+function degrauLocalHit(lang, lines) {
+  const id = degrauNow(lang).x[0], rx = (DEG_RX[lang] || {})[id]; if (!rx) return '';
+  const all = lines.join(' ');
+  if (!rx.every(r => r.test(all))) return '';
+  return (lines.find(l => rx.some(r => r.test(l))) || '').slice(0, 160);
+}
 function degrauCard(lang) {
   const n = degrauNow(lang), [, name, model, why] = n.x, total = DEGRAUS[lang].length;
-  return `<div class="card degrau"><div class="deg-top"><span class="ic t-lav">${DEG_IC}</span><span class="grow" style="min-width:0"><span class="muted small one-line">Degrau da semana</span><b class="one-line">${esc(name)}</b><span class="muted small">${n.i + 1} de ${total}</span>${n.used ? '<span class="small deg-used">Você já usou nesta semana</span>' : ''}</span>${n.used ? `<span class="deg-ok">${ICON.check}</span>` : ''}</div>
-    <p class="deg-model"${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(model)}</p><p class="muted small">${esc(why)} O Gemini vai abrir espaço para você usar. Quando usar, o próximo degrau chega na semana que vem.</p></div>`;
+  return `<div class="card degrau"><div class="deg-top"><span class="ic t-lav">${DEG_IC}</span><span class="grow" style="min-width:0"><span class="muted small one-line">Degrau da semana</span><b class="one-line">${esc(name)}</b><span class="muted small">${n.i + 1} de ${total}</span>${n.used ? '<span class="small deg-used">Você usou nesta semana!</span>' : ''}</span>${n.used ? `<span class="deg-ok">${ICON.check}</span>` : ''}</div>
+    <p class="deg-model"${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(model)}</p><p class="muted small">${n.used ? `Pronto para esta semana${(load().degrau || {})[lang]?.example ? `: “${esc(load().degrau[lang].example)}”` : ''}. O próximo degrau chega na segunda-feira, para dar tempo de a estrutura firmar.` : `${esc(why)} O Gemini vai abrir espaço para você usar. Quando usar, aparece um check aqui e o próximo degrau chega na segunda-feira.`}</p></div>`;
 }
 const DEG_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h5v-5h5V9h5V4"/><path d="M4 19V15"/></svg>';
 

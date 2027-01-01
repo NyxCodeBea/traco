@@ -1325,3 +1325,8 @@ h1 { font-size: 24px; }
 .say-op { margin-top: 16px; padding: 16px; border-radius: 16px; border: 1.5px solid var(--line); background: var(--sheet, #fff); }
 .say-t { font-size: 20px; font-weight: 800; line-height: 1.35; overflow-wrap: anywhere; margin: 0 0 4px; }
 .fx-ex { margin-top: 4px; }
+/* 4.19.1: check nas atividades feitas hoje */
+.thing.done .th-play { background: var(--green, #3a9a6a); color: #fff; }
+.thing.done small { color: var(--green, #3a9a6a); font-weight: 700; }
+.thing.done .th-play svg { margin-left: 0; width: 16px; height: 16px; }
+.things { grid-template-columns: minmax(0, 1fr); } .thing { box-sizing: border-box; min-width: 0; max-width: 100%; }

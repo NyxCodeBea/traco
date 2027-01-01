@@ -191,6 +191,13 @@ export function merge(a, b) {
   { const m = new Map(); [...(b.vacations || []), ...(a.vacations || [])].forEach(v => m.set(v.at, v)); o.vacations = [...m.values()].sort((x, y) => x.from.localeCompare(y.from)); }
   for (const k of ['why', 'plan']) { const x = a[k] || {}, y = b[k] || {}; o[k] = { ...y }; for (const l in x) o[k][l] = !y[l] || String(x[l].at || '') >= String(y[l].at || '') ? x[l] : y[l]; }
   o.monthGoal = { ...(b.monthGoal || {}), ...(a.monthGoal || {}) };
+  // estante (4.18): junta os livros dos dois aparelhos; em cada livro fica a versão mais recente
+  { const m = new Map(); [...(b.books || []), ...(a.books || [])].forEach(x => { const y = m.get(x.id); if (!y || String(x.at || '') >= String(y.at || '')) m.set(x.id, x); }); o.books = [...m.values()]; }
+  o.diaryTheme = { ...(b.diaryTheme || {}), ...(a.diaryTheme || {}) };
+  // degrau da semana (4.17): fica o mais adiantado; na mesma semana e degrau, "usou" vence
+  { const x = a.degrau || {}, y = b.degrau || {}; o.degrau = {};
+    for (const l of new Set([...Object.keys(x), ...Object.keys(y)])) { const p = x[l], q = y[l]; if (!p || !q) { o.degrau[l] = p || q; continue; }
+      o.degrau[l] = (p.i || 0) !== (q.i || 0) ? ((p.i || 0) > (q.i || 0) ? p : q) : (p.week || '') !== (q.week || '') ? ((p.week || '') > (q.week || '') ? p : q) : (p.used ? p : q); } }
   o.bestStreak = maxNum(a.bestStreak, b.bestStreak);
   o.newLog = { ...b.newLog };
   for (const k in a.newLog) o.newLog[k] = mergeObjMax(a.newLog[k], o.newLog[k]);

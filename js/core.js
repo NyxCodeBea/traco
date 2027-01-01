@@ -153,8 +153,8 @@ export function newToday(lang) { const l = load().newLog[dayKey()]; return l ? l
 // habilidade de cada parte do treino (para o plano da semana)
 export const SKILLS = ['escuta', 'fala', 'leitura', 'escrita', 'vocab', 'gramatica'];
 export const SKILL_NAME = { escuta: 'Escuta', fala: 'Fala', leitura: 'Leitura', escrita: 'Escrita', vocab: 'Vocabulário', gramatica: 'Gramática' };
-const KIND_SKILL = { listen: 'escuta', ear: 'escuta', themeListen: 'escuta', tones: 'escuta', phrases: 'escuta',
-  speak: 'fala', chat: 'fala', mono: 'fala', speakmin: 'fala', shadow: 'fala', toneSpeak: 'fala', sons: 'fala', handsfree: 'fala',
+const KIND_SKILL = { listen: 'escuta', redu: 'escuta', ear: 'escuta', themeListen: 'escuta', tones: 'escuta', phrases: 'escuta',
+  speak: 'fala', blocos: 'fala', chat: 'fala', mono: 'fala', speakmin: 'fala', shadow: 'fala', toneSpeak: 'fala', sons: 'fala', handsfree: 'fala',
   read: 'leitura', themeMark: 'leitura',
   write: 'escrita', caderno: 'escrita', folha: 'escrita', diary: 'escrita', chattext: 'escrita',
   drill: 'gramatica', mverbo: 'gramatica', build: 'gramatica', mistakes: 'gramatica' };

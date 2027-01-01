@@ -13,6 +13,7 @@ import { VERBS } from './verbos.js';
 import { explainStrokes, STROKE_RULES, WHY_ORDER } from './strokes.js';
 import { THEMES, THEME_DAYS, EXTRA_ROLES } from './themes.js';
 import { VOCAB, IPA, A1_THEMES, A1_THEME } from './vocab.js';
+import { BLOCOS_EN, BLOCOS_ZH, BLOCOS_PER_DAY, REDUCOES, DEGRAUS, NARRAR, TROCA_EN, VERBOS_TROCA_EN, TROCA_ZH, VERBOS_TROCA_ZH, TEMAS_ESCRITA, LIVROS_SUGESTAO } from './blocos.js';
 import { myName, personalize, cleanName } from './name.js';
 import { PIECES, CHAR_STORY, pieceInfo, PIECE_HOW, SOUND_HINT } from './pieces.js';
 import { pitchTrack, contour, guessTone, contourSvg, livePitch, liveSvg, audioCtx, toneScore, TONE_PASS } from './pitch.js';
@@ -28,7 +29,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '4.15.0';
+const APP_VERSION = '4.18.0';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -398,17 +399,50 @@ function wireSteppers(el) {
 function chipsPick(el, sel) { $$(sel, el).forEach(c => c.onclick = () => $$(sel, el).forEach(x => x.setAttribute('aria-pressed', x === c))); }
 const picked = (el, sel) => ($(sel + '[aria-pressed="true"]', el) || {}).dataset || {};
 
+// 4.16: atalhos para estudar fora do app (só links; abrem fora e depois você registra o tempo)
+const EXT_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 5h5v5M19 5l-8 8M17 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 4 18.5v-10A1.5 1.5 0 0 1 5.5 7H10"/></svg>';
+const RADIO_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="9" width="17" height="11" rx="2.5"/><path d="M7 9l10-4.5"/><circle cx="15.5" cy="14.5" r="2.5"/><path d="M7 13h3M7 16.5h3"/></svg>';
+const NEWS_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5h11v14H6.5A1.5 1.5 0 0 1 5 17.5z"/><path d="M16 9h3v8.5a1.5 1.5 0 0 1-3 0M8 9h5M8 12.5h5M8 16h3"/></svg>';
+const MUSIC_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>';
+const VIDEO_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="6" width="17" height="12" rx="3"/><path d="M10.5 9.5v5l4-2.5z"/></svg>';
+const EXT_SITES = {
+  en: [
+    { name: 'Radio Garden', sub: 'Rádio ao vivo de Londres ou Nova York', url: 'https://radio.garden', sk: 'escuta', ic: RADIO_IC, c: 't-peach' },
+    { name: 'News in Levels', sub: 'Notícias em inglês no seu nível', url: 'https://www.newsinlevels.com', sk: 'leitura', ic: NEWS_IC, c: 't-lav' },
+    { name: 'LyricsTraining', sub: 'Música com lacunas para completar', url: 'https://lyricstraining.com', sk: 'escuta', ic: MUSIC_IC, c: 't-rose' },
+    { name: 'YouGlish', sub: 'Uma palavra dita em vídeos reais', url: 'https://youglish.com', sk: 'escuta', ic: VIDEO_IC, c: 't-mint' },
+  ],
+  zh: [
+    { name: 'Radio Garden', sub: 'Rádio ao vivo de Pequim ou Xangai', url: 'https://radio.garden', sk: 'escuta', ic: RADIO_IC, c: 't-peach' },
+    { name: 'YouGlish', sub: 'Uma palavra dita em vídeos reais', url: 'https://youglish.com/chinese', sk: 'escuta', ic: VIDEO_IC, c: 't-mint' },
+  ],
+};
+const youglishUrl = (word, lang) => `https://youglish.com/pronounce/${encodeURIComponent(word)}/${lang === 'zh' ? 'chinese' : 'english'}`;
+function openExt(url) { const w = window.open(url, '_blank', 'noopener,noreferrer'); if (w) w.opener = null; }
+function extRows(lang) {
+  return EXT_SITES[lang].map((x, i) => `<button class="row ext-row" data-ext="${i}"><span class="ic ${x.c}">${x.ic}</span><span class="grow"><span class="title one-line">${esc(x.name)}</span><div class="sub">${esc(x.sub)}</div></span><span class="ext-go">${EXT_IC}</span></button>`).join('');
+}
+
 function sheetOutside(done) {
   const lang = langOfDay();
   const { el, close } = rotSheet('Registrar estudo de fora', `
     <p class="muted small rot-p">Aula, vídeo, livro, série, conversa com alguém: conta no seu dia, nas horas e na sequência.</p>
     <b class="rot-l">Idioma</b><div class="rot-chips">${['zh', 'en'].map(l => `<button class="chip ro-lang" data-v="${l}" aria-pressed="${l === lang}">${LANG_CAP[l]}</button>`).join('')}</div>
+    <b class="rot-l">Ideias para estudar fora</b><p class="muted small ext-note">Abre fora do app. Quando voltar, é só salvar o tempo aqui embaixo.</p><div class="list ext-list" id="ro-ext">${extRows(lang)}</div>
     <b class="rot-l">O que você treinou</b><div class="rot-chips">${SKILLS.map((k, i) => `<button class="chip ro-sk" data-v="${k}" aria-pressed="${i === 0}">${SKILL_NAME[k]}</button>`).join('')}</div>
     <b class="rot-l">Quando</b><div class="rot-chips"><button class="chip ro-day" data-v="0" aria-pressed="true">Hoje</button><button class="chip ro-day" data-v="1" aria-pressed="false">Ontem</button></div>
     <b class="rot-l">Quanto tempo</b>${stepper('ro-min', 20, 5, 240, 5, 'min')}
     <b class="rot-l">O que foi (se quiser)</b><textarea id="ro-what" class="rot-ta" rows="2" placeholder="Ex.: aula do curso, episódio de série, conversa no trabalho"></textarea>
     <button class="btn lang rot-save" id="ro-save">Salvar estudo</button>`);
   ['.ro-lang', '.ro-sk', '.ro-day'].forEach(s => chipsPick(el, s)); wireSteppers(el);
+  const wireExt = () => $$('[data-ext]', el).forEach(b => b.onclick = () => {
+    const x = EXT_SITES[picked(el, '.ro-lang').v || lang][+b.dataset.ext];
+    $$('.ro-sk', el).forEach(c => c.setAttribute('aria-pressed', c.dataset.v === x.sk));
+    const w = $('#ro-what', el); if (!w.value.trim()) w.value = x.name;
+    openExt(x.url);
+  });
+  wireExt();
+  $$('.ro-lang', el).forEach(c => c.addEventListener('click', () => { $('#ro-ext', el).innerHTML = extRows(c.dataset.v); wireExt(); }));
   $('#ro-save', el).onclick = () => {
     const min = +$('#ro-min', el).textContent, day = picked(el, '.ro-day').v === '1' ? rKeyAdd(dayKey(), -1) : dayKey();
     logOutside({ lang: picked(el, '.ro-lang').v, skill: picked(el, '.ro-sk').v, min, what: $('#ro-what', el).value.trim(), day });
@@ -632,6 +666,7 @@ function enShadowTab(sub) {
   sub.innerHTML = `
     <button class="btn lang" id="go">Fazer 3 frases agora</button>
     <div class="two-btn"><button class="btn soft" id="fill">Frases curinga</button><button class="btn soft" id="mono">Monólogo de 1 min</button></div>
+    ${extraRows('en')}
     <h2 class="section-title">Todas as frases</h2>
     <div class="list">${pool.map((p, i) => `<button class="row" data-i="${i}"><span class="grow"><span class="title">${esc(p[0])}</span><div class="sub">${esc(p[1] || '')}</div></span>${seen[p[0]] ? `<span style="color:var(--lang)">${ICON.check}</span>` : `<span class="chev">${ICON.chev}</span>`}</button>`).join('')}</div>
     <h2 class="section-title">Adicionar frase de uma série</h2>
@@ -641,6 +676,7 @@ function enShadowTab(sub) {
       <button class="btn small-btn soft" type="submit" style="width:100%">Adicionar frase</button>
     </form>`;
   $('#go', sub).onclick = () => startSession('shadow');
+  wireExtraRows(sub, 'en');
   $('#fill', sub).onclick = () => startSession('fillers', { lang: 'en' });
   $('#mono', sub).onclick = () => startSession('mono', { lang: 'en' });
   $$('[data-i]', sub).forEach(b => b.onclick = () => startSession('shadow-one', { phrase: pool[+b.dataset.i] }));
@@ -652,12 +688,29 @@ function enShadowTab(sub) {
   };
 }
 
+// 4.17: entradas de blocos prontos e inglês rápido
+const BLOCO_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="6" width="7.5" height="12" rx="2"/><rect x="13" y="6" width="7.5" height="12" rx="2"/><path d="M11 12h2"/></svg>';
+const FAST_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h3l2-5 3 10 3-8 2 3h5"/></svg>';
+function extraRows(lang) {
+  const b = blocoStats(lang);
+  const tr = trocaBlocos(lang), rt = `<button class="row" id="xtroca"${tr.length ? '' : ' disabled'}><span class="ic t-mint">${SWAP_IC}</span><span class="grow"><span class="title one-line">Troque o verbo</span><div class="sub x-sub">${tr.length ? 'Um bloco, vários verbos: monte frases novas falando' : `Abre quando você aprender ${lang === 'zh' ? '我想… ou 我喜欢…' : 'um bloco como “I\'d rather”'}`}</div></span><span style="color:var(--lang)">›</span></button>`;
+  const rb = `<button class="row" id="xblocos"><span class="ic t-butter">${BLOCO_IC}</span><span class="grow"><span class="title one-line">Blocos prontos</span><div class="sub x-sub">${b.learned} de ${b.total} aprendidos · pedaços de frase para falar sem traduzir</div></span><span style="color:var(--lang)">›</span></button>`;
+  if (lang === 'zh') return `<div class="list" style="margin-top:16px">${rb}${rt}</div>`;
+  const r = load().reduStats;
+  return `<div class="list" style="margin-top:16px">${rb}${rt}<button class="row" id="xredu"><span class="ic t-peach">${FAST_IC}</span><span class="grow"><span class="title one-line">Inglês rápido</span><div class="sub x-sub">gonna, wanna, gotta: treino de ouvido${r && r.n ? ` · ${Math.round(r.ok / r.n * 100)}% de acertos` : ''}</div></span><span style="color:var(--lang)">›</span></button></div>`;
+}
+function wireExtraRows(sub, lang) {
+  $('#xblocos', sub).onclick = () => startSession('blocos', { lang });
+  const xt = $('#xtroca', sub); if (xt && !xt.disabled) xt.onclick = () => startSession('trocar', { lang });
+  const r = $('#xredu', sub); if (r) r.onclick = () => startSession('redu');
+}
 function diaryPrompt(lines) {
   return `Corrija meu inglês e explique cada correção em português, de forma curta:\n\n${lines.map((l, i) => `${i + 1}. ${l}`).join('\n')}`;
 }
 function enDiaryTab(sub) {
   const s = load();
   const today = s.diary[dayKey()] || ['', '', ''];
+  const dTheme = TEMAS_ESCRITA.find(t => t[0] === ((s.diaryTheme || {})[dayKey()])) || TEMAS_ESCRITA[0];
   const past = Object.entries(s.diary).filter(([k]) => k !== dayKey()).sort((a, b) => b[0].localeCompare(a[0]));
   sub.innerHTML = `
     <h2 class="section-title" style="margin-top:0">Escrever passo a passo</h2>
@@ -667,8 +720,11 @@ function enDiaryTab(sub) {
     </div>
     <h2 class="section-title">3. Diário livre</h2>
     <form id="df" class="list" style="padding:16px">
-      <p class="muted small" style="margin-bottom:16px">Quando os passos 1 e 2 ficarem fáceis: três frases curtas sobre o seu dia. Errar faz parte.</p>
-      ${[0, 1, 2].map(i => `<div class="field"><label for="d${i}">Frase ${i + 1}</label><textarea id="d${i}" rows="2" autocapitalize="sentences">${esc(today[i] || '')}</textarea></div>`).join('')}
+      <p class="muted small" style="margin-bottom:16px">Quando os passos 1 e 2 ficarem fáceis: três frases curtas. Errar faz parte.</p>
+      <b class="rot-l" style="margin-top:0">Tema (se quiser)</b>
+      <div class="rot-chips" id="dthemes">${TEMAS_ESCRITA.map(t => `<button type="button" class="chip" data-dt="${t[0]}" aria-pressed="${t[0] === dTheme[0]}">${esc(t[1])}</button>`).join('')}</div>
+      <p class="small dt-ask" id="dtask">${esc(dTheme[2])}</p>
+      ${[0, 1, 2].map(i => `<div class="field"><label for="d${i}">Frase ${i + 1}</label><textarea id="d${i}" rows="2" autocapitalize="sentences" placeholder="${esc(dTheme[3][i])}">${esc(today[i] || '')}</textarea></div>`).join('')}
       <div style="display:grid;gap:8px"><button class="btn lang" type="submit">Salvar diário</button>
       ${geminiKey() ? '<button class="btn soft" type="button" id="gfix">Corrigir com o Gemini</button>' : ''}
       <button class="btn ghost" type="button" id="copy">Copiar para corrigir no Claude</button>
@@ -678,6 +734,12 @@ function enDiaryTab(sub) {
     <h2 class="section-title">Dias anteriores</h2>
     <div class="list">${past.length ? past.map(([k, v]) => `<div class="diary-entry"><div class="when">${new Date(k + 'T12:00').toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })}</div>${v.filter(Boolean).map(l => `<p>${esc(l)}</p>`).join('')}</div>`).join('') : '<div class="empty">Os dias que você escrever aparecem aqui.</div>'}</div>`;
   const read = () => [0, 1, 2].map(i => $('#d' + i, sub).value.trim());
+  $$('[data-dt]', sub).forEach(c => c.onclick = () => {
+    const t = TEMAS_ESCRITA.find(x => x[0] === c.dataset.dt);
+    $$('[data-dt]', sub).forEach(x => x.setAttribute('aria-pressed', x === c));
+    $('#dtask', sub).textContent = t[2]; [0, 1, 2].forEach(i => { $('#d' + i, sub).placeholder = t[3][i]; });
+    update(st => { st.diaryTheme = { ...(st.diaryTheme || {}), [dayKey()]: t[0] }; });
+  });
   $('#wb1', sub).onclick = () => startSession('build', { lang: 'en', mode: 'tiles' });
   $('#wb2', sub).onclick = () => startSession('build', { lang: 'en', mode: 'type' });
   const wchat = $('#wchat', sub); if (wchat) wchat.onclick = () => startSession('chattext');
@@ -811,8 +873,10 @@ function enMapTab(sub) {
     </div>
     <div class="map-bar" role="img" aria-label="${c.sabe} aprendidas, ${c.treina} treinando, ${c.sabia} já sabia, ${c.falta} por vir"><i class="sabe" style="width:${100 * c.sabe / T}%"></i><i class="treina" style="width:${100 * c.treina / T}%"></i><i class="sabia" style="width:${100 * c.sabia / T}%"></i></div>
     <div class="map-fs en">${flt('sabe', 'aprendidas')}${flt('treina', 'treinando')}${flt('sabia', 'já sabia')}${flt('falta', 'por vir')}</div>
+    ${c.falta ? `<button class="map-quick" id="mapquick"><span class="ic t-sky">${QUICK_IC}</span><span class="grow"><b class="one-line">Teste rápido</b><small class="muted">Já sabe essas? 10 frases com lacuna. Acertou, a palavra vira “já sabia”.</small></span><span style="color:var(--lang)">›</span></button>` : ''}
     ${list.length ? groups : `<div class="list"><div class="empty"><b>Nada aqui ainda</b>${none[enMapFilter]}</div></div>`}`;
   $('#mapback', sub).onclick = () => { subTab.ingles = 'palavras'; render(); };
+  const mq = $('#mapquick', sub); if (mq) mq.onclick = () => startSession('mapquick');
   $$('[data-f]', sub).forEach(b => b.onclick = () => { enMapFilter = enMapFilter === b.dataset.f ? 'todas' : b.dataset.f; enMapTab(sub); });
   $$('[data-i]', sub).forEach(b => b.onclick = () => enMapSheet(ws[+b.dataset.i], () => enMapTab(sub)));
 }
@@ -829,8 +893,9 @@ function enMapSheet(x, refresh) {
     <div class="map-card en"><span class="map-big-en">${esc(word)}</span>${ipa ? `<span class="ipa">/${esc(ipa)}/</span>` : ''}<b>${esc(pt)}</b>
       ${ex ? `<span class="map-ex"><small>Numa situação:</small><span class="map-ex-en">${esc(ex)}</span><small>${esc(exPt)}</small></span>` : ''}</div>
     ${x.st === 'treina' ? mapDots(x.days) : ''}<p class="map-msg">${msg}</p>
-    <button class="btn soft" id="mplay" style="width:100%">Ouvir</button>${btns}`);
+    <div class="two-btn"><button class="btn soft" id="mplay">Ouvir</button><button class="btn ghost" id="myg">${VIDEO_IC}Em vídeos reais</button></div>${btns}`);
   $('#mplay', el).onclick = e => sayBtn(e.currentTarget, word, 'en');
+  $('#myg', el).onclick = () => openExt(youglishUrl(word, 'en'));
   const d = $('#mdo', el); if (d) d.onclick = () => { close(); startSession('vocab', { lang: 'en', level: 'A1', target: 1, items: [{ word, pt, example: ex, example_pt: exPt, ipa }] }); };
   const k = $('#mknown', el); if (k) k.onclick = () => { setEnKnown(word, true); close(); toast('Marcada como "já sabia". Dá para desfazer tocando nela.'); refresh(); };
   const u = $('#mundo', el); if (u) u.onclick = () => { setEnKnown(word, false); close(); toast('Voltou para "por vir".'); refresh(); };
@@ -946,8 +1011,9 @@ function mapSheet(x) {
   const { el, close } = rotSheet(x.st === 'sabe' ? 'Você já sabe' : x.st === 'treina' ? 'Treinando' : x.next ? 'Próxima palavra' : 'Ainda vem por aí', `
     <div class="map-card"><span class="map-big">${esc(hz)}</span><b class="py">${esc(py)}</b><span>${esc(pt)}</span>${ex ? `<span class="map-ex"><small>Numa situação:</small><span class="map-ex-hz">${esc(ex[0])}</span><small>${esc(ex[2])}</small></span>` : ''}</div>
     ${x.st === 'treina' ? mapDots(x.days) : ''}<p class="map-msg">${msg}</p>
-    <div class="${go ? 'two-btn' : ''}"><button class="btn soft" id="mplay">Ouvir</button>${go}</div>`);
+    <div class="two-btn"><button class="btn soft" id="mplay">Ouvir</button><button class="btn ghost" id="myg">${VIDEO_IC}Em vídeos reais</button></div>${go ? `<div style="margin-top:8px">${go.replace('class="btn lang"', 'class="btn lang" style="width:100%"')}</div>` : ''}`);
   $('#mplay', el).onclick = e => sayBtn(e.currentTarget, hz, 'zh', 0.8);
+  $('#myg', el).onclick = () => openExt(youglishUrl(hz, 'zh'));
   const d = $('#mdo', el); if (d) d.onclick = () => { close(); x.st === 'falta' ? startSession('learn') : startSession('write', { word: x.w }); };
 }
 
@@ -955,10 +1021,12 @@ function zhPhrasesTab(sub) {
   sub.innerHTML = `
     <button class="btn lang" id="go">Ouvir e repetir 3 frases</button>
     <div class="two-btn"><button class="btn soft" id="fill">Frases curinga</button><button class="btn soft" id="mono">Monólogo de 1 min</button></div>
+    ${extraRows('zh')}
     ${(load().zhMine || []).length ? `<h2 class="section-title">Suas frases corrigidas</h2><div class="list">${load().zhMine.slice(0, 12).map((p, i) => `<button class="row" data-m="${i}"><span class="grow"><span class="title" style="font-family:var(--hanzi);font-size:20px;font-weight:500">${esc(p[0])}</span><div class="py">${esc(p[1])}</div><div class="sub">${esc(p[2])}</div></span><span class="pi" style="color:var(--lang);width:22px">${ICON.play}</span></button>`).join('')}</div>` : ''}
     <h2 class="section-title">Frases úteis</h2>
     <div class="list">${ZH_PHRASES.map((p, i) => `<button class="row" data-p="${i}"><span class="grow"><span class="title" style="font-family:var(--hanzi);font-size:20px;font-weight:500">${esc(p[0])}</span><div class="py">${esc(p[1])}</div><div class="sub">${esc(p[2])}</div></span><span class="pi" style="color:var(--lang);width:22px">${ICON.play}</span></button>`).join('')}</div>`;
   $('#go', sub).onclick = () => startSession('phrases');
+  wireExtraRows(sub, 'zh');
   $('#fill', sub).onclick = () => startSession('fillers', { lang: 'zh' });
   $('#mono', sub).onclick = () => startSession('mono', { lang: 'zh' });
   $$('[data-p]', sub).forEach(b => b.onclick = () => sayBtn(b, ZH_PHRASES[+b.dataset.p][0], 'zh', 0.85));
@@ -1119,6 +1187,7 @@ function trackHtml(s) {
   return `<div class="card trk-card">
     ${area(['Vocabulário de inglês', 'Aa'], 't-sky', its.filter(it => it.lang === 'en' && it.type === 'word'))}
     ${area(['Verbos e gramática', '⟳'], 't-lav', its.filter(it => it.type === 'verb'))}
+    ${its.some(it => it.type === 'bloco') ? area(['Blocos prontos', '“”'], 't-butter', its.filter(it => it.type === 'bloco')) : ''}
     ${area(['Caracteres: ouvir', '耳'], 't-rose', its.filter(it => it.link === 'ouvir'))}
     ${area(['Caracteres: falar', '口'], 't-peach', its.filter(it => it.link === 'som'))}
     ${area(['Escrita', '笔'], 't-mint', its.filter(it => it.link === 'escrever'), ` · ${alone} escreve de memória · ${sheets} ${sheets === 1 ? 'folha' : 'folhas'} do caderno`)}
@@ -1178,6 +1247,8 @@ function progressDash(s) {
       ${row(ICON.brush, 't-mint', 'Escrita', `${wl} de memória · ${wt - wl} em treino`, wt ? 100 * wl / wt : 0, wl, 'var(--sage-c)')}
       ${row('<b style="font-size:13px">Aa</b>', 't-lav', 'Inglês · rumo ao B2', `nível ${lv[li]} · ${el} palavras aprendidas`, 100 * (li + 1) / 4, lv[li], 'var(--lil-c)')}
       ${row(ICON.chat, 't-butter', 'Verbos e gramática', `${vl} aprendidos · ${vt - vl} em treino`, vt ? 100 * vl / vt : 0, vl, 'var(--sun-c)')}
+      ${(() => { const bi = Object.values(metodo.items()).filter(it => it.type === 'bloco'), bl = bi.filter(it => it.learned).length, bt = BLOCOS_EN.length + BLOCOS_ZH.length;
+        return row(BLOCO_IC, 't-butter', 'Blocos prontos', `${bl} aprendidos · ${bi.length - bl} em treino · ${bt} no total`, 100 * bl / bt, bl, 'var(--sun-c)'); })()}
       ${row(ICON.wave, 't-peach', 'Tons', `melhor nota na Área do tom`, s.toneBest || 0, (s.toneBest || 0) + '%', 'var(--peach-c)')}
     </section>
     <section class="card pg-card"><div class="pg-ch"><b>Memória</b><small>como você lembra hoje</small></div>${memBar('zh')}${memBar('en')}</section>
@@ -1413,6 +1484,7 @@ function readingTab(sub, lang) {
     ${laterIdx.length ? `<h2 class="section-title">Para depois</h2><p class="muted small" style="margin:-6px 0 10px">Ainda acima do seu nível. Ficam aqui para quando você chegar lá.</p><div class="list" style="opacity:.6">${laterIdx.map(i => row(list[i], i)).join('')}</div>` : ''}`;
   sub.insertAdjacentHTML('beforeend', listHtml);
   $$('[data-r]', sub).forEach(b => b.onclick = () => startSession('read', { lang, id: list[+b.dataset.r].id }));
+  shelfSection(sub, lang);
   const mk = $('#rmake', sub); if (!mk) return;
   $$('#rtop .chip', sub).forEach(c => c.onclick = () => $$('#rtop .chip', sub).forEach(x => x.setAttribute('aria-pressed', x === c)));
   mk.onclick = async () => {
@@ -1572,7 +1644,7 @@ function roleText(lang, sc) {
 // palavras da semana (para a conversa usar de propósito)
 function weekWords(lang) {
   const wk = metodo.weekKey(), its = Object.values(metodo.items()).filter(it => it.lang === lang && it.created >= wk);
-  if (lang === 'zh') return [...new Set(its.map(it => it.ref))].slice(0, 12);
+  if (lang === 'zh') return [...new Set(its.map(it => it.type === 'bloco' ? (blocoById('zh', it.ref) || {}).text : it.ref).filter(Boolean))].slice(0, 12);
   return [...new Set(its.map(it => it.type === 'verb' ? it.ref : (load().enWords.find(w => w.id === it.ref) || {}).word).filter(Boolean))].slice(0, 12);
 }
 // regras do método para qualquer conversa com a IA
@@ -1581,7 +1653,7 @@ function methodRules(lang) {
   return `\nMETHOD RULES (most important):
 - ${ww.length ? `Use these words from her week on purpose, naturally, and give her chances to use them too: ${ww.join(', ')}.` : 'Keep to very common everyday words.'}
 - Never answer for her. If she asks how to say something or gets stuck, first ask her to try; then give a small hint; then a bigger hint; only after that give the answer.
-${lang === 'en' ? '- Correct at most 2 mistakes in the whole conversation: only the ones that most hurt understanding. Let small slips go.' : '- Correct at most 2 things per conversation, the ones that matter most (usually tones). Let the rest go.'}`;
+${degrauRule(lang)}${lang === 'en' ? '- Correct at most 2 mistakes in the whole conversation: only the ones that most hurt understanding. Let small slips go.' : '- Correct at most 2 things per conversation, the ones that matter most (usually tones). Let the rest go.'}`;
 }
 function voiceSystem(lang, topic, sc) { return voiceSystemBase(lang, topic) + methodRules(lang) + roleText(lang, sc); }
 function voiceSystemBase(lang, topic) {
@@ -1607,7 +1679,7 @@ function convTab(sub, lang) {
     return;
   }
   const chosen = { t: TOPICS[lang][0] };
-  sub.innerHTML = `
+  sub.innerHTML = `${degrauCard(lang)}
     <p class="muted" style="margin-bottom:16px">${lang === 'en' ? 'Conversa falada, como uma ligação. Você fala, o Gemini responde falando e corrige o que precisar.' : 'Conversa falada, devagar e bem simples. O Gemini explica em português e corrige os seus tons.'}</p>
     <h2 style="margin-bottom:8px">Sobre o quê?</h2>
     <div class="topics">${TOPICS[lang].map((t, i) => `<button class="chip" data-topic="${i}" aria-pressed="${i === 0}">${esc(t)}</button>`).join('')}</div>
@@ -1623,6 +1695,13 @@ function convTab(sub, lang) {
 function convRoles(lang) { const { theme } = themeNow(); return [theme[lang].role, ...THEMES.filter(t => t.id !== theme.id).map(t => t[lang].role), ...EXTRA_ROLES[lang]]; }
 
 const VSTATE = { idle: 'Toque para começar', connecting: 'Conectando...', listening: 'Pode falar, estou ouvindo', speaking: 'Gemini falando...', thinking: 'Pensando...', recording: 'Gravando... toque para enviar', ended: 'Conversa encerrada' };
+function degrauResult(lang, dg) {
+  if (!dg) return '';
+  const { x } = degrauNow(lang);
+  return dg.used
+    ? `<div class="fb good"><b>Degrau da semana: você usou!</b>${dg.example ? `<p class="small"${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>“${esc(dg.example)}”</p>` : ''}<p class="small">Na semana que vem chega um degrau novo.</p></div>`
+    : `<div class="fb soft"><b>Degrau da semana: ainda não apareceu</b><p class="small">Tente usar “${esc(x[2])}” na próxima conversa.</p></div>`;
+}
 async function hardFromConversation(lang, lines) {
   if (!geminiKey() || !lines.some(l => l[0] === 'me')) return null;
   try {
@@ -1632,7 +1711,8 @@ async function hardFromConversation(lang, lines) {
       contents: [{ role: 'user', parts: [{ text: `This is a speaking practice in ${lang === 'zh' ? 'Mandarin Chinese' : 'British English'}. The STUDENT lines were written by speech recognition, so a badly pronounced word shows up as a wrong or strange word; the TUTOR may also correct her.
 List up to 6 single WORDS (not sentences${lang === 'zh' ? '; each item 1 to 3 Chinese characters' : '; each item one word or a two-word expression'}) the student struggled to PRONOUNCE or said wrongly, written correctly in ${lang === 'zh' ? 'simplified Chinese characters' : 'English'} (the form she should practise saying). For each, give one short correct sentence from (or based on) the conversation that uses it, and a very short explanation in Brazilian Portuguese of what went wrong (sound, tone, wrong word) and how to say it. Only include real problems seen in the transcript. If there were none, return an empty list.
 Also list up to 4 SENTENCES she said with a grammar or word-choice mistake: what she said, the natural correct version, and a very short explanation in Brazilian Portuguese.
-Return ONLY JSON: {"words": [{"word": "...", "sentence": "...", "why": "..."}], "phrases": [{"said": "...", "better": "...", "why": "..."}]}
+Also check the STRUCTURE OF THE WEEK: did the student use this at least once, even with small mistakes? Structure: "${degrauNow(lang).x[2]}" (${degrauNow(lang).x[1]}). If yes, copy her sentence in "example".
+Return ONLY JSON: {"words": [{"word": "...", "sentence": "...", "why": "..."}], "phrases": [{"said": "...", "better": "...", "why": "..."}], "degrau": {"used": false, "example": ""}}
 
 ${transcript}` }] }],
       generationConfig: { responseMimeType: 'application/json', temperature: 0.1 },
@@ -1643,7 +1723,10 @@ ${transcript}` }] }],
     const list = (parsed.words || []).map(x => typeof x === 'string' ? { word: x } : x).filter(x => x.word && String(x.word).length < 40).slice(0, 6);
     const ctxOf = Object.fromEntries(list.map(x => [String(x.word), x.sentence || '']));
     const added = addHard(list.map(x => String(x.word)), lang, 'conversa', w => ctxOf[w]);
-    return list.map(x => ({ word: String(x.word), sentence: x.sentence || '', why: x.why || '' }));
+    const dg = parsed.degrau && parsed.degrau.used ? { used: true, example: String(parsed.degrau.example || '').slice(0, 200) } : { used: false };
+    if (dg.used) degrauSave(lang, true, dg.example);
+    const out = list.map(x => ({ word: String(x.word), sentence: x.sentence || '', why: x.why || '' })); out.degrau = dg;
+    return out;
   } catch { return null; }
 }
 function stepVoice(body, step) {
@@ -1672,8 +1755,9 @@ function stepVoice(body, step) {
     hardFromConversation(lang, part).then(list => {
       const rev = document.getElementById('vrev'); if (!rev) { if (list && list.length) toast(`Guardei ${list.length} palavras da conversa para treinar`, 4000); return; }
       if (!list) { rev.innerHTML = ''; return; }
-      if (!list.length) { rev.innerHTML = '<div class="fb good"><b>Nenhuma palavra com problema nesta conversa!</b></div>'; return; }
-      rev.innerHTML = `<div class="fb bad"><b>Palavras para treinar</b><ul>${list.map(x => `<li><b${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(x.word)}</b>${x.why ? `: ${esc(x.why)}` : ''}</li>`).join('')}</ul><p class="fb-save">Já estão na sua lista de Palavras difíceis.</p><button class="btn lang small-btn" id="vtrain" style="width:100%;margin-top:8px">Treinar agora</button></div>`;
+      const dgHtml = degrauResult(lang, list.degrau);
+      if (!list.length) { rev.innerHTML = dgHtml + '<div class="fb good"><b>Nenhuma palavra com problema nesta conversa!</b></div>'; return; }
+      rev.innerHTML = dgHtml + `<div class="fb bad"><b>Palavras para treinar</b><ul>${list.map(x => `<li><b${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(x.word)}</b>${x.why ? `: ${esc(x.why)}` : ''}</li>`).join('')}</ul><p class="fb-save">Já estão na sua lista de Palavras difíceis.</p><button class="btn lang small-btn" id="vtrain" style="width:100%;margin-top:8px">Treinar agora</button></div>`;
       $('#vtrain').onclick = () => { const items = list.map(x => (load().hardWords || {})[lang + '|' + x.word.toLowerCase()]).filter(Boolean); S.steps.splice(S.i + 1, 0, { kind: 'hard', items }); next(); };
     });
   };
@@ -1802,7 +1886,7 @@ function stepChat(body, step) {
 let S = null;
 
 function startSession(mode, opts = {}) {
-  const lang = ['build', 'test', 'themeListen', 'quick', 'mistakes'].includes(mode) ? opts.lang : mode === 'vocab' ? 'en' : ['light', 'mono', 'drill', 'fillers'].includes(mode) ? (opts.lang || langOfDay())
+  const lang = ['build', 'test', 'themeListen', 'quick', 'mistakes', 'blocos', 'trocar'].includes(mode) ? opts.lang : ['redu', 'mapquick'].includes(mode) ? 'en' : mode === 'vocab' ? 'en' : ['light', 'mono', 'drill', 'fillers'].includes(mode) ? (opts.lang || langOfDay())
     : mode === 'daily' ? langOfDay()
     : mode === 'chat' ? opts.lang
     : mode === 'chattext' ? 'en'
@@ -1841,6 +1925,10 @@ function startSession(mode, opts = {}) {
   }
   if (mode === 'recall') steps.push({ kind: 'recall', chars: opts.chars, when: opts.when });
   if (mode === 'speakmin') steps.push({ kind: 'speakmin' });
+  if (mode === 'blocos') steps.push({ kind: 'blocos', lang: opts.lang });
+  if (mode === 'trocar') steps.push({ kind: 'trocar', lang: opts.lang, items: trocaItems(opts.lang, 5) });
+  if (mode === 'mapquick') steps.push({ kind: 'mapquick', words: enMapWords().filter(x => x.st === 'falta').slice(0, 10).map(x => x.v) });
+  if (mode === 'redu') steps.push({ kind: 'redu', items: shuffle(pickLeastSeen(REDUCOES, 'reduSeen', 6)) });
   if (mode === 'handsfree') steps.push({ kind: 'handsfree' });
   if (mode === 'daily') steps.push({ kind: 'checkpoint' });
   if (mode === 'shadow') steps.push({ kind: 'shadow', phrases: pickLeastSeen(shadowPool(), 'shadowSeen', 3) });
@@ -1925,7 +2013,7 @@ function showStep() {
   const step = S.steps[S.i];
   const body = $('#s-body');
   body.innerHTML = '';
-  ({ review: stepReview, tones: stepTones, learn: stepLearn, write: stepWrite, shadow: stepShadow, phrases: stepPhrases, diary: stepDiary, checkpoint: stepCheckpoint, done: stepDone, chat: stepVoice, chattext: stepChat, read: stepRead, hard: stepHard, listen: stepListen, mono: stepMono, drill: stepDrill, vocab: stepVocab, build: stepBuild, test: stepTest, themeListen: stepThemeListen, themeMark: stepThemeMark, quick: stepQuick, mistakes: stepMistakes, ear: stepEar, toneSpeak: stepToneSpeak, pieces: stepPieces, memory: stepMemory, recall: stepRecall, mlembrar: stepMLembrar, mnovo: stepMNovo, mverbo: stepMVerbo, mpar: stepMPar, mfechar: stepMFechar, speakmin: stepSpeakMin, handsfree: stepHandsFree, caderno: stepCaderno, marksIntro: stepMarksIntro, marks: stepMarks, sons: stepSons, folha: stepFolha })[step.kind](body, step);
+  ({ review: stepReview, tones: stepTones, learn: stepLearn, write: stepWrite, shadow: stepShadow, phrases: stepPhrases, diary: stepDiary, checkpoint: stepCheckpoint, done: stepDone, chat: stepVoice, chattext: stepChat, read: stepRead, hard: stepHard, listen: stepListen, mono: stepMono, drill: stepDrill, vocab: stepVocab, build: stepBuild, test: stepTest, themeListen: stepThemeListen, themeMark: stepThemeMark, quick: stepQuick, mistakes: stepMistakes, ear: stepEar, toneSpeak: stepToneSpeak, pieces: stepPieces, memory: stepMemory, recall: stepRecall, mlembrar: stepMLembrar, mnovo: stepMNovo, mverbo: stepMVerbo, mpar: stepMPar, mfechar: stepMFechar, speakmin: stepSpeakMin, blocos: stepBlocos, redu: stepRedu, trocar: stepTrocar, mapquick: stepMapQuick, handsfree: stepHandsFree, caderno: stepCaderno, marksIntro: stepMarksIntro, marks: stepMarks, sons: stepSons, folha: stepFolha })[step.kind](body, step);
   body.scrollTop = 0;
 }
 
@@ -3154,6 +3242,7 @@ function itemTask(it, kick, onDone, { practice = false, test = false } = {}) {
     if (lvl === 1) return mEx($('#s-body'), T({ ...base, kind: 'speak', kicker: kick, prompt: `<p class="m-mean">${esc(w.meaning)}</p><p class="ex">${blankOut(cx, w.word).replace('_____', `<b>${esc(w.word[0])}_____</b>`)}</p><p class="muted small">Fale a palavra que falta.</p>` }));
     return mEx($('#s-body'), T({ ...base, kind: 'speak', kicker: kick, prompt: `<p class="m-mean">${esc(w.meaning)}</p>${cxPt ? `<p class="muted">Situação: ${esc(cxPt)}</p>` : ''}<p class="muted small">Fale em inglês, sem olhar nada.</p>` }));
   }
+  if (it.type === 'bloco') return blocoTask(it, kick, onDone, practice, T);
   if (it.type === 'verb') {
     const v = VERBS.find(x => x[0] === it.ref); if (!v) { metodo.record(it.id, 'ok'); return onDone('ok'); }
     const f = v[2][(it.ctx || 0) % v[2].length], [tense, en, pt, part] = f;
@@ -3450,14 +3539,247 @@ function langPick(body, title, sub, onPick) {
     <div class="s-actions" style="display:grid;gap:8px"><button class="btn lang" data-pl="${def}">${LANG_NAME[def]}</button><button class="btn soft" data-pl="${def === 'zh' ? 'en' : 'zh'}">${LANG_NAME[def === 'zh' ? 'en' : 'zh']}</button></div>`;
   $$('[data-pl]', body).forEach(b => b.onclick = () => { const l = b.dataset.pl; document.getElementById('session').dataset.lang = l; S.lang = l; onPick(l); });
 }
+// ================================================================ 4.17: blocos prontos, inglês rápido, degrau da semana
+function blocoList(lang) {
+  return lang === 'zh'
+    ? BLOCOS_ZH.map(([id, text, py, pt, ex]) => ({ id, lang, key: `zh:bloco:${id}`, text, py, pt, ex: ex.map(([t, p, q]) => ({ text: t, py: p, pt: q })) }))
+    : BLOCOS_EN.map(([id, text, pt, ex]) => ({ id, lang, key: `en:bloco:${id}`, text, py: '', pt, ex: ex.map(([t, q]) => ({ text: t, py: '', pt: q })) }));
+}
+function blocoById(lang, id) { return blocoList(lang).find(b => b.id === id) || null; }
+function blocoStats(lang) {
+  const its = blocoList(lang).map(b => metodo.item(b.key));
+  return { total: its.length, seen: its.filter(Boolean).length, learned: its.filter(it => it && it.learned).length,
+    today: its.filter(it => it && it.created === dayKey()).length };
+}
+function blocoTask(it, kick, onDone, practice, T) {
+  const b = blocoById(it.lang, it.ref); if (!b) { metodo.record(it.id, 'ok'); return onDone('ok'); }
+  const zh = it.lang === 'zh', e = b.ex[(it.ctx || 0) % b.ex.length], lvl = it.lvl;
+  const others = blocoList(it.lang).filter(x => x.id !== b.id).map(x => x.ex[(it.ctx || 0) % x.ex.length].text);
+  const answerHtml = zh
+    ? `<p style="font-family:var(--hanzi);font-size:26px">${esc(e.text)}</p><p class="py">${esc(e.py)}</p><p class="muted small">${esc(e.pt)}</p>`
+    : `<p class="big-en" style="font-size:22px">${esc(e.text)}</p><p class="muted small">${esc(e.pt)}</p>`;
+  const words = e.text.split(' ');
+  const base = { id: it.id, lvl, lang: it.lang, target: e.text, pinyin: e.py, practice, onDone, answerHtml, explain: `“${b.text}” quer dizer ${b.pt}.`,
+    hints: [`Use o bloco “${esc(b.text)}”.`, zh ? `Pinyin: ${esc(e.py)}` : `Começa assim: “${esc(words.slice(0, Math.max(2, Math.ceil(words.length / 2))).join(' '))}…”`] };
+  const kk = kick.replace('</div>', ` · bloco</div>`);
+  const lname = zh ? 'em mandarim' : 'em inglês';
+  if (lvl === 0) return mEx($('#s-body'), T({ ...base, kind: 'choose', optLang: zh ? 'zh' : '', kicker: kk, prompt: `<p class="m-mean">${esc(e.pt)}</p><p class="muted small">Qual frase diz isso?</p>`,
+    options: shuffle([{ label: e.text, right: true }, ...shuffle(others).slice(0, 2).map(label => ({ label, right: false }))]) }));
+  if (lvl === 1) return mEx($('#s-body'), T({ ...base, kind: 'speak', kicker: kk, prompt: `<p class="m-mean">${esc(e.pt)}</p><p class="ex">Use: <b${zh ? ' style="font-family:var(--hanzi)"' : ''}>${esc(b.text)}</b></p><p class="muted small">Fale a frase ${lname}.</p>` }));
+  return mEx($('#s-body'), T({ ...base, kind: 'speak', kicker: kk, prompt: `<p class="m-mean">${esc(e.pt)}</p><p class="muted small">Fale ${lname}, sem olhar nada.</p>` }));
+}
+// aula de blocos: até 2 novos por dia em cada idioma; depois eles voltam na revisão do método
+function stepBlocos(body, step) {
+  const lang = step.lang; document.getElementById('session').dataset.lang = lang;
+  if (!step.q) {
+    const st = blocoStats(lang), left = Math.max(0, BLOCOS_PER_DAY - st.today);
+    const fresh = blocoList(lang).filter(b => !metodo.item(b.key)).slice(0, left);
+    step.q = []; fresh.forEach(b => step.q.push({ t: 'teach', b }, { t: 'lvl0', b }));
+    fresh.forEach(b => step.q.push({ t: 'lvl1', b }));
+    step.k = 0;
+    if (!fresh.length) {
+      const all = st.seen === st.total;
+      body.innerHTML = `<div class="s-kicker">Blocos prontos</div><h2 class="one-line">${all ? 'Você já viu todos' : 'Por hoje é isso'}</h2>
+        <p class="muted">${all ? `Você já conhece os ${st.total} blocos. Eles voltam sozinhos na revisão do dia até você lembrar sem ajuda em 3 dias.` : `Hoje você já aprendeu ${BLOCOS_PER_DAY} blocos. Os próximos ficam para amanhã, para não misturar.`}</p>
+        <div class="s-actions"><button class="btn lang" id="nx">Continuar</button></div>`;
+      $('#nx', body).onclick = next; return;
+    }
+  }
+  if (step.k >= step.q.length) return next();
+  const { t, b } = step.q[step.k], go = () => { step.k++; stepBlocos(body, step); };
+  const zh = lang === 'zh', hz = zh ? ' style="font-family:var(--hanzi)"' : '';
+  if (t === 'teach') {
+    metodo.ensure(b.key, { lang, type: 'bloco', ref: b.id });
+    body.innerHTML = `<div class="s-kicker">Blocos prontos · novo</div>
+      <div class="lesson-card bloco-card"><p class="bloco-big"${hz}>${esc(b.text)}</p>${b.py ? `<p class="py">${esc(b.py)}</p>` : ''}<p class="bloco-mean">${esc(b.pt)}</p>
+        <p class="muted small bloco-how">Fale o bloco inteiro, sem traduzir palavra por palavra.</p>
+        ${b.ex.map((e, i) => `<button class="bloco-ex" data-bx="${i}"><span class="bloco-play">${ICON.play}</span><span class="grow"><b${hz}>${esc(e.text)}</b>${e.py ? `<span class="py small">${esc(e.py)}</span>` : ''}<small class="muted">${esc(e.pt)}</small></span></button>`).join('')}
+      </div>
+      <div class="s-actions"><button class="btn lang" id="go">Entendi</button></div>`;
+    $$('[data-bx]', body).forEach(x => x.onclick = () => sayBtn(x, b.ex[+x.dataset.bx].text, lang, zh ? 0.85 : 0.95));
+    sayBtn($('[data-bx="0"]', body), b.ex[0].text, lang, zh ? 0.85 : 0.95);
+    $('#go', body).onclick = go; return;
+  }
+  const it = metodo.item(b.key); if (!it) return go();
+  itemTask({ ...it, lvl: t === 'lvl0' ? 0 : 1, ctx: t === 'lvl0' ? 0 : 1 }, `<div class="s-kicker">Blocos prontos: praticar</div>`, go);
+}
+// inglês rápido: ouvir a forma reduzida e escolher o que foi dito
+function stepRedu(body, step) {
+  step.k = step.k || 0; step.ok = step.ok || 0;
+  const items = step.items;
+  if (step.k >= items.length) {
+    update(s => { const r = s.reduStats = s.reduStats || { n: 0, ok: 0 }; r.n += items.length; r.ok += step.ok; });
+    body.innerHTML = `<div class="s-kicker">Inglês rápido</div><h2 class="one-line">${step.ok} de ${items.length} de ouvido</h2>
+      <p class="muted">${step.ok === items.length ? 'Ouvido afiado! Agora essas formas vão aparecer mais fáceis nas séries.' : 'Normal errar aqui: é justamente o que fica difícil nas séries. Elas voltam nas próximas vezes.'}</p>
+      <div class="s-actions"><button class="btn lang" id="nx">Continuar</button></div>`;
+    $('#nx', body).onclick = next; return;
+  }
+  const [spoken, right, w1, w2, fast, full, pt] = items[step.k];
+  const opts = shuffle([{ label: right, right: true }, { label: w1 }, { label: w2 }]);
+  body.innerHTML = `<div class="s-kicker">Inglês rápido: ${step.k + 1} de ${items.length}</div><h2 class="one-line">O que a pessoa disse?</h2>
+    <p class="muted small">Ouça com atenção. Pode ouvir de novo quantas vezes quiser.</p>
+    <div class="audio-row" style="margin:16px 0"><button class="round" id="rsay" aria-label="Ouvir">${ICON.play}</button></div>
+    <div class="q-opts">${opts.map((x, i) => `<button class="q-o" data-o="${i}">${esc(x.label)}</button>`).join('')}</div>
+    <div id="rfb" aria-live="polite"></div><div class="s-actions" id="racts"></div>`;
+  const play = () => sayBtn($('#rsay', body), spoken, 'en', 1);
+  $('#rsay', body).onclick = play; play();
+  $$('.q-o', body).forEach(b => b.onclick = () => {
+    const x = opts[+b.dataset.o]; if (x.right) step.ok++;
+    $$('.q-o', body).forEach(y => { y.disabled = true; if (opts[+y.dataset.o].right) y.classList.add('right'); });
+    if (!x.right) b.classList.add('wrong');
+    markSeen('reduSeen', spoken);
+    $('#rfb', body).innerHTML = `<div class="fb ${x.right ? 'good' : 'bad'}"><b>${x.right ? 'Isso!' : 'Foi esta:'}</b>
+      <p class="redu-say"><span class="redu-fast">${esc(spoken)}</span></p>
+      <p class="small"><b>${esc(fast)}</b> = ${esc(full)}. ${esc(pt)}</p></div>`;
+    $('#racts', body).innerHTML = `<div class="two-btn"><button class="btn soft" id="ragain">Ouvir de novo</button><button class="btn lang" id="rnext">Continuar</button></div>`;
+    $('#ragain', body).onclick = e => sayBtn(e.currentTarget, spoken, 'en', 1);
+    $('#rnext', body).onclick = () => { step.k++; stopSpeaking(); stepRedu(body, step); };
+  });
+}
+// degrau da semana: só sobe quando ela usou o degrau numa conversa; se não usou, repete
+function degrauNow(lang) {
+  const list = DEGRAUS[lang], wk = metodo.weekKey(), d = ((load().degrau || {})[lang]) || null;
+  if (!d) return { i: 0, week: wk, used: false, x: list[0], first: true };
+  let i = d.i || 0;
+  if (d.week < wk && d.used) i = Math.min(list.length - 1, i + 1);
+  return { i, week: wk, used: d.week === wk ? !!d.used : false, x: list[i] };
+}
+function degrauSave(lang, used, example) {
+  const n = degrauNow(lang);
+  update(s => { s.degrau = s.degrau || {}; const prev = s.degrau[lang] || {}; s.degrau[lang] = { i: n.i, week: n.week, used: n.used || !!used, example: used ? example || prev.example || '' : (n.used ? prev.example || '' : ''), at: new Date().toISOString() }; });
+}
+function degrauRule(lang) {
+  const { x } = degrauNow(lang);
+  return `- STRUCTURE OF THE WEEK: naturally ${x[4]}. Model: "${x[2]}". Create 2 or 3 chances during the conversation. If she uses it, praise it in one short sentence. Never turn it into a grammar lesson.\n`;
+}
+function degrauCard(lang) {
+  const n = degrauNow(lang), [, name, model, why] = n.x, total = DEGRAUS[lang].length;
+  return `<div class="card degrau"><div class="deg-top"><span class="ic t-lav">${DEG_IC}</span><span class="grow" style="min-width:0"><span class="muted small one-line">Degrau da semana</span><b class="one-line">${esc(name)}</b><span class="muted small">${n.i + 1} de ${total}</span>${n.used ? '<span class="small deg-used">Você já usou nesta semana</span>' : ''}</span>${n.used ? `<span class="deg-ok">${ICON.check}</span>` : ''}</div>
+    <p class="deg-model"${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(model)}</p><p class="muted small">${esc(why)} O Gemini vai abrir espaço para você usar. Quando usar, o próximo degrau chega na semana que vem.</p></div>`;
+}
+const DEG_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h5v-5h5V9h5V4"/><path d="M4 19V15"/></svg>';
+
+// ================================================================ 4.18: troque o verbo, teste rápido do mapa, estante
+const QUICK_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/></svg>';
+const SWAP_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>';
+const BOOK_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M5 4.5h10.5A2.5 2.5 0 0 1 18 7v12.5H7.5A2.5 2.5 0 0 1 5 17z"/><path d="M5 17a2.5 2.5 0 0 1 2.5-2.5H18"/></svg>';
+function trocaBlocos(lang) {
+  const T = lang === 'zh' ? TROCA_ZH : TROCA_EN;
+  return blocoList(lang).filter(b => T[b.id] && metodo.item(b.key));
+}
+function trocaItems(lang, n) {
+  const bs = trocaBlocos(lang); if (!bs.length) return [];
+  const out = [], used = new Set(), V = lang === 'zh' ? VERBOS_TROCA_ZH : VERBOS_TROCA_EN;
+  for (let guard = 0; out.length < n && guard < 200; guard++) {
+    const b = bs[Math.floor(Math.random() * bs.length)], v = V[Math.floor(Math.random() * V.length)], key = b.id + '|' + v[0];
+    if (used.has(key) || (used.size >= bs.length * V.length)) continue; used.add(key);
+    if (lang === 'zh') { const [th, tp, tq] = TROCA_ZH[b.id]; out.push({ bloco: b.text, verb: v[2], text: th.replace('{hz}', v[0]), py: tp.replace('{py}', v[1]), pt: tq.replace('{pt}', v[2]) }); }
+    else { const [te, tq] = TROCA_EN[b.id]; out.push({ bloco: b.text, verb: v[2], text: te.replace('{base}', v[0]).replace('{ing}', v[1]), py: '', pt: tq.replace('{inf}', v[2]).replace('{ger}', v[3]) }); }
+    if (used.size >= bs.length * V.length) break;
+  }
+  return out;
+}
+function stepTrocar(body, step) {
+  const lang = step.lang, zh = lang === 'zh'; document.getElementById('session').dataset.lang = lang;
+  step.k = step.k || 0;
+  if (!step.items.length || step.k >= step.items.length) {
+    if (!step.items.length) { body.innerHTML = `<div class="s-kicker">Troque o verbo</div><h2 class="one-line">Primeiro um bloco</h2><p class="muted">Aprenda um bloco em Blocos prontos e volte aqui.</p><div class="s-actions"><button class="btn lang" id="nx">Voltar</button></div>`; $('#nx', body).onclick = next; return; }
+    return next();
+  }
+  const x = step.items[step.k], hz = zh ? ' style="font-family:var(--hanzi)"' : '';
+  mEx(body, { kind: 'speak', lvl: 2, lang, target: x.text, pinyin: x.py,
+    kicker: `<div class="s-kicker">Troque o verbo: ${step.k + 1} de ${step.items.length}</div>`,
+    prompt: `<p class="m-mean">${esc(x.pt)}</p><p class="ex">Bloco: <b${hz}>${esc(x.bloco)}</b></p><p class="muted small">Monte a frase e fale ${zh ? 'em mandarim' : 'em inglês'}.</p>`,
+    answerHtml: zh ? `<p style="font-family:var(--hanzi);font-size:24px">${esc(x.text)}</p><p class="py">${esc(x.py)}</p>` : `<p class="big-en" style="font-size:22px">${esc(x.text)}</p>`,
+    explain: `O bloco fica igual. Só muda o que vem depois: ${x.verb}.`,
+    hints: [zh ? `Pinyin: ${esc(x.py)}` : `Começa assim: “${esc(x.text.split(' ').slice(0, Math.max(2, Math.ceil(x.text.split(' ').length / 2))).join(' '))}…”`],
+    onDone: () => { step.k++; stepTrocar(body, step); } });
+}
+// teste rápido do mapa: completar a lacuna; acertou, vira "já sabia"
+const cleanAns = t => String(t || '').toLowerCase().replace(/[’']/g, "'").replace(/[^a-z' ]/g, ' ').replace(/\s+/g, ' ').trim();
+function stepMapQuick(body, step) {
+  step.k = step.k || 0; step.got = step.got || [];
+  const ws = step.words;
+  if (!ws.length || step.k >= ws.length) {
+    const n = step.got.length;
+    body.innerHTML = `<div class="s-kicker">Teste rápido</div><h2 class="one-line">${n} ${n === 1 ? 'virou' : 'viraram'} “já sabia”</h2>
+      <p class="muted">${ws.length - n ? `${ws.length - n} ${ws.length - n === 1 ? 'fica' : 'ficam'} no mapa para aprender com calma.` : 'Você sabia todas!'} Dá para desfazer tocando na palavra no mapa.</p>
+      ${n ? `<p class="small quick-got">${step.got.map(esc).join(', ')}</p>` : ''}
+      <div class="s-actions"><button class="btn lang" id="nx">Voltar para o mapa</button></div>`;
+    $('#nx', body).onclick = next; return;
+  }
+  const [word, pt, ex, exPt] = ws[step.k];
+  body.innerHTML = `<div class="s-kicker">Teste rápido: ${step.k + 1} de ${ws.length}</div><h2 class="one-line">Complete a frase</h2>
+    <p class="ex quick-ex">${blankOut(ex, word)}</p><p class="muted">${esc(exPt)}</p>
+    <form id="qf" class="quick-f"><input id="qin" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="Palavra que falta" placeholder="Digite a palavra">
+      <div class="two-btn"><button type="button" class="btn ghost" id="qno">Não sei</button><button type="submit" class="btn lang" id="qok">Conferir</button></div></form>
+    <div id="qfb" aria-live="polite"></div><div class="s-actions" id="qacts"></div>`;
+  const inp = $('#qin', body); setTimeout(() => { try { inp.focus(); } catch {} }, 50);
+  const done = right => {
+    $('#qf', body).querySelectorAll('input, button').forEach(b => b.disabled = true);
+    if (right) { setEnKnown(word, true); step.got.push(word); }
+    $('#qfb', body).innerHTML = `<div class="fb ${right ? 'good' : 'soft'}"><b>${right ? 'Sabia! Marquei como “já sabia”.' : 'Sem problema: ela fica no mapa.'}</b><p class="small"><b>${esc(word)}</b> = ${esc(pt)}</p></div>`;
+    $('#qacts', body).innerHTML = `<button class="btn lang" id="qnext">Continuar</button>`;
+    $('#qnext', body).onclick = () => { step.k++; stepMapQuick(body, step); };
+  };
+  $('#qf', body).onsubmit = e => { e.preventDefault(); const a = cleanAns(inp.value); if (!a) return inp.focus(); done(a === cleanAns(word)); };
+  $('#qno', body).onclick = () => done(false);
+}
+// estante: livros lidos fora do app
+function books(lang) { return (load().books || []).filter(b => b.lang === lang && !b.removed); }
+function shelfSection(sub, lang) {
+  const bs = books(lang), now = bs.filter(b => !b.done), fin = bs.filter(b => b.done);
+  const sug = LIVROS_SUGESTAO[lang];
+  const row = b => `<button class="row" data-book="${esc(b.id)}"><span class="ic t-lav">${BOOK_IC}</span><span class="grow"><span class="title one-line">${esc(b.title)}</span><div class="sub x-sub">${b.pages ? `${b.pages} páginas lidas` : 'Ainda não começou'}${b.last ? ` · última vez ${fmtDayBR(b.last)}` : ''}</div></span><span style="color:var(--lang)">›</span></button>`;
+  sub.insertAdjacentHTML('beforeend', `<h2 class="section-title" id="shelf">Minha estante</h2>
+    <p class="muted small" style="margin:-6px 0 8px">Livros que você lê fora do app. Cada leitura conta nas horas de leitura e na sequência.</p>
+    ${now.length ? `<div class="list">${now.map(row).join('')}</div>` : ''}
+    <form class="list shelf-add" id="shelfadd"><div class="field"><label for="bk-t">Livro que você está lendo</label><input id="bk-t" required maxlength="80" autocomplete="off" placeholder="${lang === 'zh' ? 'ex.: um graded reader de HSK 1' : 'ex.: Little Women (A1)'}"></div><button class="btn soft small-btn" type="submit" style="width:100%">Pôr na estante</button></form>
+    ${fin.length ? `<p class="muted small shelf-done">Lidos até o fim: ${fin.map(b => esc(b.title)).join(', ')}</p>` : ''}
+    <details class="shelf-sug"><summary>Sugestões para começar</summary>${sug.map(([lv, t]) => `<p class="small"><b>${esc(lv)}:</b> ${esc(t)}</p>`).join('')}<p class="muted small">Livros graduados são feitos para quem está aprendendo: frases curtas e um nível em cada capa.</p></details>`);
+  $('#shelfadd', sub).onsubmit = e => {
+    e.preventDefault(); const t = $('#bk-t', sub).value.trim().slice(0, 80); if (!t) return;
+    update(s => { s.books = [...(s.books || []), { id: 'b' + Date.now().toString(36), lang, title: t, pages: 0, done: false, at: new Date().toISOString() }]; });
+    toast('Livro na estante'); render();
+  };
+  $$('[data-book]', sub).forEach(x => x.onclick = () => sheetBook(x.dataset.book));
+}
+function sheetBook(id) {
+  const b = (load().books || []).find(x => x.id === id); if (!b) return;
+  const { el, close } = rotSheet(b.title, `
+    <p class="muted small rot-p">${b.pages ? `Você já leu ${b.pages} páginas.` : 'Registre o quanto leu hoje.'} Conta como leitura no seu dia.</p>
+    <b class="rot-l">Páginas lidas hoje</b>${stepper('bk-p', 5, 1, 100, 1, 'pág.')}
+    <b class="rot-l">Quanto tempo</b>${stepper('bk-m', 15, 5, 180, 5, 'min')}
+    <button class="btn lang rot-save" id="bk-save">Salvar leitura</button>
+    <button class="btn soft" id="bk-end" style="width:100%;margin-top:8px">Terminei o livro</button>
+    <button class="link-btn bk-del" id="bk-del">Tirar da estante</button>`);
+  wireSteppers(el);
+  const upd = f => update(s => { s.books = (s.books || []).map(x => x.id === id ? { ...x, ...f(x), at: new Date().toISOString() } : x); });
+  $('#bk-save', el).onclick = () => {
+    const pg = +$('#bk-p', el).textContent, min = +$('#bk-m', el).textContent;
+    logOutside({ lang: b.lang, skill: 'leitura', min, what: `Livro: ${b.title} (${pg} pág.)`, day: dayKey() });
+    upd(x => ({ pages: (x.pages || 0) + pg, last: dayKey() }));
+    close(); toast(`${pg} páginas e ${min} min salvos.`); render();
+  };
+  $('#bk-end', el).onclick = () => { upd(() => ({ done: true, last: dayKey() })); close(); toast('Livro terminado! Que orgulho.'); render(); };
+  $('#bk-del', el).onclick = e => {
+    const bt = e.currentTarget; if (!bt.dataset.sure) { bt.dataset.sure = '1'; bt.textContent = 'Toque de novo para tirar da estante'; return; }
+    upd(() => ({ removed: true })); close(); toast('Tirado da estante. As leituras continuam contando.'); render(); };
+}
+
 function stepSpeakMin(body, step) {
   langPick(body, '1 minuto falando sozinha', 'Fale em voz alta, do seu jeito. Pode repetir as frases da cola.', lang => {
-    const cola = pickSentences(lang, 8);
+    const cola = pickSentences(lang, 8), ww = weekWords(lang).slice(0, 8);
+    const narrar = `<div class="cola narr">${NARRAR[lang].map(x => `<div class="cola-l"><b${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(x[0])}</b>${x.length > 2 ? `<span class="py small">${esc(x[1])}</span>` : ''}<small class="muted">${esc(x[x.length - 1])}</small></div>`).join('')}${ww.length ? `<p class="small narr-ww"><b>Palavras suas da semana:</b> <span${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${ww.map(esc).join(', ')}</span></p>` : ''}</div>`;
     body.innerHTML = `<div class="s-kicker">1 minuto falando sozinha</div><h2>Fale em voz alta</h2>
       <p class="muted small">Errar faz parte. O que conta é mover a boca no idioma.</p>
-      <div class="cola">${cola.length ? cola.map(x => `<div class="cola-l"><b${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(x.text)}</b>${x.py ? `<span class="py small">${esc(x.py)}</span>` : ''}<small class="muted">${esc(x.pt)}</small></div>`).join('') : `<p class="muted">${lang === 'zh' ? 'Comece com: 你好！我叫' + esc(myName()) + '。我是巴西人。' : "Start with: Hi, I'm " + esc(myName()) + ". I'm from Brazil."}</p>`}</div>
-      <div class="spk-timer" id="sclock">1:00</div>
+      <div class="rot-chips spk-mode"><button class="chip" data-sm="cola" aria-pressed="true">Com a cola</button><button class="chip" data-sm="narrar" aria-pressed="false">Narrar o agora</button></div>
+      <p class="muted small spk-tip" id="sptip" hidden>Conte o que você está fazendo agora, onde está e o que vai fazer depois. Use o que você já sabe.</p>
+      <div id="spbox"><div class="cola">${cola.length ? cola.map(x => `<div class="cola-l"><b${lang === 'zh' ? ' style="font-family:var(--hanzi)"' : ''}>${esc(x.text)}</b>${x.py ? `<span class="py small">${esc(x.py)}</span>` : ''}<small class="muted">${esc(x.pt)}</small></div>`).join('') : `<p class="muted">${lang === 'zh' ? 'Comece com: 你好！我叫' + esc(myName()) + '。我是巴西人。' : "Start with: Hi, I'm " + esc(myName()) + ". I'm from Brazil."}</p>`}</div>
+      </div><div class="spk-timer" id="sclock">1:00</div>
       <div class="s-actions" style="display:grid;gap:8px"><button class="btn lang rs-btn" id="sgo">${ICON.mic} Começar a falar</button><div id="sres"></div></div>`;
+    const colaHtml = $('#spbox', body).innerHTML;
+    $$('[data-sm]', body).forEach(c => c.onclick = () => { const n = c.dataset.sm === 'narrar'; $$('[data-sm]', body).forEach(x => x.setAttribute('aria-pressed', x === c)); $('#spbox', body).innerHTML = n ? narrar : colaHtml; $('#sptip', body).hidden = !n; });
     let rec = null, iv = null, t0 = 0;
     const stop = async () => {
       clearInterval(iv); if (!rec) return; const r = rec; rec = null; S.rec = null;

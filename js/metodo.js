@@ -12,7 +12,7 @@ export const LEVEL_NAME = ['reconheço entre opções', 'completo com pista', 'l
 
 export function addDays(day, n) { const d = new Date(day + 'T12:00:00'); d.setDate(d.getDate() + n); return dayKey(d); }
 const today = () => dayKey();
-const met = s => (s.met = s.met || { items: {}, days: {}, weeks: {}, zhOrder: null, cmp: {} });
+const met = s => { const m = (s.met = s.met || { items: {}, days: {}, weeks: {}, zhOrder: null, cmp: {} }); for (const k of ['items', 'days', 'weeks', 'cmp']) m[k] = m[k] || {}; return m; };
 export const items = () => (load().met || {}).items || {};
 export const item = id => items()[id] || null;
 

@@ -1320,3 +1320,8 @@ h1 { font-size: 24px; }
 .shelf-sug summary { font-weight: 700; cursor: pointer; }
 .shelf-sug p { margin-top: 8px; line-height: 1.45; }
 .bk-del { display: block; margin: 24px auto 0; min-height: 44px; padding: 8px 16px; color: var(--muted); font-size: 14px; }
+/* 4.19: como eu digo isso? */
+.rot-in { box-sizing: border-box; width: 100%; font: inherit; font-size: 16px; padding: 16px; border-radius: 16px; border: 1.5px solid var(--line); background: var(--sheet, #fff); color: var(--ink); }
+.say-op { margin-top: 16px; padding: 16px; border-radius: 16px; border: 1.5px solid var(--line); background: var(--sheet, #fff); }
+.say-t { font-size: 20px; font-weight: 800; line-height: 1.35; overflow-wrap: anywhere; margin: 0 0 4px; }
+.fx-ex { margin-top: 4px; }

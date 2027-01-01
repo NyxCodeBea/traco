@@ -29,7 +29,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '4.18.0';
+const APP_VERSION = '4.19.0';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -693,14 +693,16 @@ const BLOCO_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 const FAST_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h3l2-5 3 10 3-8 2 3h5"/></svg>';
 function extraRows(lang) {
   const b = blocoStats(lang);
+  const rc = `<button class="row" id="xsay"><span class="ic t-lav">${SAY_IC}</span><span class="grow"><span class="title one-line">Como eu digo isso?</span><div class="sub x-sub">Escreva em português e veja o jeito natural de dizer${lang === 'zh' ? ' em mandarim' : ' em inglês'}</div></span><span style="color:var(--lang)">›</span></button>`;
   const tr = trocaBlocos(lang), rt = `<button class="row" id="xtroca"${tr.length ? '' : ' disabled'}><span class="ic t-mint">${SWAP_IC}</span><span class="grow"><span class="title one-line">Troque o verbo</span><div class="sub x-sub">${tr.length ? 'Um bloco, vários verbos: monte frases novas falando' : `Abre quando você aprender ${lang === 'zh' ? '我想… ou 我喜欢…' : 'um bloco como “I\'d rather”'}`}</div></span><span style="color:var(--lang)">›</span></button>`;
   const rb = `<button class="row" id="xblocos"><span class="ic t-butter">${BLOCO_IC}</span><span class="grow"><span class="title one-line">Blocos prontos</span><div class="sub x-sub">${b.learned} de ${b.total} aprendidos · pedaços de frase para falar sem traduzir</div></span><span style="color:var(--lang)">›</span></button>`;
-  if (lang === 'zh') return `<div class="list" style="margin-top:16px">${rb}${rt}</div>`;
+  if (lang === 'zh') return `<div class="list" style="margin-top:16px">${rb}${rt}${rc}</div>`;
   const r = load().reduStats;
-  return `<div class="list" style="margin-top:16px">${rb}${rt}<button class="row" id="xredu"><span class="ic t-peach">${FAST_IC}</span><span class="grow"><span class="title one-line">Inglês rápido</span><div class="sub x-sub">gonna, wanna, gotta: treino de ouvido${r && r.n ? ` · ${Math.round(r.ok / r.n * 100)}% de acertos` : ''}</div></span><span style="color:var(--lang)">›</span></button></div>`;
+  return `<div class="list" style="margin-top:16px">${rb}${rt}${rc}<button class="row" id="xredu"><span class="ic t-peach">${FAST_IC}</span><span class="grow"><span class="title one-line">Inglês rápido</span><div class="sub x-sub">gonna, wanna, gotta: treino de ouvido${r && r.n ? ` · ${Math.round(r.ok / r.n * 100)}% de acertos` : ''}</div></span><span style="color:var(--lang)">›</span></button></div>`;
 }
 function wireExtraRows(sub, lang) {
   $('#xblocos', sub).onclick = () => startSession('blocos', { lang });
+  $('#xsay', sub).onclick = () => sheetSay(lang);
   const xt = $('#xtroca', sub); if (xt && !xt.disabled) xt.onclick = () => startSession('trocar', { lang });
   const r = $('#xredu', sub); if (r) r.onclick = () => startSession('redu');
 }
@@ -752,10 +754,10 @@ function enDiaryTab(sub) {
     const out = $('#fixout', sub);
     out.innerHTML = '<p class="muted" style="margin-top:16px">Corrigindo...</p>';
     try {
-      const r = await geminiChat('You correct the English of a Brazilian learner who is learning British English. Use British spelling and vocabulary. Return only JSON: {"items":[{"original":"...","corrected":"...","note":"explicação curtíssima em português, ou vazio se estava certo"}]}. Keep her meaning and voice; fix grammar and make it sound natural.', [{ role: 'user', text: lines.map((l, i) => `${i + 1}. ${l}`).join('\n') }]);
+      const r = await geminiChat('You correct the English of a Brazilian learner who is learning British English. Use British spelling and vocabulary. Return only JSON: {"items":[{"original":"...","corrected":"...","note":"explicação curtíssima em português, ou vazio se estava certo","example":"se corrigiu algo: uma frase curta NOVA, diferente da dela, usando a mesma regra; senão vazio"}]}. Keep her meaning and voice; fix grammar and make it sound natural.', [{ role: 'user', text: lines.map((l, i) => `${i + 1}. ${l}`).join('\n') }]);
       const its = (r.items || []).filter(it => it.corrected);
       update(s => { s.diaryFix = s.diaryFix || {}; s.diaryFix[dayKey()] = its; for (const it of its) if (!s.customShadow.some(p => p[0] === it.corrected)) s.customShadow.unshift([it.corrected, '']); });
-      out.innerHTML = `<div class="fixes">${its.map(it => `<div class="fix">${it.original && it.original.trim() !== it.corrected.trim() ? `<p class="muted small"><s>${esc(it.original)}</s></p>` : ''}<p class="fx-c">${esc(it.corrected)}</p>${it.note ? `<p class="muted small">${esc(it.note)}</p>` : '<p class="muted small">Estava certo.</p>'}</div>`).join('')}</div>
+      out.innerHTML = `<div class="fixes">${its.map(it => `<div class="fix">${it.original && it.original.trim() !== it.corrected.trim() ? `<p class="muted small"><s>${esc(it.original)}</s></p>` : ''}<p class="fx-c">${esc(it.corrected)}</p>${it.note ? `<p class="muted small">${esc(it.note)}</p>` : ''}${it.example ? `<p class="small fx-ex">Outro exemplo: <i>${esc(it.example)}</i></p>` : '<p class="muted small">Estava certo.</p>'}</div>`).join('')}</div>
         <button class="btn lang" type="button" id="drillfix" style="margin-top:16px">Treinar falando a versão certa</button>`;
       $('#drillfix', sub).onclick = () => startSession('drill', { lang: 'en', title: 'Diário corrigido', items: its.map(it => ({ text: it.corrected, wrong: it.original && it.original.trim() !== it.corrected.trim() ? it.original : '', pt: it.note || '' })) });
     } catch (e) { out.innerHTML = `<p style="margin-top:16px;color:var(--rose)">${esc(e.message)}</p>`; }
@@ -1652,6 +1654,7 @@ function methodRules(lang) {
   const ww = weekWords(lang);
   return `\nMETHOD RULES (most important):
 - ${ww.length ? `Use these words from her week on purpose, naturally, and give her chances to use them too: ${ww.join(', ')}.` : 'Keep to very common everyday words.'}
+- In every turn, share a short opinion or experience of your own, then end with one simple question for her, so the conversation keeps going.
 - Never answer for her. If she asks how to say something or gets stuck, first ask her to try; then give a small hint; then a bigger hint; only after that give the answer.
 ${degrauRule(lang)}${lang === 'en' ? '- Correct at most 2 mistakes in the whole conversation: only the ones that most hurt understanding. Let small slips go.' : '- Correct at most 2 things per conversation, the ones that matter most (usually tones). Let the rest go.'}`;
 }
@@ -3765,6 +3768,38 @@ function sheetBook(id) {
   $('#bk-del', el).onclick = e => {
     const bt = e.currentTarget; if (!bt.dataset.sure) { bt.dataset.sure = '1'; bt.textContent = 'Toque de novo para tirar da estante'; return; }
     upd(() => ({ removed: true })); close(); toast('Tirado da estante. As leituras continuam contando.'); render(); };
+}
+
+// 4.19: como eu digo isso? (tradução natural; se for ambígua, 2 jeitos com uma nota)
+const SAY_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h10v7H8l-4 3z"/><path d="M14 9.5h6v7h-2.5l-3.5 2.5v-2.5H14"/></svg>';
+function sheetSay(lang) {
+  const zh = lang === 'zh';
+  if (!geminiKey()) { const { el } = rotSheet('Como eu digo isso?', `<p class="rot-p">Para usar, coloque a sua chave do Gemini em Progresso.</p><button class="btn lang rot-save" id="sy-key">Ir para Progresso</button>`); $('#sy-key', el).onclick = () => { el.remove(); location.hash = '#/progresso'; }; return; }
+  const { el } = rotSheet('Como eu digo isso?', `
+    <p class="muted small rot-p">Escreva em português do jeito que você falaria. Se quiser, conte onde vai usar.</p>
+    <b class="rot-l">O que você quer dizer</b><textarea id="sy-pt" class="rot-ta" rows="2" maxlength="300" placeholder="Ex.: Pode me trazer a conta, por favor?"></textarea>
+    <b class="rot-l">Onde (se quiser)</b><input id="sy-ctx" class="rot-in" maxlength="120" autocomplete="off" placeholder="Ex.: num restaurante, com uma amiga">
+    <button class="btn lang rot-save" id="sy-go">Ver como se diz</button><div id="sy-out" aria-live="polite"></div>`);
+  $('#sy-go', el).onclick = async () => {
+    const pt = $('#sy-pt', el).value.trim(), ctx = $('#sy-ctx', el).value.trim(), out = $('#sy-out', el), go = $('#sy-go', el);
+    if (!pt) { $('#sy-pt', el).focus(); return; }
+    go.disabled = true; out.innerHTML = '<p class="muted small" style="margin-top:16px">Pensando no jeito natural...</p>';
+    try {
+      const r = await geminiChat(`Translate from Brazilian Portuguese to ${zh ? 'Mandarin Chinese (simplified characters, everyday spoken style, simple words)' : 'natural British English'}. Aim for natural, idiomatic usage, the way a native speaker would really say it in that situation. If the sentence is ambiguous, give the 2 most likely versions; otherwise give just 1. Return only JSON: {"options":[{"text":"...",${zh ? '"py":"pinyin with tone marks",' : ''}"note":"uma linha em português: quando usar ou o que muda"}]}`,
+        [{ role: 'user', text: (ctx ? `Situação: ${ctx}\n` : '') + `Frase: ${pt}` }]);
+      const ops = (r.options || []).filter(o => o && o.text).slice(0, 2);
+      if (!ops.length) throw new Error('Não consegui agora. Tente de novo.');
+      out.innerHTML = ops.map((o, i) => `<div class="say-op"><p class="say-t"${zh ? ' style="font-family:var(--hanzi)"' : ''}>${esc(o.text)}</p>${o.py ? `<p class="py small">${esc(o.py)}</p>` : ''}${o.note ? `<p class="muted small">${esc(o.note)}</p>` : ''}
+        <div class="two-btn"><button class="btn soft" data-syp="${i}">Ouvir</button><button class="btn ghost" data-sys="${i}">Guardar</button></div></div>`).join('');
+      $$('[data-syp]', out).forEach(b => b.onclick = () => sayBtn(b, ops[+b.dataset.syp].text, lang, zh ? 0.85 : 0.95));
+      $$('[data-sys]', out).forEach(b => b.onclick = () => {
+        const o = ops[+b.dataset.sys];
+        update(s => { if (zh) { s.zhMine = s.zhMine || []; if (!s.zhMine.some(x => x[0] === o.text)) s.zhMine.unshift([o.text, o.py || '', pt]); } else { s.customShadow = s.customShadow || []; if (!s.customShadow.some(x => x[0] === o.text)) s.customShadow.unshift([o.text, pt]); } });
+        b.disabled = true; b.textContent = 'Guardada'; toast(zh ? 'Guardada em Frases' : 'Guardada no Shadowing');
+      });
+    } catch (e) { out.innerHTML = `<p class="small" style="margin-top:16px;color:var(--rose)">${esc(e.message || 'Não deu certo agora.')}</p>`; }
+    go.disabled = false; go.textContent = 'Ver de novo';
+  };
 }
 
 function stepSpeakMin(body, step) {

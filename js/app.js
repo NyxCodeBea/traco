@@ -13,7 +13,7 @@ import { VERBS } from './verbos.js';
 import { explainStrokes, STROKE_RULES, WHY_ORDER } from './strokes.js';
 import { THEMES, THEME_DAYS, EXTRA_ROLES } from './themes.js';
 import { VOCAB, IPA, A1_THEMES, A1_THEME } from './vocab.js';
-import { BLOCOS_EN, BLOCOS_ZH, BLOCOS_PER_DAY, REDUCOES, DEGRAUS, NARRAR, TROCA_EN, VERBOS_TROCA_EN, TROCA_ZH, VERBOS_TROCA_ZH, TEMAS_ESCRITA, LIVROS_SUGESTAO } from './blocos.js';
+import { BLOCOS_EN, BLOCOS_ZH, BLOCOS_PER_DAY, REDUCOES, DEGRAUS, NARRAR, TROCA_EN, VERBOS_TROCA_EN, TROCA_ZH, VERBOS_TROCA_ZH, TEMAS_ESCRITA, LIVROS_SUGESTAO, POTE } from './blocos.js';
 import { myName, personalize, cleanName } from './name.js';
 import { PIECES, CHAR_STORY, pieceInfo, PIECE_HOW, SOUND_HINT } from './pieces.js';
 import { pitchTrack, contour, guessTone, contourSvg, livePitch, liveSvg, audioCtx, toneScore, TONE_PASS } from './pitch.js';
@@ -29,7 +29,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '4.19.3';
+const APP_VERSION = '4.20.0';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -713,7 +713,8 @@ function diaryPrompt(lines) {
 function enDiaryTab(sub) {
   const s = load();
   const today = s.diary[dayKey()] || ['', '', ''];
-  const dTheme = TEMAS_ESCRITA.find(t => t[0] === ((s.diaryTheme || {})[dayKey()])) || TEMAS_ESCRITA[0];
+  const dKey = (s.diaryTheme || {})[dayKey()] || '', poteI = /^pote:\d+$/.test(dKey) ? +dKey.slice(5) : -1;
+  const dTheme = poteI >= 0 && POTE[poteI] ? ['pote', 'Pote', POTE[poteI][0], ['', '', ''], POTE[poteI][1]] : (TEMAS_ESCRITA.find(t => t[0] === dKey) || TEMAS_ESCRITA[0]);
   const past = Object.entries(s.diary).filter(([k]) => k !== dayKey()).sort((a, b) => b[0].localeCompare(a[0]));
   sub.innerHTML = `
     <h2 class="section-title" style="margin-top:0">Escrever passo a passo</h2>
@@ -726,7 +727,8 @@ function enDiaryTab(sub) {
       <p class="muted small" style="margin-bottom:16px">Quando os passos 1 e 2 ficarem fáceis: três frases curtas. Errar faz parte.</p>
       <b class="rot-l" style="margin-top:0">Tema (se quiser)</b>
       <div class="rot-chips" id="dthemes">${TEMAS_ESCRITA.map(t => `<button type="button" class="chip" data-dt="${t[0]}" aria-pressed="${t[0] === dTheme[0]}">${esc(t[1])}</button>`).join('')}</div>
-      <p class="small dt-ask" id="dtask">${esc(dTheme[2])}</p>
+      <button type="button" class="pote-btn" id="dpote"><span class="ic t-butter">${POTE_IC}</span><span class="grow"><b class="one-line">Sortear do pote</b><small class="muted">Uma pergunta surpresa para escrever hoje</small></span></button>
+      <p class="small dt-ask" id="dtask">${esc(dTheme[2])}${dTheme[4] ? `<span class="muted dt-pt">${esc(dTheme[4])}</span>` : ''}</p>
       ${[0, 1, 2].map(i => `<div class="field"><label for="d${i}">Frase ${i + 1}</label><textarea id="d${i}" rows="2" autocapitalize="sentences" placeholder="${esc(dTheme[3][i])}">${esc(today[i] || '')}</textarea></div>`).join('')}
       <div style="display:grid;gap:8px"><button class="btn lang" type="submit">Salvar diário</button>
       ${geminiKey() ? '<button class="btn soft" type="button" id="gfix">Corrigir com o Gemini</button>' : ''}
@@ -743,6 +745,14 @@ function enDiaryTab(sub) {
     $('#dtask', sub).textContent = t[2]; [0, 1, 2].forEach(i => { $('#d' + i, sub).placeholder = t[3][i]; });
     update(st => { st.diaryTheme = { ...(st.diaryTheme || {}), [dayKey()]: t[0] }; });
   });
+  $('#dpote', sub).onclick = () => {
+    const seen = (load().poteSeen || []).slice(-25), free = POTE.map((_, i) => i).filter(i => !seen.includes(i));
+    const pool = free.length ? free : POTE.map((_, i) => i), i = pool[Math.floor(Math.random() * pool.length)];
+    $$('[data-dt]', sub).forEach(x => x.setAttribute('aria-pressed', 'false'));
+    $('#dtask', sub).innerHTML = `${esc(POTE[i][0])}<span class="muted dt-pt">${esc(POTE[i][1])}</span>`;
+    [0, 1, 2].forEach(k => { $('#d' + k, sub).placeholder = ''; });
+    update(st => { st.diaryTheme = { ...(st.diaryTheme || {}), [dayKey()]: 'pote:' + i }; st.poteSeen = [...(st.poteSeen || []), i].slice(-40); });
+  };
   $('#wb1', sub).onclick = () => startSession('build', { lang: 'en', mode: 'tiles' });
   $('#wb2', sub).onclick = () => startSession('build', { lang: 'en', mode: 'type' });
   const wchat = $('#wchat', sub); if (wchat) wchat.onclick = () => startSession('chattext');
@@ -3689,6 +3699,7 @@ function degrauCard(lang) {
 const DEG_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h5v-5h5V9h5V4"/><path d="M4 19V15"/></svg>';
 
 // ================================================================ 4.18: troque o verbo, teste rápido do mapa, estante
+const POTE_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3.5h8M7 6.5h10"/><path d="M7 6.5c-1.6 1.3-2.5 3-2.5 5.5v5.5A3 3 0 0 0 7.5 20.5h9a3 3 0 0 0 3-3V12c0-2.5-.9-4.2-2.5-5.5"/><path d="M9 13.5l2 1.5M13.5 12.5l1.5 2M10.5 17h3"/></svg>';
 const QUICK_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/></svg>';
 const SWAP_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>';
 const BOOK_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M5 4.5h10.5A2.5 2.5 0 0 1 18 7v12.5H7.5A2.5 2.5 0 0 1 5 17z"/><path d="M5 17a2.5 2.5 0 0 1 2.5-2.5H18"/></svg>';

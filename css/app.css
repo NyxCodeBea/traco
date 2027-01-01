@@ -1334,3 +1334,8 @@ h1 { font-size: 24px; }
 html, body { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 a, button, input, textarea, select, label, [role="button"], .row, .chip, .btn { touch-action: manipulation; }
 input, textarea, select { font-size: max(16px, 1em); }
+/* 4.20: pote de perguntas do Diário */
+.pote-btn { display: flex; align-items: center; gap: 16px; width: 100%; text-align: left; margin: 8px 0 0; padding: 16px; border-radius: 20px; background: var(--sheet, #fff); border: 1.5px dashed var(--line); color: var(--ink); font: inherit; }
+.pote-btn .grow { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pote-btn .ic svg { width: 20px; height: 20px; }
+.dt-pt { display: block; font-weight: 400; margin-top: 4px; }

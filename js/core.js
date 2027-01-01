@@ -637,7 +637,7 @@ const GBASE = 'https://generativelanguage.googleapis.com/v1beta';
 export const keyHook = { get: null };
 export const dueHook = { get: null }; // o método diz quantas revisões estão esperando
 export function geminiKey() { if (keyHook.get) return keyHook.get('gemini'); try { return localStorage.getItem(GKEY) || ''; } catch { return ''; } }
-export function forgetGeminiModel() { try { localStorage.removeItem(GKEY + '.model'); } catch {} }
+export function forgetGeminiModel() { try { localStorage.removeItem(GKEY + '.model'); localStorage.removeItem('traco.gemini.think2'); } catch {} }
 // testa uma chave antes de guardar
 export async function geminiTest(key) { await gfetch('/models?pageSize=1', null, key); }
 function friendlyError(status, msg) {
@@ -649,12 +649,18 @@ function friendlyError(status, msg) {
 }
 // respostas mais rápidas: pede ao modelo para responder sem "pensar" antes (correções, chat, transcrição).
 // Se o modelo não aceitar essa opção, lembra e não pede mais.
-const NOTHINK = 'traco.gemini.nothink';
+const NOTHINK = 'traco.gemini.think2'; // nome novo: quem tinha desligado o modo rápido por engano volta a testar
+// Respostas rápidas: pede ao modelo para não "pensar" antes (pensar deixa a correção de voz lenta).
+// Modelos diferentes aceitam jeitos diferentes; o app testa do mais rápido ao mais aceito e lembra qual funcionou.
+const THINK_MODES = [{ thinkingBudget: 0 }, { thinkingLevel: 'minimal' }, { thinkingLevel: 'low' }];
 async function gfetch(path, body, override) {
-  if (body && /:generateContent$/.test(path) && !(body.generationConfig && body.generationConfig.responseModalities) && localStorage.getItem(NOTHINK) !== 'no') {
-    const fast = { ...body, generationConfig: { ...(body.generationConfig || {}), thinkingConfig: { thinkingBudget: 0 } } };
-    try { return await gfetchRaw(path, fast, override); }
-    catch (e) { if (e.status === 400 && /think/i.test(e.raw || '')) { try { localStorage.setItem(NOTHINK, 'no'); } catch {} } else throw e; }
+  if (body && /:generateContent$/.test(path) && !(body.generationConfig && body.generationConfig.responseModalities)) {
+    let start = 0; try { const v = localStorage.getItem(NOTHINK); start = v === 'no' ? THINK_MODES.length : v ? +v || 0 : 0; } catch {}
+    for (let i = start; i < THINK_MODES.length; i++) {
+      const fast = { ...body, generationConfig: { ...(body.generationConfig || {}), thinkingConfig: THINK_MODES[i] } };
+      try { const r = await gfetchRaw(path, fast, override); if (i !== start) { try { localStorage.setItem(NOTHINK, String(i)); } catch {} } return r; }
+      catch (e) { if (!(e.status === 400 && /think/i.test(e.raw || ''))) throw e; try { localStorage.setItem(NOTHINK, i + 1 >= THINK_MODES.length ? 'no' : String(i + 1)); } catch {} }
+    }
   }
   return gfetchRaw(path, body, override);
 }

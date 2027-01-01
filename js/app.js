@@ -29,7 +29,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '4.19.1';
+const APP_VERSION = '4.19.2';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -696,7 +696,7 @@ function extraRows(lang) {
   const b = blocoStats(lang);
   const rc = `<button class="row" id="xsay"><span class="ic t-lav">${SAY_IC}</span><span class="grow"><span class="title one-line">Como eu digo isso?</span><div class="sub x-sub">Escreva em português e veja o jeito natural de dizer${lang === 'zh' ? ' em mandarim' : ' em inglês'}</div></span><span style="color:var(--lang)">›</span></button>`;
   const tr = trocaBlocos(lang), rt = `<button class="row" id="xtroca"${tr.length ? '' : ' disabled'}><span class="ic t-mint">${SWAP_IC}</span><span class="grow"><span class="title one-line">Troque o verbo</span><div class="sub x-sub">${tr.length ? 'Um bloco, vários verbos: monte frases novas falando' : `Abre quando você aprender ${lang === 'zh' ? '我想… ou 我喜欢…' : 'um bloco como “I\'d rather”'}`}</div></span><span style="color:var(--lang)">›</span></button>`;
-  const rb = `<button class="row" id="xblocos"><span class="ic t-butter">${BLOCO_IC}</span><span class="grow"><span class="title one-line">Blocos prontos</span><div class="sub x-sub">${b.learned} de ${b.total} aprendidos · pedaços de frase para falar sem traduzir</div></span><span style="color:var(--lang)">›</span></button>`;
+  const rb = `<button class="row" id="xblocos"><span class="ic t-butter">${BLOCO_IC}</span><span class="grow"><span class="title one-line">Blocos prontos</span><div class="sub x-sub">${b.seen ? `${b.seen} de ${b.total} em treino · ${b.learned} ${b.learned === 1 ? 'aprendido' : 'aprendidos'}. Aprendido = lembrar sozinha em 3 dias` : `${b.total} pedaços de frase para falar sem traduzir`}</div></span><span style="color:var(--lang)">›</span></button>`;
   if (lang === 'zh') return `<div class="list" style="margin-top:16px">${rb}${rt}${rc}</div>`;
   const r = load().reduStats;
   return `<div class="list" style="margin-top:16px">${rb}${rt}${rc}<button class="row" id="xredu"><span class="ic t-peach">${FAST_IC}</span><span class="grow"><span class="title one-line">Inglês rápido</span><div class="sub x-sub">gonna, wanna, gotta: treino de ouvido${r && r.n ? ` · ${Math.round(r.ok / r.n * 100)}% de acertos` : ''}</div></span><span style="color:var(--lang)">›</span></button></div>`;
@@ -3608,7 +3608,7 @@ function stepBlocos(body, step) {
     body.innerHTML = `<div class="s-kicker">Blocos prontos · novo</div>
       <div class="lesson-card bloco-card"><p class="bloco-big"${hz}>${esc(b.text)}</p>${b.py ? `<p class="py">${esc(b.py)}</p>` : ''}<p class="bloco-mean">${esc(b.pt)}</p>
         <p class="muted small bloco-how">Fale o bloco inteiro, sem traduzir palavra por palavra.</p>
-        ${b.ex.map((e, i) => `<button class="bloco-ex" data-bx="${i}"><span class="bloco-play">${ICON.play}</span><span class="grow"><b${hz}>${esc(e.text)}</b>${e.py ? `<span class="py small">${esc(e.py)}</span>` : ''}<small class="muted">${esc(e.pt)}</small></span></button>`).join('')}
+        ${b.ex.map((e, i) => `<button class="bloco-ex" data-bx="${i}"><span class="bloco-play pi">${ICON.play}</span><span class="grow"><b${hz}>${esc(e.text)}</b>${e.py ? `<span class="py small">${esc(e.py)}</span>` : ''}<small class="muted">${esc(e.pt)}</small></span></button>`).join('')}
       </div>
       <div class="s-actions"><button class="btn lang" id="go">Entendi</button></div>`;
     $$('[data-bx]', body).forEach(x => x.onclick = () => sayBtn(x, b.ex[+x.dataset.bx].text, lang, zh ? 0.85 : 0.95));
@@ -4531,11 +4531,16 @@ function typeWidget(holder, item, lang, onDone) {
     let ok = lang === 'zh' ? v.replace(/\s/g, '') === item.text.replace(/[。！？，\s]/g, '') : normEn(v) === normEn(item.text), note = '';
     if (!ok && geminiKey()) {
       $('#tfb', holder).innerHTML = '<p class="muted small">Conferindo...</p>';
-      try { const j = await Promise.race([new Promise((_, rej) => setTimeout(() => rej(new Error('demorou')), 8000)), geminiChat(`You check a Brazilian learner's ${lang === 'zh' ? 'Mandarin' : 'British English'} translation. Accept it if it is correct and natural, even if different from the model answer. Return ONLY JSON: {"ok": boolean, "correct": "the best correct version (close to her words)", "note": "explicação curtíssima em português do erro, ou vazio"}`, [{ role: 'user', text: `Portuguese: ${item.pt}\nModel answer: ${item.text}\nHer answer: ${v}` }])]); ok = !!j.ok; note = j.note || ''; if (j.correct) item = { ...item, shown: j.correct }; } catch {}
+      try { const j = await Promise.race([new Promise((_, rej) => setTimeout(() => rej(new Error('demorou')), 8000)), geminiChat(`You check a Brazilian learner's ${lang === 'zh' ? 'Mandarin' : 'British English'} translation. Accept it if it is correct and natural, even if different from the model answer. Return ONLY JSON: {"ok": boolean, "correct": "the best correct version (close to her words)", "note": "explicação curta em português: o que estava errado e por que a forma certa é assim (o que a expressão quer dizer), ou vazio"}`, [{ role: 'user', text: `Portuguese: ${item.pt}\nModel answer: ${item.text}\nHer answer: ${v}` }])]); ok = !!j.ok; note = j.note || ''; if (j.correct) item = { ...item, shown: j.correct }; } catch {}
     }
-    $('#tfb', holder).innerHTML = `<div class="fb ${ok ? 'good' : 'bad'}"><b>${ok ? 'Certo!' : 'Ainda não. O certo é:'}</b>${ok ? '' : `<p class="fx-c">${esc(item.shown || item.text)}</p>`}${note ? `<p class="small">${esc(note)}</p>` : ''}</div>`;
-    sayBtn($('#tok', holder), item.text, lang);
-    $('#tok', holder).textContent = 'Continuar'; $('#tok', holder).onclick = () => onDone(ok && hints === 0 ? 1 : ok ? 0.5 : 0);
+    $('#tfb', holder).innerHTML = `<div class="fb ${ok ? 'good' : 'bad'}"><b>${ok ? 'Certo!' : 'Ainda não. O certo é:'}</b>${ok ? '' : `<p class="fx-c">${esc(item.shown || item.text)}</p>`}${note ? `<p class="small">${esc(note)}</p>` : ''}${ok ? '' : '<p class="small muted">Esta frase volta na próxima vez para você tentar de novo. Ela também foi para o caderno de erros.</p>'}</div>`;
+    if (!ok) addMistake({ lang, said: v, better: item.shown || item.text, why: note, from: 'escrever traduzindo' });
+    $('#ti', holder).disabled = true;
+    const acts = $('.two-btn', holder);
+    acts.innerHTML = `<button class="btn soft small-btn" id="tsay">Ouvir</button><button class="btn lang small-btn" id="tnext">Próxima</button>`;
+    $('#tsay', holder).onclick = e => sayBtn(e.currentTarget, item.shown || item.text, lang);
+    sayBtn($('#tsay', holder), item.shown || item.text, lang);
+    $('#tnext', holder).onclick = () => { stopSpeaking(); onDone(ok && hints === 0 ? 1 : ok ? 0.5 : 0); };
   };
 }
 function stepBuild(body, step) {
@@ -4545,7 +4550,8 @@ function stepBuild(body, step) {
     if (k >= step.items.length) { toast(`${right} de ${step.items.length} certas`); return next(); }
     const it = step.items[k];
     body.innerHTML = `<div class="s-kicker">${step.mode === 'type' ? 'Escrever traduzindo' : 'Montar a frase'}: ${k + 1} de ${step.items.length}</div><div id="bw"></div>`;
-    const done = ok => { if (ok) right++; update(s => { s.buildSeen = s.buildSeen || {}; s.buildSeen[it.text] = new Date().toISOString(); }); k++; show(); };
+    // errou: a frase volta primeiro na próxima vez
+    const done = ok => { if (ok) right++; update(s => { s.buildSeen = s.buildSeen || {}; s.buildSeen[it.text] = ok ? new Date().toISOString() : '2000-01-01T00:00:00.000Z'; }); k++; show(); };
     (step.mode === 'type' ? typeWidget : buildWidget)($('#bw'), it, lang, done);
   };
   show();

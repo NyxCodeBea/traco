@@ -155,3 +155,7 @@ export const LIVROS_SUGESTAO = {
   ],
   zh: [['HSK 1 e 2', 'Procure por “graded reader HSK 1” ou “Chinese graded reader nível 1”: histórias com as palavras mais usadas.']],
 };
+// 4.19.2: os primeiros blocos também abrem o "troque o verbo"
+TROCA_EN.wondering = ['I was wondering if you could {base}.', 'Eu queria saber se você poderia {inf}.'];
+TROCA_EN.thing = ['The thing is, I need to {base}.', 'O problema é que eu preciso {inf}.'];
+TROCA_EN.letknow = ['Let me know if you want to {base}.', 'Me avisa se você quiser {inf}.'];

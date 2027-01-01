@@ -29,7 +29,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '4.19.2';
+const APP_VERSION = '4.19.3';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -4948,6 +4948,17 @@ window.addEventListener('storage', ev => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(autoDownload, 1500); });
 window.addEventListener('online', () => setTimeout(autoDownload, 1500));
 
+// 4.19.3: sem zoom. Bloqueia a pinça (iOS ignora user-scalable) e, se a tela voltou ampliada depois de uma atualização, volta ao tamanho normal.
+document.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
+document.addEventListener('gesturechange', e => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
+function resetZoom() {
+  const vv = window.visualViewport; if (!vv || vv.scale <= 1.01) return;
+  const m = document.querySelector('meta[name="viewport"]'); if (!m) return;
+  const c = m.content; m.content = c.replace(/initial-scale=[\d.]+/, 'initial-scale=1.0001'); requestAnimationFrame(() => { m.content = c; });
+}
+window.addEventListener('pageshow', resetZoom); window.addEventListener('focusout', () => setTimeout(resetZoom, 60));
+if (window.visualViewport) window.visualViewport.addEventListener('resize', () => setTimeout(resetZoom, 300));
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
   let reloaded = false;

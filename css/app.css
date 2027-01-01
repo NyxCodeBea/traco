@@ -1210,3 +1210,59 @@ h1 { font-size: 24px; }
 .build-bank .tile[disabled] { opacity: .35; box-shadow: none; }
 .build-line, .build-bank { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .build-line.zh .tile, .build-bank.zh .tile { font-family: var(--hanzi); font-size: 24px; }
+
+/* mapa das palavras (mandarim) */
+.map-door { display: flex; align-items: center; gap: 16px; width: 100%; margin: 16px 0; padding: 8px 16px 8px 8px; background: #fff; border: var(--b); border-radius: var(--r-m); text-align: left; }
+.map-door .grow { flex: 1; min-width: 0; } .map-door b, .map-door small { display: block; } .map-door b { font-size: 16px; } .map-door small { color: var(--muted); }
+.map-door-ic { width: 48px; height: 48px; display: grid; place-items: center; background: var(--green-s); border: 1.5px solid var(--ink); border-radius: 14px; flex: none; } .map-door-ic svg { width: 28px; height: 28px; }
+.map-door .chev svg { width: 20px; height: 20px; }
+.map-back { border: 0; background: none; padding: 8px 0; min-height: 44px; font-size: 13px; font-weight: 600; color: var(--green-d); }
+.map-path { display: grid; grid-template-columns: 1.5fr repeat(3, minmax(0, 1fr)); gap: 8px; margin: 16px 0; }
+.map-st { position: relative; min-width: 0; padding: 8px 4px; text-align: center; border: 1.5px dashed #B9B4AE; border-radius: 14px; color: var(--muted); }
+.map-st b, .map-st small { display: block; white-space: nowrap; font-size: 13px; line-height: 1.3; }
+.map-st svg { position: absolute; top: -8px; right: -4px; width: 20px; height: 20px; padding: 3px; background: var(--paper); border-radius: 50%; }
+.map-st.now { background: var(--yel); border: var(--b); color: var(--ink); box-shadow: 2px 2px 0 var(--ink); }
+.map-bar { display: flex; height: 16px; border: var(--b); border-radius: 999px; background: #fff; overflow: hidden; } .map-bar i { display: block; } .map-bar .sabe { background: var(--green); } .map-bar .treina { background: var(--yel); }
+.map-fs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 16px 0; }
+.map-f { min-width: 0; padding: 8px 4px; border: 1.5px solid var(--ink); border-radius: 14px; background: #fff; } .map-f b { display: block; font-size: 24px; line-height: 1.1; } .map-f span { font-size: 13px; }
+.map-f.sabe { background: var(--green-s); } .map-f.treina { background: var(--yel-s); } .map-f[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--ink); }
+.map-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.map-w { position: relative; min-width: 0; height: 80px; padding: 8px 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 1.5px solid #D9D3CC; border-radius: 14px; background: #fff; color: var(--muted); }
+.map-hz { font-family: var(--hanzi); font-size: 26px; line-height: 1.2; white-space: nowrap; } .map-hz.l3 { font-size: 20px; }
+.map-py { font-family: var(--pinyin); font-size: 13px; line-height: 1.3; white-space: nowrap; }
+.map-w.sabe { background: var(--green); border-color: var(--ink); color: var(--ink); } .map-w.treina { background: var(--yel-s); border-color: var(--ink); color: var(--ink); }
+.map-w.next { border: 2px dashed var(--pink-d); background: var(--pink-s); color: var(--ink); }
+.map-ok { position: absolute; top: 4px; right: 4px; width: 14px; height: 14px; } .map-ok svg { width: 14px; height: 14px; display: block; }
+.map-dots { display: flex; gap: 4px; justify-content: center; } .map-dots i { width: 6px; height: 6px; border-radius: 50%; border: 1px solid var(--ink); } .map-dots i.on { background: var(--ink); }
+.map-w .map-dots { margin-top: 4px; } .soundsheet .map-dots i { width: 12px; height: 12px; }
+.map-card { display: grid; justify-items: center; gap: 4px; padding: 16px; margin-bottom: 16px; background: #fff; border: var(--b); border-radius: var(--r-m); } .map-big { font-family: var(--hanzi); font-size: 64px; line-height: 1.2; } .map-card .py { font-size: 24px; }
+.map-msg { text-align: center; margin: 8px 0 16px; }
+@media (max-width: 350px) { .map-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.map-ex { display: grid; justify-items: center; gap: 0; margin-top: 8px; padding-top: 8px; border-top: 1.5px dashed #D9D3CC; width: 100%; text-align: center; }
+.map-ex small { font-size: 13px; color: var(--muted); }
+.map-ex-hz { font-family: var(--hanzi); font-size: 24px; line-height: 1.3; }
+@media (max-width: 350px) { .tabbar a { font-size: 10px; letter-spacing: -0.02em; } }
+
+/* mapa das palavras do inglês (mesmos componentes, cor do inglês) */
+.map-door.map-en { margin: 0 0 24px; } .map-door.map-en .map-door-ic { background: var(--sky-s); }
+.map-path.map-en { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.map-path.map-en .map-st.now { background: var(--sky); }
+.map-bar .sabia { background: var(--sky); }
+.map-fs.en { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.map-f.sabia { background: var(--sky-s); }
+.map-f span { display: block; white-space: nowrap; }
+@media (max-width: 380px) { .map-fs.en { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.map-th { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 24px 0 8px; font-size: 16px; font-weight: 700; }
+.map-th small { font-size: 13px; color: var(--muted); font-weight: 400; white-space: nowrap; }
+.map-grid.en { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.map-w.en { height: auto; min-height: 72px; padding: 8px 24px 8px 8px; gap: 0; text-align: center; padding-left: 24px; }
+.map-word { font-size: 16px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.map-tr { font-size: 13px; line-height: 1.3; color: var(--muted); }
+.map-w.en.sabe .map-tr, .map-w.en.treina .map-tr, .map-w.en.sabia .map-tr { color: var(--ink); }
+.map-w.sabia { background: var(--sky-s); border-color: var(--ink); color: var(--ink); }
+.map-w.en.next { border: 2px dashed var(--sky-d); background: #fff; }
+.map-card.en { text-align: center; } .map-big-en { font-size: 40px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.map-card.en .ipa { font-size: 16px; color: var(--sky-d); }
+.map-ex-en { font-size: 16px; font-weight: 600; line-height: 1.3; }
+.map-sub { margin: 0; font-size: 13px; }
+@media (max-width: 350px) { .seg button, .seg a { font-size: 12px; padding: 8px 4px; letter-spacing: -0.01em; } }

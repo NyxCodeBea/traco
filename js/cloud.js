@@ -214,6 +214,10 @@ export function merge(a, b) {
   o.monoLog = { ...(b.monoLog || {}), ...(a.monoLog || {}) }; o.diaryFix = { ...(b.diaryFix || {}), ...(a.diaryFix || {}) };
   // listas e mapas novos: juntar os dois lados sem perder nada
   o.enKnown = [...new Set([...(a.enKnown || []), ...(b.enKnown || [])])];
+  // "Já sei essa" marcado ou desfeito: vale o mais recente de cada palavra (assim o desfazer chega nos outros celulares)
+  { const la = a.enKnownLog || {}, lb = b.enKnownLog || {}, log = { ...lb };
+    for (const k in la) if (!log[k] || String(la[k].at) >= String(log[k].at)) log[k] = la[k];
+    if (Object.keys(log).length) { o.enKnownLog = log; const set = new Set(o.enKnown.map(x => String(x).toLowerCase())); for (const k in log) log[k].on ? set.add(k) : set.delete(k); o.enKnown = [...set]; } }
   o.piecesSeen = [...new Set([...(a.piecesSeen || []), ...(b.piecesSeen || [])])];
   o.earLvl = Math.max(a.earLvl || 0, b.earLvl || 0);
   o.writeLvl = { ...(b.writeLvl || {}) };

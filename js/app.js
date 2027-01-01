@@ -12,7 +12,7 @@ import * as parecidos from './parecidos.js';
 import { VERBS } from './verbos.js';
 import { explainStrokes, STROKE_RULES, WHY_ORDER } from './strokes.js';
 import { THEMES, THEME_DAYS, EXTRA_ROLES } from './themes.js';
-import { VOCAB, IPA } from './vocab.js';
+import { VOCAB, IPA, A1_THEMES, A1_THEME } from './vocab.js';
 import { myName, personalize, cleanName } from './name.js';
 import { PIECES, CHAR_STORY, pieceInfo, PIECE_HOW, SOUND_HINT } from './pieces.js';
 import { pitchTrack, contour, guessTone, contourSvg, livePitch, liveSvg, audioCtx, toneScore, TONE_PASS } from './pitch.js';
@@ -28,7 +28,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const APP_VERSION = '4.13.5';
+const APP_VERSION = '4.15.0';
 const NEW_ZH_PER_SESSION = 3;
 const NEW_ZH_PER_DAY = 5;
 const MIN_ZH_PER_DAY = 3; // no mínimo 3 caracteres novos por dia, inclusive em dia de inglês
@@ -489,14 +489,14 @@ function forecastCard(s) {
   const line = (title, sub, ok, extra) => `<div class="rot-fc"><span class="ic ${ok === true ? 't-mint' : ok === false ? 't-peach' : 't-lav'}">${RI.flag}</span><span class="grow"><b class="one-line">${title}</b><small>${sub}</small>${extra ? `<small class="rot-fx">${extra}</small>` : ''}</span></div>`;
   let zh, en;
   if (!enough) zh = en = null;
-  if (zl >= total) zh = line('Mandarim básico (HSK 1)', 'Concluído!', true);
-  else if (enough && zRate > 0) { const w = when((total - zl) / zRate), ok = w.k <= end; zh = line('Mandarim básico (HSK 1)', `No seu ritmo, você chega em ${w.txt}.`, ok, ok ? 'Dentro da meta de 2027.' : `Para chegar até dez/2027: ${Math.ceil((total - zl) / weeksLeft)} palavras aprendidas por semana (hoje: ${zRate.toFixed(1).replace('.', ',')}).`); }
-  else zh = line('Mandarim básico (HSK 1)', enough ? `${zl} de ${total} palavras aprendidas. A previsão aparece quando a primeira palavra ficar aprendida (3 dias sozinha).` : 'A previsão aparece depois de 1 semana de treino.', null);
+  if (zl >= total) zh = line('Primeiras 150 palavras', 'Concluído!', true);
+  else if (enough && zRate > 0) { const w = when((total - zl) / zRate), ok = w.k <= end; zh = line('Primeiras 150 palavras', `No seu ritmo, você chega em ${w.txt}.`, ok, ok ? 'Dentro da meta de 2027.' : `Para chegar até dez/2027: ${Math.ceil((total - zl) / weeksLeft)} palavras aprendidas por semana (hoje: ${zRate.toFixed(1).replace('.', ',')}).`); }
+  else zh = line('Primeiras 150 palavras', enough ? `${zl} de ${total} palavras aprendidas. A previsão aparece quando a primeira palavra ficar aprendida (3 dias sozinha).` : 'A previsão aparece depois de 1 semana de treino.', null);
   if (enLeft <= 0) en = line('Inglês B2', 'Você está no B2!', true);
   else if (enough && enRate > 0) { const w = when(enLeft / enRate), ok = w.k <= end; en = line('Inglês B2', `No seu ritmo (${enRate.toFixed(1).replace('.', ',')} h por semana), você chega em ${w.txt}.`, ok, ok ? 'Dentro da meta de 2027.' : `Para chegar até dez/2027: uns ${Math.ceil(enLeft / weeksLeft * 60)} min de inglês por semana.`); }
   else en = line('Inglês B2', enough ? 'Estude inglês nesta semana para a previsão aparecer.' : 'A previsão aparece depois de 1 semana de treino.', null);
   return `<section class="card pg-card"><div class="pg-ch"><b class="one-line">Quando você chega lá</b><small>ritmo de 4 semanas</small></div>${zh}${en}
-    <small class="muted rot-note">Inglês: estimativa pelas horas de estudo (cerca de 600 horas guiadas do zero ao B2) e pelo seu nível de hoje (${esc(lv)}). Mandarim: palavras do HSK 1 aprendidas por semana.</small></section>`;
+    <small class="muted rot-note">Inglês: estimativa pelas horas de estudo (cerca de 600 horas guiadas do zero ao B2) e pelo seu nível de hoje (${esc(lv)}). Mandarim: palavras das primeiras 150 aprendidas por semana.</small></section>`;
 }
 function whyCard(s) {
   const has = ['zh', 'en'].filter(l => (s.why || {})[l]);
@@ -524,7 +524,7 @@ function continueCard(lang) {
   if (lang === 'zh') {
     const [hz, py, pt] = wordOfDay();
     const pct = Math.round(100 * s.zhNext / HSK1.length);
-    return `<div class="cont-card" id="contWord" role="button" tabindex="0"><span class="cont-pic">${esc(hz)}</span><span class="grow"><b class="one-line">${esc(hz)} · ${esc(py)}</b><small class="one-line">${esc(pt)} · HSK 1</small><span class="cont-bar"><i style="width:${Math.max(4, pct)}%"></i></span><small class="cont-pct">${pct}% do HSK 1</small></span><button class="cont-go" id="wsay" aria-label="Ouvir">${ICON.play}</button></div>`;
+    return `<div class="cont-card" id="contWord" role="button" tabindex="0"><span class="cont-pic">${esc(hz)}</span><span class="grow"><b class="one-line">${esc(hz)} · ${esc(py)}</b><small class="one-line">${esc(pt)} · primeiras 150</small><span class="cont-bar"><i style="width:${Math.max(4, pct)}%"></i></span><small class="cont-pct">${pct}% das primeiras 150</small></span><button class="cont-go" id="wsay" aria-label="Ouvir">${ICON.play}</button></div>`;
   }
   const [en, pt] = pickLeastSeen(shadowPool(), 'shadowSeen', 1)[0];
   const lv = ['A1', 'A2', 'B1', 'B2', 'C1'], i = Math.max(0, lv.indexOf(s.enLevel || 'A1')), pct = Math.round(100 * (i + 1) / 4);
@@ -584,12 +584,12 @@ function viewReview(main) {
     </div>
     <h2 class="section-title">Seus cartões</h2>
     <div class="list">
-      <div class="row"><span class="grow"><span class="title">Mandarim</span><div class="sub">Palavras do HSK 1</div></span><b>${st.zh}</b></div>
+      <div class="row"><span class="grow"><span class="title">Mandarim</span><div class="sub">Primeiras 150 palavras</div></span><b>${st.zh}</b></div>
       <div class="row"><span class="grow"><span class="title">Inglês</span><div class="sub">Palavras por nível, da leitura e as suas</div></span><b>${st.en}</b></div>
     </div>
     <h2 class="section-title">Ganhar cartões novos</h2>
     <div class="list">
-      <button class="row" id="addzh"><span class="grow"><span class="title">Mandarim: palavras novas do HSK 1</span><div class="sub">Aprende com escrita e som</div></span><span style="color:var(--lav)">›</span></button>
+      <button class="row" id="addzh"><span class="grow"><span class="title">Mandarim: primeiras 150 palavras</span><div class="sub">Aprende com escrita e som</div></span><span style="color:var(--lav)">›</span></button>
       <button class="row" id="adden"><span class="grow"><span class="title">Inglês: vocabulário por nível</span><div class="sub">A1, A2, B1, B2 e C1</div></span><span style="color:var(--lav)">›</span></button>
     </div>`;
   $('#addzh', main).onclick = () => { subTab.mandarim = 'caracteres'; location.hash = '#/mandarim'; };
@@ -621,6 +621,7 @@ function viewEnglish(main) {
   if (tab === 'shadowing') enShadowTab(sub);
   if (tab === 'diario') enDiaryTab(sub);
   if (tab === 'palavras') enWordsTab(sub);
+  if (tab === 'mapa') { $('[data-seg="palavras"]', main).setAttribute('aria-selected', 'true'); enMapTab(sub); }
   if (tab === 'conversa') convTab(sub, 'en');
   if (tab === 'leitura') readingTab(sub, 'en');
 }
@@ -709,7 +710,9 @@ function enWordsTab(sub) {
   const words = load().enWords;
   const lv = load().enLevel || 'A1';
   const byLv = l => load().enWords.filter(w => w.level === l).length;
+  const em = enMapCount();
   sub.innerHTML = `
+    <button class="map-door map-en" id="enmapgo"><span class="map-door-ic" aria-hidden="true">${MAP_IC}</span><span class="grow"><b class="one-line">Mapa das palavras</b><small class="one-line">${em.seen} das primeiras ${em.total} do A1</small></span><span class="chev">${ICON.chev}</span></button>
     <h2 class="section-title" style="margin-top:0">Vocabulário por nível</h2>
     <div class="list" style="padding:16px;margin-bottom:16px">
       <p class="muted small" style="margin-bottom:8px">Palavras mais usadas de cada nível, com tradução, áudio e exemplo. Você aprende vendo e ouvindo; depois elas voltam nos Flashcards para você lembrar sozinha.</p>
@@ -725,6 +728,7 @@ function enWordsTab(sub) {
     </form>
     <h2 class="section-title">Suas palavras</h2>
     <div class="list">${words.length ? words.map(w => `<div class="row"><span class="grow"><span class="title">${esc(w.word)}</span>${ipaHtml(w)}<div class="sub">${esc(w.meaning)}</div></span><button class="link-btn" data-del="${esc(w.id)}" style="color:var(--muted);font-weight:500">Apagar</button></div>`).join('') : '<div class="empty"><b>Nenhuma palavra ainda</b>Guarde as palavras novas das suas séries e músicas.</div>'}</div>`;
+  $('#enmapgo', sub).onclick = () => { subTab.ingles = 'mapa'; render(); };
   $$('#lvl .chip', sub).forEach(c => c.onclick = () => { update(s => { if (s.enLevel !== c.dataset.l) s.enLevelAt = new Date().toISOString(); s.enLevel = c.dataset.l; }); render(); });
   $('#vgo', sub).onclick = async e => {
     const want = pace().enVocab + 2;
@@ -760,6 +764,78 @@ function enWordsTab(sub) {
   });
 }
 
+// ---------- mapa das palavras do inglês (primeiras 150 do A1): mesma estrutura do mapa do mandarim ----------
+const EN_NEW_PER_DAY = 5;
+let enMapFilter = 'todas';
+function enNewToday() { const t = dayKey(); return Math.max(newToday('en') || 0, load().enWords.filter(w => String(w.learned || '').slice(0, 10) === t).length); }
+function enMapWords() {
+  const s = load(), known = new Set((s.enKnown || []).map(x => String(x).toLowerCase()));
+  const byWord = new Map(s.enWords.map(w => [String(w.word).toLowerCase(), w]));
+  let hasNext = false;
+  return VOCAB.A1.map((v, i) => {
+    const k = v[0].toLowerCase(), w = byWord.get(k);
+    let st = 'falta', days = 0;
+    if (w) { const it = metodo.item('en:' + w.id); if (it && it.learned) st = 'sabe'; else { st = 'treina'; days = Math.min(metodo.SOLO_DAYS, new Set((it && it.solo) || []).size); } }
+    else if (known.has(k)) st = 'sabia';
+    const next = st === 'falta' && !hasNext ? (hasNext = true) : false;
+    return { v, i, st, days, next, theme: A1_THEME[v[0]] || 'acoes' };
+  });
+}
+function enMapCount() { const ws = enMapWords(); return { total: ws.length, seen: ws.filter(x => x.st !== 'falta').length }; }
+function setEnKnown(word, on) {
+  const k = word.toLowerCase(), at = new Date().toISOString();
+  update(s => {
+    const set = new Set((s.enKnown || []).map(x => String(x).toLowerCase()));
+    on ? set.add(k) : set.delete(k);
+    s.enKnown = [...set];
+    s.enKnownLog = { ...(s.enKnownLog || {}), [k]: { on, at } }; // para desfazer também chegar nos outros celulares
+  });
+}
+function enMapTab(sub) {
+  const ws = enMapWords(), n = k => ws.filter(x => x.st === k).length;
+  const c = { sabe: n('sabe'), treina: n('treina'), sabia: n('sabia'), falta: n('falta') }, T = ws.length;
+  const list = enMapFilter === 'todas' ? ws : ws.filter(x => x.st === enMapFilter);
+  const none = { sabe: 'Uma palavra fica verde quando você lembra dela sozinha em 3 dias diferentes.', treina: 'As palavras aparecem aqui assim que você aprende.', sabia: 'Quando você marcar "Já sei essa", a palavra aparece aqui.', falta: 'Você já viu todas as primeiras 150 palavras do A1.' };
+  const flt = (k, l) => `<button class="map-f ${k}" data-f="${k}" aria-pressed="${enMapFilter === k}"><b>${c[k]}</b><span>${l}</span></button>`;
+  const card = x => `<button class="map-w en ${x.st}${x.next ? ' next' : ''}" data-i="${x.i}" aria-label="${esc(x.v[0])}, ${esc(x.v[1])}, ${{ sabe: 'aprendida', treina: 'treinando', sabia: 'já sabia', falta: x.next ? 'próxima palavra' : 'por vir' }[x.st]}">
+      <span class="map-word">${esc(x.v[0])}</span><span class="map-tr">${esc(x.v[1])}</span>${x.st === 'sabe' ? `<span class="map-ok">${ICON.check}</span>` : x.st === 'treina' ? mapDots(x.days) : ''}</button>`;
+  const groups = A1_THEMES.map(([id, nm]) => { const g = list.filter(x => x.theme === id); if (!g.length) return ''; const all = ws.filter(x => x.theme === id);
+    return `<h3 class="map-th"><span class="one-line">${nm}</span><small>${all.filter(x => x.st !== 'falta').length} de ${all.length}</small></h3><div class="map-grid en">${g.map(card).join('')}</div>`; }).join('');
+  sub.innerHTML = `
+    <button class="map-back" id="mapback"><span aria-hidden="true">‹</span> Voltar para Palavras</button>
+    <h2 class="one-line">Mapa das palavras</h2>
+    <p class="muted small map-sub one-line">Primeiras 150 palavras do A1</p>
+    <div class="map-path map-en" aria-label="Níveis">
+      <div class="map-st now"><b>A1</b><small>${T}</small></div>
+      ${['A2', 'B1', 'B2'].map(nm => `<div class="map-st">${MAP_LOCK}<b>${nm}</b><small>depois</small></div>`).join('')}
+    </div>
+    <div class="map-bar" role="img" aria-label="${c.sabe} aprendidas, ${c.treina} treinando, ${c.sabia} já sabia, ${c.falta} por vir"><i class="sabe" style="width:${100 * c.sabe / T}%"></i><i class="treina" style="width:${100 * c.treina / T}%"></i><i class="sabia" style="width:${100 * c.sabia / T}%"></i></div>
+    <div class="map-fs en">${flt('sabe', 'aprendidas')}${flt('treina', 'treinando')}${flt('sabia', 'já sabia')}${flt('falta', 'por vir')}</div>
+    ${list.length ? groups : `<div class="list"><div class="empty"><b>Nada aqui ainda</b>${none[enMapFilter]}</div></div>`}`;
+  $('#mapback', sub).onclick = () => { subTab.ingles = 'palavras'; render(); };
+  $$('[data-f]', sub).forEach(b => b.onclick = () => { enMapFilter = enMapFilter === b.dataset.f ? 'todas' : b.dataset.f; enMapTab(sub); });
+  $$('[data-i]', sub).forEach(b => b.onclick = () => enMapSheet(ws[+b.dataset.i], () => enMapTab(sub)));
+}
+function enMapSheet(x, refresh) {
+  const [word, pt, ex, exPt] = x.v, left = EN_NEW_PER_DAY - enNewToday(), ipa = IPA[word.toLowerCase()] || '';
+  const msg = x.st === 'sabe' ? 'Aprendida: você lembrou sozinha em 3 dias.'
+    : x.st === 'treina' ? (x.days ? `Você lembrou sozinha em ${x.days} de 3 dias.` : 'Fica verde quando você lembrar sozinha em 3 dias.')
+    : x.st === 'sabia' ? 'Você marcou que já sabia. Ela não vira flashcard.'
+    : left > 0 ? (x.next ? 'É a sua próxima palavra.' : 'Ainda não estudada.') : `Hoje você já aprendeu ${EN_NEW_PER_DAY}. Ela fica para amanhã.`;
+  const btns = x.st === 'falta'
+    ? `<div class="two-btn"><button class="btn soft" id="mknown">Já sei essa</button>${left > 0 ? '<button class="btn lang" id="mdo">Aprender agora</button>' : ''}</div>`
+    : x.st === 'sabia' ? '<button class="btn ghost" id="mundo" style="margin-top:8px;width:100%">Desfazer "Já sei essa"</button>' : '';
+  const { el, close } = rotSheet({ sabe: 'Você já sabe', treina: 'Treinando', sabia: 'Já sabia', falta: x.next ? 'Próxima palavra' : 'Ainda vem por aí' }[x.st], `
+    <div class="map-card en"><span class="map-big-en">${esc(word)}</span>${ipa ? `<span class="ipa">/${esc(ipa)}/</span>` : ''}<b>${esc(pt)}</b>
+      ${ex ? `<span class="map-ex"><small>Numa situação:</small><span class="map-ex-en">${esc(ex)}</span><small>${esc(exPt)}</small></span>` : ''}</div>
+    ${x.st === 'treina' ? mapDots(x.days) : ''}<p class="map-msg">${msg}</p>
+    <button class="btn soft" id="mplay" style="width:100%">Ouvir</button>${btns}`);
+  $('#mplay', el).onclick = e => sayBtn(e.currentTarget, word, 'en');
+  const d = $('#mdo', el); if (d) d.onclick = () => { close(); startSession('vocab', { lang: 'en', level: 'A1', target: 1, items: [{ word, pt, example: ex, example_pt: exPt, ipa }] }); };
+  const k = $('#mknown', el); if (k) k.onclick = () => { setEnKnown(word, true); close(); toast('Marcada como "já sabia". Dá para desfazer tocando nela.'); refresh(); };
+  const u = $('#mundo', el); if (u) u.onclick = () => { setEnKnown(word, false); close(); toast('Voltou para "por vir".'); refresh(); };
+}
+
 function viewMandarin(main) {
   const tab = subTab.mandarim;
   main.innerHTML = `<div class="screen-head"><h1>Mandarim</h1><p>Som primeiro, depois os caracteres.</p></div>
@@ -769,6 +845,7 @@ function viewMandarin(main) {
   if (tab === 'tons') zhTonesTab(sub);
   if (tab === 'sons') zhSoundsTab(sub);
   if (tab === 'caracteres') zhCharsTab(sub);
+  if (tab === 'mapa') { $('[data-seg="caracteres"]', main).setAttribute('aria-selected', 'true'); zhMapTab(sub); }
   if (tab === 'frases') zhPhrasesTab(sub);
   if (tab === 'conversa') convTab(sub, 'zh');
   if (tab === 'leitura') readingTab(sub, 'zh');
@@ -802,7 +879,7 @@ function zhCharsTab(sub) {
   const left = NEW_ZH_PER_DAY - newToday('zh');
   sub.innerHTML = `
     <button class="btn lang" id="learn" ${s.zhNext >= HSK1.length ? 'disabled' : ''}>${left > 0 ? 'Aprender a próxima palavra' : 'Limite de hoje atingido'}</button>
-    <p class="muted small" style="margin-top:8px;text-align:center">${s.zhNext} de ${HSK1.length} palavras do HSK 1</p>
+    <button class="map-door" id="mapgo"><span class="map-door-ic" aria-hidden="true">${MAP_IC}</span><span class="grow"><b class="one-line">Mapa das palavras</b><small class="one-line">${s.zhNext} de ${HSK1.length} já vistas</small></span><span class="chev">${ICON.chev}</span></button>
     <div class="game-row"><button class="game-btn" id="zmem"><span>🃏</span><b>Jogo da memória</b></button><button class="game-btn" id="zpieces"><span>🧩</span><b>Aula e jogo das peças</b></button></div>
     <button class="btn soft" id="zbuild" style="margin-top:8px">Montar frases com os cartões</button>
     <h2 class="section-title">Caderno de escrita</h2>
@@ -815,9 +892,63 @@ function zhCharsTab(sub) {
     if (left <= 0) return toast('Já são 5 palavras novas hoje. Revisar ajuda mais agora.');
     startSession('learn');
   };
+  $('#mapgo', sub).onclick = () => { subTab.mandarim = 'mapa'; render(); };
   $$('[data-w]', sub).forEach(b => b.onclick = () => startSession('write', { word: HSK1[+b.dataset.w] }));
   $$('[data-cad]', sub).forEach(b => b.onclick = () => startSession('caderno', { chars: [b.dataset.cad] }));
   const fg = $('#folhago', sub); if (fg) fg.onclick = () => startSession('folha');
+}
+
+// ---------- mapa das palavras: tudo o que já aprendeu, o que está treinando e o que vem ----------
+const MAP_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="2" fill="var(--green)"/><rect x="13" y="4" width="7" height="7" rx="2" fill="var(--green)"/><rect x="4" y="13" width="7" height="7" rx="2" fill="var(--yel)"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>';
+const MAP_LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>';
+// totais acumulados da prova nova (HSK 3.0, desde 13/12/2026)
+const MAP_NEXT = [['HSK 1', 300], ['HSK 2', 500], ['HSK 3', 1000]];
+let mapFilter = 'todas';
+function mapWords() {
+  const z = load().zhNext;
+  return HSK1.map((w, i) => {
+    const it = metodo.item(`zh:${w[0]}:ouvir`);
+    const st = i >= z ? 'falta' : it && it.learned ? 'sabe' : 'treina';
+    return { w, i, st, next: i === z, days: st === 'treina' ? Math.min(metodo.SOLO_DAYS, new Set((it && it.solo) || []).size) : 0 };
+  });
+}
+const mapDots = n => `<span class="map-dots" aria-hidden="true">${[0, 1, 2].map(k => `<i class="${k < n ? 'on' : ''}"></i>`).join('')}</span>`;
+function zhMapTab(sub) {
+  const ws = mapWords(), n = k => ws.filter(x => x.st === k).length;
+  const sabe = n('sabe'), treina = n('treina'), falta = n('falta'), T = ws.length;
+  const list = mapFilter === 'todas' ? ws : ws.filter(x => x.st === mapFilter);
+  const none = { sabe: 'Uma palavra fica verde quando você lembra dela sozinha em 3 dias diferentes.', treina: 'As palavras aparecem aqui assim que você aprende.', falta: 'Você já viu todas as palavras desta etapa.' };
+  const flt = (k, c, l) => `<button class="map-f ${k}" data-f="${k}" aria-pressed="${mapFilter === k}"><b>${c}</b><span>${l}</span></button>`;
+  sub.innerHTML = `
+    <button class="map-back" id="mapback"><span aria-hidden="true">‹</span> Voltar para Escrever</button>
+    <h2>Mapa das palavras</h2>
+    <div class="map-path" aria-label="Etapas">
+      <div class="map-st now"><b>Começo</b><small>${T}</small></div>
+      ${MAP_NEXT.map(([nm, q]) => `<div class="map-st">${MAP_LOCK}<b>${nm}</b><small>${q.toLocaleString('pt-BR')}</small></div>`).join('')}
+    </div>
+    <div class="map-bar" role="img" aria-label="${sabe} aprendidas, ${treina} treinando, ${falta} faltam"><i class="sabe" style="width:${100 * sabe / T}%"></i><i class="treina" style="width:${100 * treina / T}%"></i></div>
+    <div class="map-fs">${flt('sabe', sabe, 'aprendidas')}${flt('treina', treina, 'treinando')}${flt('falta', falta, 'por vir')}</div>
+    ${list.length ? `<div class="map-grid">${list.map(x => `<button class="map-w ${x.st}${x.next ? ' next' : ''}" data-i="${x.i}" aria-label="${esc(x.w[0])}, ${esc(x.w[1])}, ${{ sabe: 'aprendida', treina: 'treinando', falta: x.next ? 'próxima palavra' : 'por vir' }[x.st]}">
+      <span class="map-hz l${[...x.w[0]].length}">${esc(x.w[0])}</span><span class="map-py">${esc(x.w[1])}</span>${x.st === 'sabe' ? `<span class="map-ok">${ICON.check}</span>` : x.st === 'treina' ? mapDots(x.days) : ''}</button>`).join('')}</div>`
+      : `<div class="list"><div class="empty"><b>Nada aqui ainda</b>${none[mapFilter]}</div></div>`}`;
+  $('#mapback', sub).onclick = () => { subTab.mandarim = 'caracteres'; render(); };
+  $$('[data-f]', sub).forEach(b => b.onclick = () => { mapFilter = mapFilter === b.dataset.f ? 'todas' : b.dataset.f; zhMapTab(sub); });
+  $$('[data-i]', sub).forEach(b => b.onclick = () => mapSheet(ws[+b.dataset.i]));
+}
+function mapSheet(x) {
+  const [hz, py, pt] = x.w, z = load().zhNext, left = NEW_ZH_PER_DAY - newToday('zh');
+  const ex = ZH_PHRASES.find(p => p[0].includes(hz)); // situação: a primeira frase do app que usa a palavra
+  const msg = x.st === 'sabe' ? 'Aprendida: você lembrou sozinha em 3 dias.'
+    : x.st === 'treina' ? (x.days ? `Você lembrou sozinha em ${x.days} de 3 dias.` : 'Fica verde quando você lembrar sozinha em 3 dias.')
+    : x.next ? (left > 0 ? 'É a sua próxima palavra.' : 'É a próxima. Hoje você já aprendeu 5, ela fica para depois.')
+    : `Antes dela ${x.i - z === 1 ? 'vem 1 palavra' : `vêm ${x.i - z} palavras`}.`;
+  const go = x.st !== 'falta' ? '<button class="btn lang" id="mdo">Escrever</button>' : x.next && left > 0 ? '<button class="btn lang" id="mdo">Aprender agora</button>' : '';
+  const { el, close } = rotSheet(x.st === 'sabe' ? 'Você já sabe' : x.st === 'treina' ? 'Treinando' : x.next ? 'Próxima palavra' : 'Ainda vem por aí', `
+    <div class="map-card"><span class="map-big">${esc(hz)}</span><b class="py">${esc(py)}</b><span>${esc(pt)}</span>${ex ? `<span class="map-ex"><small>Numa situação:</small><span class="map-ex-hz">${esc(ex[0])}</span><small>${esc(ex[2])}</small></span>` : ''}</div>
+    ${x.st === 'treina' ? mapDots(x.days) : ''}<p class="map-msg">${msg}</p>
+    <div class="${go ? 'two-btn' : ''}"><button class="btn soft" id="mplay">Ouvir</button>${go}</div>`);
+  $('#mplay', el).onclick = e => sayBtn(e.currentTarget, hz, 'zh', 0.8);
+  const d = $('#mdo', el); if (d) d.onclick = () => { close(); x.st === 'falta' ? startSession('learn') : startSession('write', { word: x.w }); };
 }
 
 function zhPhrasesTab(sub) {
@@ -1043,7 +1174,7 @@ function progressDash(s) {
       <div class="pg-calleg"><span><i class="on"></i>estudou</span><span><i class="pt"></i>proteção</span><span><i class="vc"></i>férias</span></div></section>
     ${forecastCard(s)}
     <section class="card pg-card"><div class="pg-ch"><b>Cada parte</b><small>aprendido = lembrou sozinha em 3 dias</small></div>
-      ${row('<span style="font-family:var(--hanzi)">文</span>', 't-rose', 'Mandarim · HSK 1', `${s.zhNext} de ${HSK1.length} palavras vistas · ${zl} aprendidas`, 100 * s.zhNext / HSK1.length, Math.round(100 * s.zhNext / HSK1.length) + '%', 'var(--rose-c)')}
+      ${row('<span style="font-family:var(--hanzi)">文</span>', 't-rose', 'Primeiras 150 palavras', `${s.zhNext} de ${HSK1.length} palavras vistas · ${zl} aprendidas`, 100 * s.zhNext / HSK1.length, Math.round(100 * s.zhNext / HSK1.length) + '%', 'var(--rose-c)')}
       ${row(ICON.brush, 't-mint', 'Escrita', `${wl} de memória · ${wt - wl} em treino`, wt ? 100 * wl / wt : 0, wl, 'var(--sage-c)')}
       ${row('<b style="font-size:13px">Aa</b>', 't-lav', 'Inglês · rumo ao B2', `nível ${lv[li]} · ${el} palavras aprendidas`, 100 * (li + 1) / 4, lv[li], 'var(--lil-c)')}
       ${row(ICON.chat, 't-butter', 'Verbos e gramática', `${vl} aprendidos · ${vt - vl} em treino`, vt ? 100 * vl / vt : 0, vl, 'var(--sun-c)')}
@@ -4139,7 +4270,7 @@ function testItemsOld(lang) {
   return items;
 }
 function levelOf(lang, total) {
-  if (lang === 'zh') { const pct = Math.round(100 * load().zhNext / HSK1.length); return `HSK 1 · ${pct}% das palavras · ${total >= 85 ? 'firme' : total >= 60 ? 'em progresso' : 'reforçar'}`; }
+  if (lang === 'zh') { const pct = Math.round(100 * load().zhNext / HSK1.length); return `Primeiras 150 palavras · ${pct}% · ${total >= 85 ? 'firme' : total >= 60 ? 'em progresso' : 'reforçar'}`; }
   const lv = load().enLevel || 'A1';
   return `${lv} · ${total >= 85 ? 'dominado, pode subir de nível' : total >= 60 ? 'em progresso' : 'reforçar este nível'}`;
 }
